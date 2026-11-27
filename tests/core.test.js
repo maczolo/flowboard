@@ -29,7 +29,7 @@ function loadCore() {
   const names = [
     'DAY', 'startOfDay', 'todayStart', 'fmtDue', 'dueState', 'nextRecurrence',
     'markdownToHtml', 'highlightMentions', 'mentionAliases', 'cardMatches',
-    'runRules', 'visibleLists', 'visibleCards', 'boardCardCount', 'normalizeState',
+    'runRules', 'visibleLists', 'visibleCards', 'boardCardCount', 'normalizeState', 'mergeStates',
     'uid', 'esc', 'toISODate',
   ];
   vm.runInContext(`${source}\n;globalThis.__api = { ${names.join(', ')} };`, ctx);
@@ -166,6 +166,22 @@ test('normalizeState fills missing fields and marks the version', () => {
     assert.ok(Array.isArray(card[key]), `card.${key} should be an array`);
   }
   assert.equal(JSON.stringify(card.fieldValues), '{}');
+});
+
+test('mergeStates merges cards by last update instead of replacing the board', () => {
+  const local = {
+    version: 2,
+    boards: [makeBoard([makeCard({ id: 'a', title: 'Local edit', updatedAt: 200 }), makeCard({ id: 'b', title: 'Only local', updatedAt: 100 })])],
+  };
+  const remote = {
+    version: 2,
+    boards: [{ ...makeBoard([makeCard({ id: 'a', title: 'Older remote', updatedAt: 100 }), makeCard({ id: 'c', title: 'Remote new', updatedAt: 150 })]), lastSeen: 1 }],
+  };
+  const merged = api.mergeStates(local, remote);
+  const cards = merged.boards[0].lists[0].cards;
+  assert.equal(JSON.stringify(cards.map((c) => c.id).sort()), JSON.stringify(['a', 'b', 'c']));
+  assert.equal(cards.find((c) => c.id === 'a').title, 'Local edit');
+  assert.equal(cards.find((c) => c.id === 'c').title, 'Remote new');
 });
 
 test('visible lists and cards skip archived items', () => {

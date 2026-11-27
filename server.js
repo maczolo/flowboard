@@ -21,6 +21,8 @@ try {
 const users = new Map();
 /* token -> ServerResponse[] */
 const listeners = new Map();
+/* token -> { name, role, boardId, cardId, x, y, ts } */
+const cursors = new Map();
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -120,6 +122,23 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { ok: true });
   }
 
+  if (url.pathname === '/api/cursor' && req.method === 'POST') {
+    const { token, user } = auth(req);
+    if (!user) return send(res, 401, { error: 'Login required' });
+    const body = await readBody(req);
+    cursors.set(token, {
+      name: user.name,
+      role: user.role,
+      boardId: body.boardId || '',
+      cardId: body.cardId || '',
+      x: Number(body.x) || 0,
+      y: Number(body.y) || 0,
+      ts: Date.now(),
+    });
+    broadcast('cursor', [...cursors.entries()].map(([t, c]) => ({ token: t, ...c })), token);
+    return send(res, 200, { ok: true });
+  }
+
   if (url.pathname === '/api/events' && req.method === 'GET') {
     const { token, user } = auth(req);
     if (!user) return send(res, 401, { error: 'Login required' });
@@ -131,6 +150,7 @@ const server = http.createServer(async (req, res) => {
     });
     res.write(`event: state\ndata: ${JSON.stringify(state)}\n\n`);
     res.write(`event: presence\ndata: ${JSON.stringify(presence())}\n\n`);
+    res.write(`event: cursor\ndata: ${JSON.stringify([...cursors.entries()].map(([t, c]) => ({ token: t, ...c })))}\n\n`);
     if (!listeners.has(token)) listeners.set(token, []);
     listeners.get(token).push(res);
     broadcastPresence();
@@ -138,7 +158,9 @@ const server = http.createServer(async (req, res) => {
     res.on('close', () => {
       clearInterval(ping);
       listeners.set(token, (listeners.get(token) || []).filter((r) => r !== res));
+      if (!listeners.get(token)?.length) cursors.delete(token);
       broadcastPresence();
+      broadcast('cursor', [...cursors.entries()].map(([t, c]) => ({ token: t, ...c })));
     });
     return;
   }

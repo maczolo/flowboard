@@ -43,7 +43,7 @@ The app works alone by opening `index.html`. To collaborate across browsers:
 node server.js            # http://localhost:3000 (no npm install needed)
 ```
 
-Open that URL, click the **Shared workspace** button in the top bar, and sign in with a name. The first user becomes **owner** and can invite **members** (edit) or **viewers** (read-only) with shareable invite tokens. Boards sync live via server-sent events, and online collaborators appear in the top bar. The server keeps its copy in `server-data.json` (gitignored).
+Open that URL, click the **Shared workspace** button in the top bar, and sign in with a name. The first user becomes **owner** and can invite **members** (edit) or **viewers** (read-only) with shareable invite tokens. Boards sync live via server-sent events, online collaborators appear in the top bar, and their cursors/cards show on the board. Concurrent edits merge per card (last writer wins). The server keeps its copy in `server-data.json` (gitignored).
 
 When served over HTTP the app is also installable as a PWA and caches itself for offline use.
 
@@ -73,3 +73,4 @@ A Lighthouse audit of the home screen scores 100 for accessibility and best prac
 | `server.js` | Optional dependency-free collaboration server. |
 | `sw.js`, `manifest.webmanifest`, `icon.svg` | PWA support. |
 | `tests/` | Unit and Playwright smoke tests. |
+| `types.d.ts`, `jsconfig.json` | Editor-only typings — no build step. |

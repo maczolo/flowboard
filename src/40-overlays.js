@@ -952,6 +952,14 @@
         /* ignore */
       }
     });
+    source.addEventListener('cursor', (e) => {
+      try {
+        ui.remoteCursors = new Map(JSON.parse(e.data).map((c) => [c.token, c]));
+        renderCursors();
+      } catch (err) {
+        /* ignore */
+      }
+    });
   }
 
   async function loginToServer(url, name) {
@@ -979,7 +987,9 @@
 
   function disconnectServer() {
     ui.server.source?.close();
+    ui.remoteCursors.clear();
     ui.server = { url: '', token: '', user: null, connected: false, source: null, presence: [] };
+    renderCursors();
     try {
       localStorage.removeItem('flowboard.server');
     } catch (err) {

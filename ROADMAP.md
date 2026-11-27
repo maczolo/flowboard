@@ -44,7 +44,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ## Step 5 — Engineering quality
 - [x] Split `app.js` into modules (done in Step 0)
-- [ ] TypeScript conversion (optional — would require a build step, currently deferred)
+- [x] Editor typings via `types.d.ts` + `jsconfig.json` (no build step; full TS migration documented in `docs/TYPESCRIPT.md`)
 - [x] Unit tests for pure logic (`node --test`, no dependencies)
 - [x] Playwright E2E smoke tests (`npm run test:e2e`)
 - [x] Lighthouse accessibility pass (100/100; fixed accessible-name mismatches)
@@ -57,4 +57,4 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] PWA: manifest, icon, service worker offline cache, install prompt
 - [x] Analytics dashboard (throughput, cycle time, WIP, due health)
 - [x] Local AI-style helpers (suggest descriptions/checklists, summarize board)
-- [ ] Live cursors and CRDT conflict resolution (SSE sync is whole-state; deferred)
+- [x] Live cursors via `/api/cursor` + LWW card-level state merging (`mergeStates`); full CRDT remains out of scope

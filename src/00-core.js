@@ -583,6 +583,57 @@
     return data;
   }
 
+  // Last-writer-wins at board/card granularity. Concurrent edits to different
+  // cards survive a remote update instead of replacing the whole document.
+  function mergeStates(local, remote) {
+    if (!remote || !Array.isArray(remote.boards)) return local;
+    const merged = normalizeState(JSON.parse(JSON.stringify(local || { boards: [] })));
+    const byId = new Map(merged.boards.map((b) => [b.id, b]));
+    remote.boards.forEach((rb) => {
+      if (!rb || !rb.id) return;
+      const lb = byId.get(rb.id);
+      if (!lb) {
+        const added = normalizeState({ boards: [rb] });
+        if (added) merged.boards.push(added.boards[0]);
+        return;
+      }
+      if ((rb.lastSeen || 0) >= (lb.lastSeen || 0)) {
+        lb.title = rb.title ?? lb.title;
+        lb.bg = rb.bg ?? lb.bg;
+        lb.starred = rb.starred ?? lb.starred;
+        lb.labels = rb.labels || lb.labels;
+        lb.members = rb.members || lb.members;
+        lb.fields = rb.fields || lb.fields;
+        lb.templates = rb.templates || lb.templates;
+        lb.rules = rb.rules || lb.rules;
+        lb.lastSeen = rb.lastSeen || lb.lastSeen;
+      }
+      const lists = new Map(lb.lists.map((l) => [l.id, l]));
+      (rb.lists || []).forEach((rl) => {
+        if (!rl || !rl.id) return;
+        const ll = lists.get(rl.id);
+        if (!ll) {
+          lb.lists.push(rl);
+          return;
+        }
+        ll.title = rl.title ?? ll.title;
+        ll.archived = rl.archived;
+        const cards = new Map(ll.cards.map((c) => [c.id, c]));
+        (rl.cards || []).forEach((rc) => {
+          if (!rc || !rc.id) return;
+          const lc = cards.get(rc.id);
+          if (!lc) ll.cards.push(rc);
+          else if ((rc.updatedAt || 0) > (lc.updatedAt || 0)) {
+            ll.cards[ll.cards.indexOf(lc)] = rc;
+          }
+        });
+      });
+      const acts = new Map([...(lb.activity || []), ...(rb.activity || [])].map((a) => [a.id, a]));
+      lb.activity = [...acts.values()].sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 120);
+    });
+    return merged;
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -611,6 +662,7 @@
     descPreview: false,
     expandedLists: new Set(),
     server: { url: '', token: '', user: null, connected: false, source: null, presence: [] },
+    remoteCursors: new Map(),
   };
 
   try {

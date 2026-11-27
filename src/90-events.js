@@ -3,6 +3,8 @@
 'use strict';
 
   /* ------------------------------ event wiring ------------------------------ */
+  let lastCursorSent = 0;
+
   document.addEventListener(
     'click',
     (e) => {
@@ -94,6 +96,24 @@
     true
   );
 
+  document.addEventListener(
+    'pointermove',
+    (e) => {
+      if (!ui.server.connected || ui.view !== 'board' || e.pointerType === 'touch') return;
+      const now = Date.now();
+      if (now - lastCursorSent < 60) return;
+      lastCursorSent = now;
+      const cardId = e.target.closest?.('.card')?.dataset.cardId || '';
+      fetch(`${ui.server.url}/api/cursor?token=${encodeURIComponent(ui.server.token)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ boardId: ui.boardId, cardId, x: e.clientX, y: e.clientY }),
+      }).catch(() => {});
+    },
+    { passive: true }
+  );
+  setInterval(renderCursors, 5000);
+
   document.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
       // Let text fields keep their native undo stack.
@@ -170,7 +190,7 @@
   function applyExternalState(next) {
     if (!next || !Array.isArray(next.boards)) return;
     if (dragState) return;
-    state = normalizeState(next) || next;
+    state = ui.server.connected ? mergeStates(state, next) : normalizeState(next) || next;
     historyCurrent = JSON.stringify(state);
     if (ui.boardId && !state.boards.some((b) => b.id === ui.boardId)) {
       ui.view = 'home';

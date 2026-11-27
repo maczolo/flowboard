@@ -365,4 +365,5 @@
     refreshHistoryButtons();
     renderSelectionBar();
     hydrateBlobs();
+    renderCursors();
   }

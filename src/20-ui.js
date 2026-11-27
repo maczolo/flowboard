@@ -51,6 +51,36 @@
     $('[data-sel-count]', bar).textContent = ui.selection.size;
   }
 
+  /* ------------------------------ live cursors ------------------------------ */
+  function renderCursors() {
+    let layer = $('#cursor-layer');
+    if (!layer) {
+      layer = document.createElement('div');
+      layer.id = 'cursor-layer';
+      document.body.appendChild(layer);
+    }
+    const now = Date.now();
+    const cursors = [...ui.remoteCursors.entries()].filter(
+      ([token, c]) => token !== ui.server.token && c.boardId === ui.boardId && now - (c.ts || 0) < 15000
+    );
+    layer.innerHTML = cursors
+      .map(([token, c]) => {
+        const hue = [...String(c.name)].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 360;
+        const color = `hsl(${hue} 70% 55%)`;
+        return `<div class="remote-cursor" data-cursor-token="${esc(token)}" style="left:${c.x}px;top:${c.y}px;--cc:${color}">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="${color}" stroke="#fff" stroke-width="1.5"><path d="M4 2l16 10-7 1-3 7z"/></svg>
+          <span>${esc(c.name)}</span>
+        </div>`;
+      })
+      .join('');
+    $$('.card.remote-viewing').forEach((el) => el.classList.remove('remote-viewing'));
+    cursors.forEach(([, c]) => {
+      if (!c.cardId) return;
+      const card = $(`.card[data-card-id="${CSS.escape(c.cardId)}"]`);
+      if (card) card.classList.add('remote-viewing');
+    });
+  }
+
   /* ------------------------------ popovers ------------------------------ */
   let activePopover = null;
 
