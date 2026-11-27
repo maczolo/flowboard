@@ -130,6 +130,7 @@
                 list.cards = list.cards.filter((c) => c.id !== card.id);
                 l.cards.push(card);
                 card.updatedAt = Date.now();
+                logCard(card, `You moved this card from ${list.title} to ${l.title}`, 'move');
                 logActivity(board, `You moved “${card.title}” from ${list.title} to ${l.title}`, 'move');
                 save();
                 render();
@@ -395,6 +396,20 @@
       case 'archive-card':
         archiveCard();
         return true;
+
+      case 'toggle-all-check': {
+        const ctx = modalContext();
+        if (!ctx || !ctx.card.checklist.length) return true;
+        const { card } = ctx;
+        const allDone = card.checklist.every((i) => i.done);
+        card.checklist.forEach((i) => (i.done = !allDone));
+        logCard(card, allDone ? 'You unchecked every checklist item' : 'You completed every checklist item', 'check-square');
+        card.updatedAt = Date.now();
+        save();
+        render();
+        renderModal();
+        return true;
+      }
 
       case 'attachment-menu':
         openAttachmentMenu(el, el.dataset.attId);

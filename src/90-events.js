@@ -50,6 +50,7 @@
     if (!item) return;
     item.done = cb.checked;
     cb.closest('.check-item')?.classList.toggle('done', item.done);
+    logCard(ctx.card, `${item.done ? 'Completed' : 'Unchecked'} “${item.text}”`, 'check-square');
     ctx.card.updatedAt = Date.now();
     updateChecklistProgress(ctx.card);
     save();

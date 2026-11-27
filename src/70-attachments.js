@@ -48,6 +48,7 @@
       }
       if (added) {
         card.updatedAt = Date.now();
+        logCard(card, `You added ${added} attachment${added === 1 ? '' : 's'}`, 'paperclip');
         logActivity(board, `You added ${added} attachment${added === 1 ? '' : 's'} to “${card.title}”`, 'paperclip');
         save();
         render();
@@ -96,6 +97,7 @@
       onSelect: () => {
         card.attachments = card.attachments.filter((a) => a.id !== att.id);
         if (card.cover?.type === 'image' && card.cover.value === att.data) card.cover = null;
+        logCard(card, `You removed “${att.name}”`, 'paperclip');
         card.updatedAt = Date.now();
         save();
         render();

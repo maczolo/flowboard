@@ -116,6 +116,7 @@
                 <div class="section-title">
                   ${icon('check-square')} Checklist
                   <span class="muted-count" id="modal-check-count">${stats.done}/${stats.total}</span>
+                  ${card.checklist.length ? `<button class="btn ghost sm" data-action="toggle-all-check" style="margin-left:auto">${stats.done === stats.total ? 'Mark all incomplete' : 'Mark all done'}</button>` : ''}
                 </div>
                 <div class="progress" id="modal-check-bar"><i style="width:${stats.pct}%"></i></div>
                 <div class="checklist">
@@ -197,6 +198,21 @@
                   </div>
                 </form>
               </section>
+
+              <details class="activity-log">
+                <summary>${icon('activity')} Activity <span class="muted-count">${(card.activity || []).length || ''}</span></summary>
+                <div class="activity-entries">
+                  ${
+                    (card.activity || []).length
+                      ? card.activity
+                          .map(
+                            (a) => `<div class="activity-entry">${icon(a.icon || 'activity')}<span>${esc(a.text)}</span><time>${timeAgo(a.ts)}</time></div>`
+                          )
+                          .join('')
+                      : '<div class="empty-note">No activity recorded yet.</div>'
+                  }
+                </div>
+              </details>
             </div>
 
             <aside class="modal-side">
@@ -269,6 +285,7 @@
       const text = input.value.trim();
       if (!text) return;
       card.checklist.push({ id: uid('chk'), text, done: false });
+      logCard(card, `You added “${text}” to the checklist`, 'check-square');
       card.updatedAt = Date.now();
       save();
       render();
@@ -285,6 +302,7 @@
         if (!text) return;
         card.comments.push({ id: uid('cm'), author: 'You', text, ts: Date.now() });
         card.updatedAt = Date.now();
+        logCard(card, 'You added a comment', 'message');
         logActivity(board, `You commented on “${card.title}”`, 'message');
         save();
         render();

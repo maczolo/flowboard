@@ -260,6 +260,7 @@
       checklist: [],
       comments: [],
       attachments: [],
+      activity: [{ id: uid('ca'), ts: now, icon: 'plus', text: `You added this card to ${list.title}` }],
       cover: null,
       createdAt: now,
       updatedAt: now,

@@ -59,6 +59,15 @@
     return 'later';
   }
 
+  function nextRecurrence(ts, rule) {
+    const d = new Date(ts);
+    if (rule === 'daily') d.setDate(d.getDate() + 1);
+    else if (rule === 'weekly') d.setDate(d.getDate() + 7);
+    else if (rule === 'monthly') d.setMonth(d.getMonth() + 1);
+    else return ts;
+    return d.getTime();
+  }
+
   function timeAgo(ts) {
     const s = Math.max(1, Math.floor((Date.now() - ts) / 1000));
     if (s < 60) return 'just now';
@@ -197,6 +206,7 @@
       checklist: [],
       comments: [],
       attachments: [],
+      activity: [],
       cover: null,
       createdAt: t - 3 * DAY,
       updatedAt: t - DAY,
@@ -624,6 +634,13 @@
     if (!board) return;
     board.activity.unshift({ id: uid('a'), ts: Date.now(), icon: iconName, text });
     if (board.activity.length > 120) board.activity.length = 120;
+  }
+
+  function logCard(card, text, iconName = 'activity') {
+    if (!card) return;
+    if (!Array.isArray(card.activity)) card.activity = [];
+    card.activity.unshift({ id: uid('ca'), ts: Date.now(), icon: iconName, text });
+    if (card.activity.length > 60) card.activity.length = 60;
   }
 
   /* ------------------------------ filters ------------------------------ */

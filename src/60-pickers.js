@@ -35,6 +35,7 @@
             cb.addEventListener('change', () => {
               const id = cb.dataset.pickLabel;
               card.labels = cb.checked ? [...new Set([...card.labels, id])] : card.labels.filter((x) => x !== id);
+              logCard(card, `${cb.checked ? 'Added' : 'Removed'} a label`, 'tag');
               card.updatedAt = Date.now();
               save();
               render();
@@ -98,6 +99,7 @@
             cb.addEventListener('change', () => {
               const id = cb.dataset.pickMember;
               card.members = cb.checked ? [...new Set([...card.members, id])] : card.members.filter((x) => x !== id);
+              logCard(card, `${cb.checked ? 'Added' : 'Removed'} a member`, 'user');
               card.updatedAt = Date.now();
               save();
               render();
@@ -122,6 +124,15 @@
       anchor,
       `<div class="popover-title">Due date</div>
        <div class="field"><input type="date" data-due-input value="${card.due ? toISODate(card.due) : ''}" /></div>
+       <div class="field"><label for="dueTime">Time</label><input id="dueTime" type="time" data-due-time value="${card.due ? new Date(card.due).toTimeString().slice(0, 5) : '12:00'}" /></div>
+       <div class="field"><label for="dueRepeat">Repeat</label>
+         <select id="dueRepeat" data-due-repeat>
+           <option value="" ${!card.dueRecurrence ? 'selected' : ''}>No repeat</option>
+           <option value="daily" ${card.dueRecurrence === 'daily' ? 'selected' : ''}>Daily</option>
+           <option value="weekly" ${card.dueRecurrence === 'weekly' ? 'selected' : ''}>Weekly</option>
+           <option value="monthly" ${card.dueRecurrence === 'monthly' ? 'selected' : ''}>Monthly</option>
+         </select>
+       </div>
        <label class="check-row"><input type="checkbox" data-due-done ${card.dueDone ? 'checked' : ''} ${card.due ? '' : 'disabled'} /> Mark complete</label>
        <div class="popover-actions">
          <button class="btn primary sm" data-due-save>Save</button>
@@ -139,9 +150,18 @@
               toast('Pick a date first.');
               return;
             }
-            card.due = new Date(`${input.value}T12:00:00`).getTime();
+            const time = $('[data-due-time]', pop).value || '12:00';
+            card.due = new Date(`${input.value}T${time}:00`).getTime();
+            card.dueRecurrence = $('[data-due-repeat]', pop).value;
             card.dueDone = done.checked;
+            // Completing a repeating date rolls it forward instead of clearing it.
+            if (card.dueDone && card.dueRecurrence) {
+              card.due = nextRecurrence(card.due, card.dueRecurrence);
+              card.dueDone = false;
+              toast('Due date rolled forward');
+            }
             card.updatedAt = Date.now();
+            logCard(card, `You set the due date to ${fmtDue(card.due)}`, 'calendar');
             logActivity(board, `You set a due date on “${card.title}”`, 'calendar');
             save();
             closePopover();
@@ -151,6 +171,8 @@
           $('[data-due-remove]', pop).addEventListener('click', () => {
             card.due = null;
             card.dueDone = false;
+            card.dueRecurrence = '';
+            logCard(card, 'You removed the due date', 'calendar');
             card.updatedAt = Date.now();
             save();
             closePopover();

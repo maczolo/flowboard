@@ -25,8 +25,8 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [ ] Bulk card selection (shift-click → move/label/archive)
 - [ ] Card templates
 - [x] Keyboard shortcut sheet (`?`) + focus traps in dialogs
-- [ ] Per-card activity history
-- [ ] Due-date extras (time, recurring, bulk complete)
+- [x] Per-card activity history (due, labels, members, checklist, comments, attachments, moves)
+- [x] Due-date extras (time, daily/weekly/monthly repeat, bulk checklist complete)
 
 ## Step 3 — Discovery & views
 - [ ] Cross-board search grouped by board

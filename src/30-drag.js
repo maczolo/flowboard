@@ -82,6 +82,7 @@
     const to = board.lists.find((l) => l.id === targetListId);
     if (card && to && sourceListId && sourceListId !== targetListId) {
       card.updatedAt = Date.now();
+      logCard(card, `You moved this card from ${from?.title || 'another list'} to ${to.title}`, 'move');
       logActivity(board, `You moved “${card.title}” from ${from?.title || 'another list'} to ${to.title}`, 'move');
     }
     save();
