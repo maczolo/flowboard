@@ -66,7 +66,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Custom accent/radius themes and minimal i18n (EN/ES/FR)
 - [x] Server hardening: persisted users, expiring invites, rate limits, board roles, backup/restore
 - [x] Public read-only board links
-- [x] System notifications via service worker; focus/typing presence indicators
+- [x] System notifications via service worker `showNotification` (while the app is open; external push service not configured); focus/typing presence indicators
 - [x] Offline conflict review UI (keep mine / use theirs)
 - [x] Capacitor config and native integration guide
 
