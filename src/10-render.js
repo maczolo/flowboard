@@ -23,6 +23,7 @@
         <div class="topbar-actions">
           <button class="icon-btn" data-action="undo" title="Undo (Ctrl/⌘+Z)" aria-label="Undo" ${undoStack.length ? '' : 'disabled'}>${icon('undo')}</button>
           <button class="icon-btn" data-action="redo" title="Redo (Ctrl/⌘+Shift+Z)" aria-label="Redo" ${redoStack.length ? '' : 'disabled'}>${icon('redo')}</button>
+          <button class="icon-btn" data-action="shortcuts" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">${icon('help')}</button>
           <button class="icon-btn" data-action="toggle-theme" title="Toggle theme" aria-label="Toggle theme">${ui.theme === 'light' ? icon('moon') : icon('sun')}</button>
           <button class="icon-btn notif" data-action="toggle-notifs" title="Notifications" aria-label="Notifications">${icon('bell')}${unread ? `<span class="notif-dot">${unread > 9 ? '9+' : unread}</span>` : ''}</button>
           <button class="avatar-btn" data-action="open-members" title="Members" aria-label="Members">Y</button>
@@ -147,6 +148,7 @@
             <div class="board-members" data-action="open-members" role="button" tabindex="0" title="Board members">${shownMembers}${extra}</div>
             <button class="btn glass sm" data-action="open-members">${icon('users')}<span class="label">Invite</span></button>
             <button class="btn glass sm" data-action="toggle-filters">${icon('filter')}<span class="label">Filter</span><span class="pill-count" data-filter-count ${count ? '' : 'hidden'}>${count}</span></button>
+            <button class="btn glass sm" data-action="manage-labels" title="Manage board labels">${icon('tag')}<span class="label">Labels</span></button>
             <button class="btn glass sm" data-action="open-archive" title="Archived cards and lists">${icon('archive')}<span class="label">Archive</span><span class="pill-count" ${archivedCount(board) ? '' : 'hidden'}>${archivedCount(board)}</span></button>
           </div>
         </div>

@@ -21,10 +21,10 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [ ] Move attachments to IndexedDB, remove the 1.8 MB cap
 
 ## Step 2 — Card & board UX
-- [ ] Label manager (create/rename/recolor/delete)
+- [x] Label manager (create/rename/recolor/delete)
 - [ ] Bulk card selection (shift-click → move/label/archive)
 - [ ] Card templates
-- [ ] Keyboard shortcut sheet (`?`) + focus traps in dialogs
+- [x] Keyboard shortcut sheet (`?`) + focus traps in dialogs
 - [ ] Per-card activity history
 - [ ] Due-date extras (time, recurring, bulk complete)
 

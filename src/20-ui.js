@@ -83,12 +83,35 @@
   }
 
   /* ------------------------------ dialogs ------------------------------ */
+  const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+  function trapFocus(root) {
+    const onKey = (e) => {
+      if (e.key !== 'Tab') return;
+      const items = $$(FOCUSABLE, root).filter((el) => el.getClientRects().length);
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    root.addEventListener('keydown', onKey);
+    return () => root.removeEventListener('keydown', onKey);
+  }
+
   function openDialog(html, opts = {}) {
     const backdrop = document.createElement('div');
     backdrop.className = 'modal-backdrop';
     backdrop.innerHTML = `<div class="dialog ${opts.className || ''}" role="dialog" aria-modal="true">${html}</div>`;
     document.body.appendChild(backdrop);
     const dialog = $('.dialog', backdrop);
+    const previousFocus = document.activeElement;
+    const releaseFocus = trapFocus(dialog);
     const onKey = (e) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -97,7 +120,9 @@
     };
     const close = (value) => {
       document.removeEventListener('keydown', onKey);
+      releaseFocus();
       backdrop.remove();
+      previousFocus?.focus?.();
       opts.onClose?.(value);
     };
     document.addEventListener('keydown', onKey);
@@ -106,6 +131,7 @@
     });
     $$('[data-close]', dialog).forEach((btn) => btn.addEventListener('click', () => close(null)));
     opts.onMount?.(dialog, close);
+    $(FOCUSABLE, dialog)?.focus();
     return { dialog, close, backdrop };
   }
 
@@ -122,9 +148,14 @@
           </div>
         </div>`;
       document.body.appendChild(backdrop);
+      const previousFocus = document.activeElement;
+      const dialog = $('.dialog', backdrop);
+      const releaseFocus = trapFocus(dialog);
       const done = (value) => {
         backdrop.remove();
         document.removeEventListener('keydown', onKey);
+        releaseFocus();
+        previousFocus?.focus?.();
         resolve(value);
       };
       const onKey = (e) => {

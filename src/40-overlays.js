@@ -484,3 +484,99 @@
       }
     );
   }
+
+  /* ------------------------------ label manager ------------------------------ */
+  function openLabelsDialog() {
+    const board = activeBoard();
+    if (!board) return;
+    openDialog(
+      `<h2>Board labels</h2>
+       <p>Rename, recolor, add, or remove labels. Changes apply to every card that uses them.</p>
+       <div class="label-manager" data-label-list></div>
+       <div class="dialog-actions">
+         <button class="btn ghost" data-add-label>${icon('plus')} Add label</button>
+         <button class="btn primary" data-close>Done</button>
+       </div>`,
+      {
+        onMount(dialog) {
+          const host = $('[data-label-list]', dialog);
+          const paint = () => {
+            host.innerHTML =
+              board.labels
+                .map(
+                  (l) => `<div class="label-row" data-label-row="${l.id}">
+                    <input type="color" value="${esc(l.color)}" data-label-color="${l.id}" aria-label="Color for ${esc(l.name)}" />
+                    <input type="text" value="${esc(l.name)}" data-label-name="${l.id}" maxlength="24" aria-label="Label name" />
+                    <button class="btn danger sm" data-label-delete="${l.id}" aria-label="Delete ${esc(l.name)}">${icon('trash')}</button>
+                  </div>`
+                )
+                .join('') || '<p class="empty-note">No labels yet — add one below.</p>';
+          };
+          paint();
+          host.addEventListener('change', (e) => {
+            const color = e.target.closest('[data-label-color]');
+            if (!color) return;
+            const label = board.labels.find((l) => l.id === color.dataset.labelColor);
+            if (!label) return;
+            label.color = color.value;
+            const pill = $(`.label-pill[data-label-id="${label.id}"]`);
+            if (pill) pill.style.background = label.color;
+            save();
+            render();
+          });
+          host.addEventListener('input', (e) => {
+            const name = e.target.closest('[data-label-name]');
+            if (!name) return;
+            const label = board.labels.find((l) => l.id === name.dataset.labelName);
+            if (!label) return;
+            label.name = name.value;
+            save();
+          });
+          host.addEventListener('click', async (e) => {
+            const del = e.target.closest('[data-label-delete]');
+            if (!del) return;
+            const label = board.labels.find((l) => l.id === del.dataset.labelDelete);
+            if (!label) return;
+            const ok = await confirmDialog({
+              title: `Delete label “${label.name}”?`,
+              message: 'The label will be removed from every card that uses it.',
+              confirmText: 'Delete label',
+            });
+            if (!ok) return;
+            board.labels = board.labels.filter((l) => l.id !== label.id);
+            board.lists.forEach((l) => l.cards.forEach((c) => (c.labels = c.labels.filter((id) => id !== label.id))));
+            save('Label deleted');
+            render();
+            paint();
+          });
+          $('[data-add-label]', dialog).addEventListener('click', () => {
+            board.labels.push({
+              id: uid('lab'),
+              name: `Label ${board.labels.length + 1}`,
+              color: LABEL_COLORS[board.labels.length % LABEL_COLORS.length],
+            });
+            save('Label added');
+            render();
+            paint();
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ shortcuts ------------------------------ */
+  function openShortcutsDialog() {
+    const row = (keys, label) => `<div class="shortcut-row"><span>${label}</span><span>${keys.map((k) => `<kbd>${esc(k)}</kbd>`).join('')}</span></div>`;
+    openDialog(
+      `<h2>Keyboard shortcuts</h2>
+       <div class="shortcut-list">
+         ${row(['/'], 'Focus search')}
+         ${row(['Enter'], 'Open the focused card')}
+         ${row(['Esc'], 'Close popover, panel, dialog, or card')}
+         ${row(['⌘/Ctrl', 'Z'], 'Undo')}
+         ${row(['⌘/Ctrl', '⇧', 'Z'], 'Redo')}
+         ${row(['?'], 'Show this help')}
+       </div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Got it</button></div>`
+    );
+  }

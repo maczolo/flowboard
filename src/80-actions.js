@@ -230,6 +230,14 @@
         openArchiveDialog();
         return true;
 
+      case 'manage-labels':
+        openLabelsDialog();
+        return true;
+
+      case 'shortcuts':
+        openShortcutsDialog();
+        return true;
+
       case 'star-board': {
         const target = el.dataset.id ? state.boards.find((b) => b.id === el.dataset.id) : board;
         if (!target) return true;

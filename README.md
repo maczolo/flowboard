@@ -14,17 +14,18 @@ Everything is stored in your browser's `localStorage`, so your boards are there 
 ## Features
 
 - **Boards** — create, rename, star, recolor, duplicate, and delete boards. Three demo boards are seeded on first launch.
-- **Lists** — add, rename, sort by due date, and delete; drag the list handle to reorder.
+- **Lists** — add, rename, sort by due date, and archive; drag the list handle to reorder.
 - **Cards** — title, description, due date (with overdue/today/soon states), labels, members, image covers, attachments, checklists with progress, and comments.
 - **Drag & drop** — reorder cards within a list, move them between lists, and reorder lists. Works with mouse and with touch (long-press on a card); the board auto-scrolls near its edges.
 - **Undo & archive** — `Cmd/Ctrl+Z` (and `Shift` to redo) reverses changes; cards and lists are archived rather than deleted and can be restored or purged from the board's Archive dialog.
 - **Backup & restore** — export one board or all boards as JSON, and import exports back into the app.
 - **Search & filters** — `/` focuses search; on a board, search filters cards. The Filter menu can narrow by label, member, and due state.
 - **Notifications** — a bell shows an activity feed with an unread count; actions across the app add entries.
+- **Labels** — create, rename, recolor, and delete board labels from the Labels dialog.
 - **Members** — add/remove board members and assign them to cards.
 - **Theme** — light/dark toggle, persisted across reloads.
 - **Multi-tab sync** — changes propagate to other open tabs via `BroadcastChannel` and `storage` events.
-- **Keyboard** — `Enter`/`Space` opens a focused card, `/` focuses search, `Escape` closes popovers, notifications, or the card modal (and first blurs a text field).
+- **Keyboard** — `?` opens a shortcut sheet; `Enter`/`Space` opens a focused card, `/` focuses search, `Escape` closes popovers/notifications/dialogs/cards (and first blurs a text field). Undo/redo work with `Cmd/Ctrl+Z` and `Cmd/Ctrl+Shift+Z`. Dialogs trap focus and restore it on close.
 - **Responsive** — layouts adapt down to narrow phone widths, with touch-friendly drag handles.
 
 ## Notes

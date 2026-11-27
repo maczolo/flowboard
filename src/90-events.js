@@ -133,7 +133,12 @@
       if (active?.matches('input, textarea')) active.blur();
       return;
     }
-    if (e.key === '/' && !e.target.closest('input, textarea, [contenteditable]')) {
+    if (e.key === '?' && !e.target.closest?.('input, textarea, [contenteditable]')) {
+      e.preventDefault();
+      openShortcutsDialog();
+      return;
+    }
+    if (e.key === '/' && !e.target.closest?.('input, textarea, [contenteditable]')) {
       e.preventDefault();
       $('[data-role="search"]')?.focus();
     }
