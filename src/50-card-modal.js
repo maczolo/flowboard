@@ -155,7 +155,9 @@
                   ${(card.links || [])
                     .map((id) => {
                       const linked = board.lists.flatMap((l) => l.cards).find((c) => c.id === id);
-                      return linked ? `<span class="link-chip">${esc(linked.title)}<button class="icon-btn small" data-action="remove-link" data-link-id="${id}" aria-label="Unlink ${esc(linked.title)}">${icon('x')}</button></span>` : '';
+                      const type = card.linkTypes?.[id] || 'relates';
+                      const label = { relates: '', blocks: 'blocks ', 'blocked-by': 'blocked by ', duplicates: 'dup of ' }[type];
+                      return linked ? `<span class="link-chip">${esc(label)}${esc(linked.title)}<button class="icon-btn small" data-action="remove-link" data-link-id="${id}" aria-label="Unlink ${esc(linked.title)}">${icon('x')}</button></span>` : '';
                     })
                     .join('') || '<div class="empty-note">No linked cards.</div>'}
                 </div>

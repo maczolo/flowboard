@@ -125,6 +125,12 @@
     openPopover(
       anchor,
       `<div class="popover-title">Link a card</div>
+       <div class="field"><label for="linkType">Relationship</label><select id="linkType" data-link-type>
+         <option value="relates">relates to</option>
+         <option value="blocks">blocks</option>
+         <option value="blocked-by">is blocked by</option>
+         <option value="duplicates">duplicates</option>
+       </select></div>
        <div class="menu">${others.length
          ? others
              .map(
@@ -141,14 +147,22 @@
               const linked = board.lists.flatMap((l) => l.cards).find((c) => c.id === id);
               if (!linked) return;
               const has = card.links?.includes(id);
+              const type = $('[data-link-type]', pop).value;
+              const inverse = { relates: 'relates', blocks: 'blocked-by', 'blocked-by': 'blocks', duplicates: 'duplicates' }[type];
               if (has) {
                 card.links = card.links.filter((x) => x !== id);
                 linked.links = (linked.links || []).filter((x) => x !== card.id);
+                if (card.linkTypes) delete card.linkTypes[id];
+                if (linked.linkTypes) delete linked.linkTypes[card.id];
               } else {
                 card.links = [...new Set([...(card.links || []), id])];
                 linked.links = [...new Set([...(linked.links || []), card.id])];
+                card.linkTypes ||= {};
+                linked.linkTypes ||= {};
+                card.linkTypes[id] = type;
+                linked.linkTypes[card.id] = inverse;
               }
-              logCard(card, `${has ? 'Unlinked' : 'Linked'} “${linked.title}”`, 'link');
+              logCard(card, `${has ? 'Unlinked' : `Linked as ${type}`} “${linked.title}”`, 'link');
               closePopover();
               save();
               render();

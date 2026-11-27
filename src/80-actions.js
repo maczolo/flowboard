@@ -607,8 +607,12 @@
         const { board, card } = ctx;
         const id = el.dataset.linkId;
         card.links = (card.links || []).filter((x) => x !== id);
+        if (card.linkTypes) delete card.linkTypes[id];
         const other = board.lists.flatMap((l) => l.cards).find((c) => c.id === id);
-        if (other) other.links = (other.links || []).filter((x) => x !== card.id);
+        if (other) {
+          other.links = (other.links || []).filter((x) => x !== card.id);
+          if (other.linkTypes) delete other.linkTypes[card.id];
+        }
         logCard(card, 'You removed a card link', 'link');
         save();
         render();

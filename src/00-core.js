@@ -663,7 +663,7 @@
       lastSeen: t,
     };
 
-    return { version: STATE_VERSION, boards: [launch, website, personal], activeBoardId: null };
+    return { version: STATE_VERSION, boards: [launch, website, personal], starters: [], activeBoardId: null };
   }
 
   /* ------------------------------ store ------------------------------ */
@@ -675,6 +675,7 @@
   function normalizeState(data) {
     if (!data || !Array.isArray(data.boards)) return null;
     data.version = STATE_VERSION;
+    data.starters ||= [];
     data.boards.forEach((b) => {
       b.labels ||= [];
       b.members ||= [];
@@ -684,6 +685,8 @@
       b.fields ||= [];
       b.rules ||= [];
       b.savedFilters ||= [];
+      b.savedViews ||= [];
+      b.macros ||= [];
       b.lists.forEach((l) => {
         l.cards ||= [];
         l.cards.forEach((c) => {
@@ -697,6 +700,9 @@
           c.time ||= { estimate: 0, entries: [] };
           c.links ||= [];
           c.snoozedUntil ||= null;
+          c.linkTypes ||= {};
+          c.reactions ||= {};
+          c.votes ||= [];
         });
       });
     });
@@ -1009,6 +1015,23 @@
       }
     }
     if (changed) save();
+  }
+
+  function applyViewFromHash() {
+    try {
+      const raw = location.hash.match(/view=([^&]+)/)?.[1];
+      if (!raw) return;
+      const view = JSON.parse(decodeURIComponent(raw));
+      const board = state.boards.find((b) => b.id === view.board);
+      if (!board) return;
+      ui.boardId = board.id;
+      ui.view = 'board';
+      ui.filters = { labels: [], members: [], due: '', fields: {}, ...(view.filters || {}) };
+      ui.viewMode = ['board', 'calendar', 'table', 'timeline'].includes(view.viewMode) ? view.viewMode : 'board';
+      ui.swimlane = view.swimlane || null;
+    } catch (err) {
+      /* ignore malformed links */
+    }
   }
 
   /* ------------------------------ reminders ------------------------------ */

@@ -253,6 +253,7 @@
   });
 
   /* ------------------------------ init ------------------------------ */
+  applyViewFromHash();
   render();
   hydrateBlobs();
   migrateAttachments().then(() => {

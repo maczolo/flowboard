@@ -186,7 +186,10 @@
         },
       },
       { label: 'Duplicate board', icon: 'copy', onSelect: () => duplicateBoard(board) },
+      { label: 'Save as starter', icon: 'inbox', onSelect: () => saveAsStarter(board) },
       { label: 'Daily digest', icon: 'activity', onSelect: () => openDigestDialog(board) },
+      { label: 'Command macros…', icon: 'activity', onSelect: () => openMacrosDialog(board) },
+      { label: 'Saved views…', icon: 'grid', onSelect: () => openSavedViewsDialog(board) },
       { label: 'Saved filters…', icon: 'filter', onSelect: () => openSavedFilters(board) },
       { label: 'Export calendar (.ics)', icon: 'calendar', onSelect: () => exportCalendar(board) },
       { label: 'Card templates…', icon: 'inbox', onSelect: () => openTemplatesDialog(board) },
@@ -945,13 +948,276 @@
     );
   }
 
+  /* ------------------------------ command macros ------------------------------ */
+  function runMacro(macro, card, board) {
+    if (!card || !board) return;
+    (macro.steps || []).forEach((step) => {
+      if (step.type === 'add-label') {
+        const label = board.labels.find((l) => l.id === step.value);
+        if (label && !card.labels.includes(label.id)) {
+          card.labels.push(label.id);
+          logCard(card, `Macro added label “${label.name}”`, 'tag');
+        }
+      } else if (step.type === 'remove-label') {
+        card.labels = card.labels.filter((id) => id !== step.value);
+        logCard(card, 'Macro removed a label', 'tag');
+      } else if (step.type === 'move-list') {
+        const target = board.lists.find((l) => l.id === step.value);
+        const source = board.lists.find((l) => l.cards.some((c) => c.id === card.id));
+        if (target && source && source.id !== target.id) {
+          source.cards = source.cards.filter((c) => c.id !== card.id);
+          target.cards.push(card);
+          logCard(card, `Macro moved this card to ${target.title}`, 'move');
+        }
+      } else if (step.type === 'set-due') {
+        card.due = Date.now() + Number(step.value || 0) * DAY;
+        logCard(card, `Macro set the due date ${step.value} days out`, 'calendar');
+      } else if (step.type === 'archive') {
+        card.archived = true;
+        logCard(card, 'Macro archived this card', 'archive');
+      }
+    });
+    card.updatedAt = Date.now();
+    save(`Macro “${macro.name}” applied`);
+    render();
+    renderModal();
+  }
+
+  function openMacrosDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    if (!Array.isArray(board.macros)) board.macros = [];
+    const steps = [];
+    const labelOptions = board.labels.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
+    const listOptions = board.lists.map((l) => `<option value="${l.id}">${esc(l.title)}</option>`).join('');
+    openDialog(
+      `<h2>Command macros</h2>
+       <p>Build a reusable sequence of card actions, then run it from the command palette.</p>
+       <div class="template-list" data-macro-list></div>
+       <div class="field"><label for="macroName">Name</label><input id="macroName" data-macro-name placeholder="e.g. Triage and schedule" maxlength="40" /></div>
+       <div class="field"><label for="macroStep">Step</label>
+         <select id="macroStep" data-macro-step>
+           <option value="add-label">Add label</option>
+           <option value="remove-label">Remove label</option>
+           <option value="move-list">Move to list</option>
+           <option value="set-due">Set due in N days</option>
+           <option value="archive">Archive card</option>
+         </select>
+       </div>
+       <div class="field" data-macro-value-wrap><label for="macroValue">Value</label>
+         <select data-macro-value-kind="label">${labelOptions}</select>
+         <select data-macro-value-kind="list" hidden>${listOptions}</select>
+         <input type="number" data-macro-value-kind="days" value="3" min="0" hidden />
+       </div>
+       <div class="dialog-actions">
+         <button class="btn ghost sm" data-add-step>${icon('plus')} Add step</button>
+         <button class="btn ghost" data-save-macro>Save macro</button>
+         <button class="btn primary" data-close>Done</button>
+       </div>
+       <p class="empty-note">Steps: <span data-step-list>None yet</span></p>`,
+      {
+        className: 'macro-dialog',
+        onMount(dialog) {
+          const type = $('[data-macro-step]', dialog);
+          const wrap = $('[data-macro-value-wrap]', dialog);
+          const sync = () => {
+            const t = type.value;
+            $$('[data-macro-value-kind]', dialog).forEach((el) => (el.hidden = el.dataset.macroValueKind !== (t.includes('label') ? 'label' : t === 'move-list' ? 'list' : t === 'set-due' ? 'days' : 'none')));
+            wrap.hidden = t === 'archive';
+          };
+          type.addEventListener('change', sync);
+          sync();
+          const paintSteps = () => ($('[data-step-list]', dialog).textContent = steps.length ? steps.map((s) => `${s.type}:${s.value || ''}`).join(' → ') : 'None yet');
+          const host = $('[data-macro-list]', dialog);
+          const paint = () => {
+            host.innerHTML =
+              board.macros
+                .map(
+                  (m) => `<div class="template-row">${icon('activity')}<span class="grow"><strong>${esc(m.name)}</strong><small>${m.steps.length} step${m.steps.length === 1 ? '' : 's'}</small></span>
+                    <button class="btn danger sm" data-delete-macro="${m.id}" aria-label="Delete ${esc(m.name)}">${icon('trash')}</button></div>`
+                )
+                .join('') || '<p class="empty-note">No macros yet.</p>';
+          };
+          paint();
+          host.addEventListener('click', (e) => {
+            const del = e.target.closest('[data-delete-macro]');
+            if (!del) return;
+            board.macros = board.macros.filter((m) => m.id !== del.dataset.deleteMacro);
+            save('Macro deleted');
+            paint();
+          });
+          $('[data-add-step]', dialog).addEventListener('click', () => {
+            const t = type.value;
+            const kind = t.includes('label') ? 'label' : t === 'move-list' ? 'list' : t === 'set-due' ? 'days' : 'none';
+            const valueEl = $(`[data-macro-value-kind="${kind}"]`, dialog);
+            steps.push({ type: t, value: valueEl?.value || '' });
+            paintSteps();
+          });
+          $('[data-save-macro]', dialog).addEventListener('click', () => {
+            const name = $('[data-macro-name]', dialog).value.trim();
+            if (!name) return $('[data-macro-name]', dialog).focus();
+            if (!steps.length) return toast('Add at least one step.');
+            board.macros.push({ id: uid('macro'), name, steps: JSON.parse(JSON.stringify(steps)) });
+            steps.length = 0;
+            $('[data-macro-name]', dialog).value = '';
+            save('Macro saved');
+            paint();
+            paintSteps();
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ saved views ------------------------------ */
+  function openSavedViewsDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    if (!Array.isArray(board.savedViews)) board.savedViews = [];
+    const snapshot = () => ({
+      filters: JSON.parse(JSON.stringify(ui.filters)),
+      viewMode: ui.viewMode,
+      swimlane: ui.swimlane ? { ...ui.swimlane } : null,
+    });
+    const applyView = (v) => {
+      ui.filters = { labels: [], members: [], due: '', fields: {}, ...JSON.parse(JSON.stringify(v.filters)) };
+      ui.viewMode = v.viewMode || 'board';
+      ui.swimlane = v.swimlane || null;
+      refreshFilterUI();
+      render();
+      toast(`View “${v.name}” applied`);
+    };
+    openDialog(
+      `<h2>Saved views</h2>
+       <p>Store a filter, view mode, and swimlane combination — or share it as a link.</p>
+       <div class="template-list" data-view-list></div>
+       <div class="field"><label for="viewName">Name for current view</label><input id="viewName" data-view-name placeholder="e.g. My urgent board" maxlength="40" /></div>
+       <div class="dialog-actions">
+         <button class="btn ghost sm" data-copy-view>${icon('link')} Copy link</button>
+         <button class="btn ghost" data-save-view>${icon('plus')} Save current view</button>
+         <button class="btn primary" data-close>Done</button>
+       </div>`,
+      {
+        onMount(dialog) {
+          const host = $('[data-view-list]', dialog);
+          const paint = () => {
+            host.innerHTML =
+              board.savedViews
+                .map(
+                  (v) => `<div class="template-row">${icon('grid')}<span class="grow"><strong>${esc(v.name)}</strong><small>${esc(v.viewMode)}${v.swimlane ? ` · ${v.swimlane.type}` : ''}</small></span>
+                    <button class="btn sm" data-apply-view="${v.id}">Apply</button>
+                    <button class="btn danger sm" data-delete-view="${v.id}" aria-label="Delete ${esc(v.name)}">${icon('trash')}</button></div>`
+                )
+                .join('') || '<p class="empty-note">No saved views yet.</p>';
+          };
+          paint();
+          host.addEventListener('click', (e) => {
+            const apply = e.target.closest('[data-apply-view]');
+            const del = e.target.closest('[data-delete-view]');
+            if (apply) {
+              const v = board.savedViews.find((x) => x.id === apply.dataset.applyView);
+              if (v) applyView(v);
+            } else if (del) {
+              board.savedViews = board.savedViews.filter((x) => x.id !== del.dataset.deleteView);
+              save('Saved view deleted');
+              paint();
+            }
+          });
+          $('[data-save-view]', dialog).addEventListener('click', () => {
+            const name = $('[data-view-name]', dialog).value.trim();
+            if (!name) return $('[data-view-name]', dialog).focus();
+            board.savedViews.push({ id: uid('view'), name, ...snapshot() });
+            save('Saved view created');
+            $('[data-view-name]', dialog).value = '';
+            paint();
+          });
+          $('[data-copy-view]', dialog).addEventListener('click', async () => {
+            const payload = encodeURIComponent(JSON.stringify({ board: board.id, ...snapshot() }));
+            const link = `${location.origin}${location.pathname}#view=${payload}`;
+            try {
+              await navigator.clipboard.writeText(link);
+              toast('View link copied');
+            } catch (err) {
+              toast('Clipboard unavailable — use the address bar to copy a view link.');
+            }
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ starter packs ------------------------------ */
+  function saveAsStarter(board) {
+    openDialog(
+      `<h2>Save as starter</h2>
+       <p>Save this board's list and card titles as a reusable template.</p>
+       <div class="field"><label for="starterName">Name</label><input id="starterName" data-starter-name value="${esc(board.title)}" maxlength="60" /></div>
+       <div class="field"><label for="starterDesc">Description</label><input id="starterDesc" data-starter-desc placeholder="What is this starter for?" maxlength="120" /></div>
+       <div class="dialog-actions"><button class="btn ghost" data-close>Cancel</button><button class="btn primary" data-save-starter>Save starter</button></div>`,
+      {
+        onMount(dialog, close) {
+          $('[data-save-starter]', dialog).addEventListener('click', () => {
+            const title = $('[data-starter-name]', dialog).value.trim();
+            if (!title) return $('[data-starter-name]', dialog).focus();
+            state.starters.push({
+              id: uid('starter'),
+              title,
+              description: $('[data-starter-desc]', dialog).value.trim() || 'Saved from a board',
+              bg: board.bg,
+              lists: visibleLists(board).map((l) => ({ title: l.title, cards: visibleCards(l).map((c) => c.title) })),
+            });
+            save('Starter saved');
+            close();
+            toast(`Starter “${title}” saved`);
+          });
+        },
+      }
+    );
+  }
+
+  function exportStarters() {
+    downloadJSON('flowboard-starters.json', { app: 'flowboard-starters', starters: state.starters });
+    toast('Starters exported');
+  }
+
+  function pickStarterFile() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/json,.json';
+    input.style.display = 'none';
+    document.body.appendChild(input);
+    input.addEventListener('change', async () => {
+      const file = input.files?.[0];
+      input.remove();
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        const list = Array.isArray(data) ? data : data.starters;
+        if (!Array.isArray(list)) throw new Error('No starters');
+        let added = 0;
+        list.forEach((s) => {
+          if (!s || !Array.isArray(s.lists)) return;
+          state.starters.push({ ...s, id: uid('starter') });
+          added++;
+        });
+        if (!added) throw new Error('No valid starters');
+        save(`${added} starter${added === 1 ? '' : 's'} imported`);
+        toast(`${added} starter${added === 1 ? '' : 's'} imported`);
+      } catch (err) {
+        toast('That file has no valid starters.');
+      }
+    });
+    input.click();
+  }
+
   /* ------------------------------ board starters ------------------------------ */
   function openStartersDialog() {
+    const starters = [...BOARD_STARTERS, ...(state.starters || [])];
     openDialog(
       `<h2>Start from a template</h2>
        <p>Pick a workflow and get a board with example lists and cards.</p>
        <div class="starter-list">
-         ${BOARD_STARTERS.map(
+         ${starters.map(
            (s) => `<div class="starter-row">
              <span class="starter-swatch bg-${esc(s.bg)}"></span>
              <span class="grow"><strong>${esc(s.title)}</strong><small>${esc(s.description)} · ${s.lists.length} lists</small></span>
@@ -959,12 +1225,18 @@
            </div>`
          ).join('')}
        </div>
-       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+       <div class="dialog-actions">
+         <button class="btn ghost sm" data-export-starters>${icon('download')} Export</button>
+         <button class="btn ghost sm" data-import-starters>${icon('folder')} Import</button>
+         <button class="btn primary" data-close>Done</button>
+       </div>`,
       {
         className: 'starter-dialog',
         onMount(dialog, close) {
+          $('[data-export-starters]', dialog)?.addEventListener('click', exportStarters);
+          $('[data-import-starters]', dialog)?.addEventListener('click', pickStarterFile);
           $$('[data-use-starter]', dialog).forEach((btn) => btn.addEventListener('click', (e) => {
-            const starter = BOARD_STARTERS.find((s) => s.id === e.target.closest('[data-use-starter]').dataset.useStarter);
+            const starter = starters.find((s) => s.id === e.target.closest('[data-use-starter]').dataset.useStarter);
             if (!starter) return;
             const board = makeBoardFromStarter(starter);
             state.boards.unshift(board);
@@ -1179,6 +1451,7 @@
       { label: 'Manage labels', icon: 'tag', run: () => board && openLabelsDialog(board) },
       { label: 'Custom fields', icon: 'align', run: () => board && openFieldsDialog(board) },
       { label: 'Automation rules', icon: 'activity', run: () => board && openRulesDialog(board) },
+      { label: 'Saved views', icon: 'grid', run: () => board && openSavedViewsDialog(board) },
       { label: 'Saved filters', icon: 'filter', run: () => board && openSavedFilters(board) },
       { label: 'Board analytics', icon: 'activity', run: () => board && openAnalyticsDialog() },
       { label: 'Daily digest', icon: 'activity', run: () => board && openDigestDialog() },
@@ -1188,6 +1461,14 @@
       { label: 'Export all boards', icon: 'download', run: () => exportAllBoards().catch(() => toast('Export failed.')) },
       { label: 'Shared workspace', icon: 'users', run: () => openConnectDialog() },
       { label: 'Keyboard shortcuts', icon: 'help', run: () => openShortcutsDialog() },
+      ...(ui.modal && board?.macros ? board.macros.map((m) => ({
+        label: `Run macro: ${m.name}`,
+        icon: 'activity',
+        run: () => {
+          const ctx = modalContext();
+          if (ctx) runMacro(m, ctx.card, board);
+        },
+      })) : []),
       ...['board', 'calendar', 'table', 'timeline'].map((m) => ({ label: `Switch to ${m} view`, icon: m === 'board' ? 'board' : m === 'calendar' ? 'calendar' : m === 'table' ? 'align' : 'activity', run: () => setMode(m) })),
     ];
 
