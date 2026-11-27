@@ -519,7 +519,7 @@
     view: 'home',
     boardId: null,
     q: '',
-    filters: { labels: [], members: [], due: '' },
+    filters: { labels: [], members: [], due: '', fields: {} },
     theme: 'light',
     modal: null,
     selection: new Set(),
@@ -648,6 +648,52 @@
     if (card.activity.length > 60) card.activity.length = 60;
   }
 
+  /* ------------------------------ automation ------------------------------ */
+  function runRules(board, event) {
+    if (!board || !Array.isArray(board.rules)) return;
+    board.rules.forEach((rule) => {
+      const matches =
+        (rule.trigger === 'created' && event.type === 'card-created' && event.list?.id === rule.targetId) ||
+        (rule.trigger === 'moved' && event.type === 'card-moved' && event.to?.id === rule.targetId) ||
+        (rule.trigger === 'label' && event.type === 'label-added' && event.label?.id === rule.targetId);
+      if (!matches) return;
+      const card = event.card;
+      if (!card) return;
+      switch (rule.action) {
+        case 'label': {
+          const label = board.labels.find((l) => l.id === rule.actionId);
+          if (label && !card.labels.includes(label.id)) {
+            card.labels.push(label.id);
+            logCard(card, `Automation added label “${label.name}”`, 'activity');
+          }
+          break;
+        }
+        case 'move': {
+          const target = board.lists.find((l) => l.id === rule.actionId);
+          const source = board.lists.find((l) => l.cards.some((c) => c.id === card.id));
+          if (target && source && source.id !== target.id) {
+            source.cards = source.cards.filter((c) => c.id !== card.id);
+            target.cards.push(card);
+            logCard(card, `Automation moved this card to ${target.title}`, 'activity');
+          }
+          break;
+        }
+        case 'due-done':
+          card.dueDone = true;
+          logCard(card, 'Automation marked the due date complete', 'check');
+          break;
+        case 'archive':
+          card.archived = true;
+          logCard(card, 'Automation archived this card', 'archive');
+          break;
+        case 'due-offset':
+          card.due = Date.now() + Number(rule.value || 0) * DAY;
+          logCard(card, `Automation set the due date ${rule.value} days out`, 'calendar');
+          break;
+      }
+    });
+  }
+
   /* ------------------------------ filters ------------------------------ */
   const visibleLists = (board) => board.lists.filter((l) => !l.archived);
   const visibleCards = (list) => list.cards.filter((c) => !c.archived);
@@ -658,7 +704,7 @@
 
   function activeFilterCount() {
     const f = ui.filters;
-    return f.labels.length + f.members.length + (f.due ? 1 : 0);
+    return f.labels.length + f.members.length + (f.due ? 1 : 0) + Object.values(f.fields || {}).filter((v) => String(v ?? '').trim()).length;
   }
 
   function cardMatches(board, card) {
@@ -688,6 +734,11 @@
       if (f.due === 'week' && (card.dueDone || startOfDay(card.due) > todayStart() + 7 * DAY)) return false;
       if (f.due === 'none') return false;
     }
+    for (const [id, wanted] of Object.entries(f.fields || {})) {
+      if (!String(wanted ?? '').trim()) continue;
+      const actual = card.fieldValues?.[id] ?? '';
+      if (!String(actual).toLowerCase().includes(String(wanted).toLowerCase())) return false;
+    }
     return true;
   }
 
@@ -716,6 +767,13 @@
         `<button class="filter-chip" data-action="remove-filter" data-kind="due">${names[f.due] || 'Due'}${icon('x')}</button>`
       );
     }
+    Object.entries(f.fields || {}).forEach(([id, value]) => {
+      if (!String(value ?? '').trim()) return;
+      const field = (board.fields || []).find((x) => x.id === id);
+      chips.push(
+        `<button class="filter-chip" data-action="remove-filter" data-kind="field" data-id="${id}">${esc(field?.name || 'Field')}: ${esc(value)}${icon('x')}</button>`
+      );
+    });
     if (!chips.length) return '';
     return `<div class="filter-bar">${chips.join('')}<button class="filter-clear" data-action="clear-filters">Clear all</button></div>`;
   }

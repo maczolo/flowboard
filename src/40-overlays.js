@@ -171,6 +171,8 @@
       },
       { label: 'Duplicate board', icon: 'copy', onSelect: () => duplicateBoard(board) },
       { label: 'Card templates…', icon: 'inbox', onSelect: () => openTemplatesDialog(board) },
+      { label: 'Custom fields…', icon: 'align', onSelect: () => openFieldsDialog(board) },
+      { label: 'Automation rules…', icon: 'activity', onSelect: () => openRulesDialog(board) },
       { label: 'Export board (JSON)', icon: 'download', onSelect: () => exportBoard(board) },
       { label: 'Import board (JSON)', icon: 'folder', onSelect: () => pickBoardFile() },
       { sep: true },
@@ -338,7 +340,7 @@
 
   /* ------------------------------ filters UI ------------------------------ */
   function resetFilters() {
-    ui.filters = { labels: [], members: [], due: '' };
+    ui.filters = { labels: [], members: [], due: '', fields: {} };
   }
 
   function refreshFilterUI() {
@@ -386,6 +388,21 @@
            <option value="week" ${f.due === 'week' ? 'selected' : ''}>Due within 7 days</option>
          </select>
        </div>
+       ${
+         (board.fields || []).length
+           ? `<div class="popover-title" style="padding-top:8px">Custom fields</div>
+              ${board.fields
+                .map((field) => {
+                  const value = ui.filters.fields[field.id] || '';
+                  const input =
+                    field.type === 'select'
+                      ? `<select data-filter-field="${field.id}"><option value="">Any</option>${(field.options || []).map((o) => `<option value="${esc(o)}" ${value === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+                      : `<input type="${field.type === 'date' ? 'date' : field.type === 'number' ? 'number' : 'text'}" data-filter-field="${field.id}" value="${esc(value)}" placeholder="Any" />`;
+                  return `<div class="field"><label>${esc(field.name)}</label>${input}</div>`;
+                })
+                .join('')}`
+           : ''
+       }
        <div class="popover-actions"><button class="btn ghost sm" data-filter-clear>Clear filters</button></div>`,
       {
         onMount(pop) {
@@ -406,6 +423,16 @@
           $('[data-filter-due]', pop).addEventListener('change', (e) => {
             f.due = e.target.value;
             refreshFilterUI();
+          });
+          $$('[data-filter-field]', pop).forEach((input) => {
+            const apply = () => {
+              const value = input.value;
+              if (value) f.fields[input.dataset.filterField] = value;
+              else delete f.fields[input.dataset.filterField];
+              refreshFilterUI();
+            };
+            input.addEventListener('input', apply);
+            input.addEventListener('change', apply);
           });
           $('[data-filter-clear]', pop).addEventListener('click', () => {
             resetFilters();
@@ -579,6 +606,188 @@
          ${row(['?'], 'Show this help')}
        </div>
        <div class="dialog-actions"><button class="btn primary" data-close>Got it</button></div>`
+    );
+  }
+
+  /* ------------------------------ automation rules ------------------------------ */
+  function openRulesDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    if (!Array.isArray(board.rules)) board.rules = [];
+    openDialog(
+      `<h2>Automation rules</h2>
+       <p>When a trigger happens to a card, an action is applied automatically.</p>
+       <div class="template-list" data-rule-list></div>
+       <div class="field"><label for="ruleName">Name</label><input id="ruleName" data-rule-name placeholder="e.g. Archive on completion" maxlength="50" /></div>
+       <div class="field"><label for="ruleTrigger">When</label>
+         <select id="ruleTrigger" data-rule-trigger>
+           <option value="created">A card is created in…</option>
+           <option value="moved">A card is moved to…</option>
+           <option value="label">A label is added…</option>
+         </select>
+       </div>
+       <div class="field"><label for="ruleTarget">Target</label><select id="ruleTarget" data-rule-target></select></div>
+       <div class="field"><label for="ruleAction">Then</label>
+         <select id="ruleAction" data-rule-action>
+           <option value="label">Add a label</option>
+           <option value="move">Move to list</option>
+           <option value="due-done">Mark due date complete</option>
+           <option value="archive">Archive the card</option>
+           <option value="due-offset">Set due date in N days</option>
+         </select>
+       </div>
+       <div class="field" data-rule-action-wrap><label for="ruleActionTarget">Action target</label><select id="ruleActionTarget" data-rule-action-target></select></div>
+       <div class="field" data-rule-value-wrap hidden><label for="ruleValue">Days</label><input id="ruleValue" data-rule-value type="number" value="3" min="0" max="365" /></div>
+       <div class="dialog-actions">
+         <button class="btn ghost" data-add-rule>${icon('plus')} Add rule</button>
+         <button class="btn primary" data-close>Done</button>
+       </div>`,
+      {
+        className: 'rules-dialog',
+        onMount(dialog) {
+          const trigger = $('[data-rule-trigger]', dialog);
+          const target = $('[data-rule-target]', dialog);
+          const action = $('[data-rule-action]', dialog);
+          const actionTarget = $('[data-rule-action-target]', dialog);
+          const actionWrap = $('[data-rule-action-wrap]', dialog);
+          const valueWrap = $('[data-rule-value-wrap]', dialog);
+          const fill = (el, items) => {
+            el.innerHTML = items.map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join('');
+          };
+          const syncTrigger = () =>
+            fill(target, trigger.value === 'label' ? board.labels.map((l) => [l.id, l.name]) : board.lists.map((l) => [l.id, l.title]));
+          const syncAction = () => {
+            const needsTarget = action.value === 'label' || action.value === 'move';
+            actionWrap.hidden = !needsTarget;
+            valueWrap.hidden = action.value !== 'due-offset';
+            if (needsTarget) fill(actionTarget, action.value === 'label' ? board.labels.map((l) => [l.id, l.name]) : board.lists.map((l) => [l.id, l.title]));
+          };
+          trigger.addEventListener('change', syncTrigger);
+          action.addEventListener('change', syncAction);
+          syncTrigger();
+          syncAction();
+
+          const host = $('[data-rule-list]', dialog);
+          const paint = () => {
+            const describe = (rule) => {
+              const trig = { created: 'Card created in', moved: 'Card moved to', label: 'Label added' }[rule.trigger];
+              const src = [...board.lists, ...board.labels].find((x) => x.id === rule.targetId);
+              const act = { label: 'add label', move: 'move to', 'due-done': 'mark due complete', archive: 'archive', 'due-offset': `set due in ${rule.value} days` }[rule.action];
+              const dst = [...board.lists, ...board.labels].find((x) => x.id === rule.actionId);
+              return `${trig} ${src?.title || src?.name || '?'} → ${act}${dst ? ` ${dst.title || dst.name}` : ''}`;
+            };
+            host.innerHTML =
+              board.rules
+                .map(
+                  (r) => `<div class="template-row">${icon('activity')}<span class="grow"><strong>${esc(r.name)}</strong><small>${esc(describe(r))}</small></span>
+                    <button class="btn danger sm" data-delete-rule="${r.id}" aria-label="Delete ${esc(r.name)}">${icon('trash')}</button></div>`
+                )
+                .join('') || '<p class="empty-note">No rules yet — create one below.</p>';
+          };
+          paint();
+          host.addEventListener('click', (e) => {
+            const del = e.target.closest('[data-delete-rule]');
+            if (!del) return;
+            board.rules = board.rules.filter((r) => r.id !== del.dataset.deleteRule);
+            save('Automation rule deleted');
+            render();
+            paint();
+          });
+          $('[data-add-rule]', dialog).addEventListener('click', () => {
+            const name = $('[data-rule-name]', dialog).value.trim();
+            if (!name) return $('[data-rule-name]', dialog).focus();
+            const rule = {
+              id: uid('rule'),
+              name,
+              trigger: trigger.value,
+              targetId: target.value,
+              action: action.value,
+              actionId: actionWrap.hidden ? '' : actionTarget.value,
+              value: Number($('[data-rule-value]', dialog).value || 0),
+            };
+            board.rules.push(rule);
+            save('Automation rule added');
+            render();
+            $('[data-rule-name]', dialog).value = '';
+            paint();
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ custom fields ------------------------------ */
+  function openFieldsDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    if (!Array.isArray(board.fields)) board.fields = [];
+    openDialog(
+      `<h2>Custom fields</h2>
+       <p>Add structured details to every card on this board.</p>
+       <div class="template-list" data-field-list></div>
+       <div class="field"><label for="fieldName">Name</label><input id="fieldName" data-field-name placeholder="e.g. Story points" maxlength="30" /></div>
+       <div class="field"><label for="fieldType">Type</label>
+         <select id="fieldType" data-field-type>
+           <option value="text">Text</option>
+           <option value="number">Number</option>
+           <option value="date">Date</option>
+           <option value="select">Dropdown</option>
+         </select>
+       </div>
+       <div class="field" data-options-wrap hidden><label for="fieldOptions">Options (one per line)</label><textarea id="fieldOptions" data-field-options rows="2" placeholder="Low&#10;Medium&#10;High"></textarea></div>
+       <div class="dialog-actions">
+         <button class="btn ghost" data-add-field>${icon('plus')} Add field</button>
+         <button class="btn primary" data-close>Done</button>
+       </div>`,
+      {
+        onMount(dialog) {
+          const host = $('[data-field-list]', dialog);
+          const typeEl = $('[data-field-type]', dialog);
+          const optionsWrap = $('[data-options-wrap]', dialog);
+          const toggleOptions = () => (optionsWrap.hidden = typeEl.value !== 'select');
+          typeEl.addEventListener('change', toggleOptions);
+          toggleOptions();
+          const paint = () => {
+            host.innerHTML =
+              board.fields
+                .map(
+                  (f) => `<div class="template-row">
+                    ${icon('align')}<span class="grow"><strong>${esc(f.name)}</strong><small>${esc(f.type)}${f.type === 'select' ? ` · ${(f.options || []).join(', ')}` : ''}</small></span>
+                    <button class="btn danger sm" data-delete-field="${f.id}" aria-label="Delete ${esc(f.name)}">${icon('trash')}</button>
+                  </div>`
+                )
+                .join('') || '<p class="empty-note">No custom fields yet.</p>';
+          };
+          paint();
+          host.addEventListener('click', (e) => {
+            const del = e.target.closest('[data-delete-field]');
+            if (!del) return;
+            board.fields = board.fields.filter((f) => f.id !== del.dataset.deleteField);
+            board.lists.forEach((l) => l.cards.forEach((c) => {
+              if (c.fieldValues) delete c.fieldValues[del.dataset.deleteField];
+            }));
+            if (ui.filters.fields) delete ui.filters.fields[del.dataset.deleteField];
+            save('Custom field deleted');
+            render();
+            paint();
+          });
+          $('[data-add-field]', dialog).addEventListener('click', () => {
+            const name = $('[data-field-name]', dialog).value.trim();
+            if (!name) return $('[data-field-name]', dialog).focus();
+            const type = typeEl.value;
+            board.fields.push({
+              id: uid('fld'),
+              name,
+              type,
+              options: type === 'select' ? $('[data-field-options]', dialog).value.split('\n').map((s) => s.trim()).filter(Boolean) : [],
+            });
+            save('Custom field added');
+            render();
+            $('[data-field-name]', dialog).value = '';
+            paint();
+          });
+        },
+      }
     );
   }
 

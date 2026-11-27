@@ -1253,6 +1253,8 @@ kbd { display: inline-block; min-width: 22px; padding: 3px 6px; margin-left: 4px
 .timeline-bar.due-overdue { background: var(--danger); }
 .timeline-bar.due-today, .timeline-bar.due-soon { background: var(--warn); }
 .timeline-bar.due-done { background: var(--ok); }
+.field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.field-grid .field { margin: 0; }
 
 /* ---------- responsive ---------- */
 @media (max-width: 860px) {

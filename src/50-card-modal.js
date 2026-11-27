@@ -112,6 +112,30 @@
                 <textarea data-role="card-desc" placeholder="Add a more detailed description…">${esc(card.desc)}</textarea>
               </section>
 
+              ${
+                (board.fields || []).length
+                  ? `<section>
+                      <div class="section-title">${icon('grid')} Custom fields</div>
+                      <div class="field-grid">
+                        ${board.fields
+                          .map((field) => {
+                            const value = card.fieldValues?.[field.id] ?? '';
+                            let input;
+                            if (field.type === 'select') {
+                              input = `<select data-field-value="${field.id}"><option value="">—</option>${(field.options || []).map((o) => `<option value="${esc(o)}" ${value === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+                            } else if (field.type === 'date') {
+                              input = `<input type="date" data-field-value="${field.id}" value="${value ? toISODate(value) : ''}" />`;
+                            } else {
+                              input = `<input type="${field.type === 'number' ? 'number' : 'text'}" data-field-value="${field.id}" value="${esc(value)}" placeholder="—" />`;
+                            }
+                            return `<div class="field"><label>${esc(field.name)}</label>${input}</div>`;
+                          })
+                          .join('')}
+                      </div>
+                    </section>`
+                  : ''
+              }
+
               <section>
                 <div class="section-title">
                   ${icon('check-square')} Checklist
@@ -277,6 +301,24 @@
         }
       });
     }
+
+    $$('[data-field-value]', root).forEach((input) => {
+      const commit = () => {
+        const field = (board.fields || []).find((f) => f.id === input.dataset.fieldValue);
+        if (!field) return;
+        let value = input.value;
+        if (field.type === 'date') value = value ? new Date(`${value}T12:00:00`).getTime() : null;
+        else if (field.type === 'number' && value !== '') value = Number(value);
+        if (!card.fieldValues) card.fieldValues = {};
+        if (value === '' || value == null) delete card.fieldValues[field.id];
+        else card.fieldValues[field.id] = value;
+        card.updatedAt = Date.now();
+        logCard(card, `You updated “${field.name}”`, 'align');
+        save();
+      };
+      input.addEventListener('input', commit);
+      input.addEventListener('change', commit);
+    });
 
     const checkForm = $('[data-role="checklist-form"]', root);
     checkForm?.addEventListener('submit', (e) => {

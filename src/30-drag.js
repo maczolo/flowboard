@@ -84,6 +84,7 @@
       card.updatedAt = Date.now();
       logCard(card, `You moved this card from ${from?.title || 'another list'} to ${to.title}`, 'move');
       logActivity(board, `You moved “${card.title}” from ${from?.title || 'another list'} to ${to.title}`, 'move');
+      runRules(board, { type: 'card-moved', card, from, to });
     }
     save();
     render();

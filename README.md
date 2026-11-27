@@ -25,6 +25,8 @@ Everything is stored in your browser's `localStorage`, so your boards are there 
 - **Views** — switch a board between kanban, a month **Calendar** of due dates, a compact **Table**, a member/label **Swimlane** layout, and a **Timeline** of card spans.
 - **Notifications** — a bell shows an activity feed with an unread count; actions across the app add entries.
 - **Labels** — create, rename, recolor, and delete board labels from the Labels dialog.
+- **Custom fields** — add text, number, date, or dropdown fields per board; fill them on cards and filter by them.
+- **Automation** — create rules such as "when a card is created in Backlog, add the Design label" or "when moved to Done, mark due complete".
 - **Members** — add/remove board members and assign them to cards.
 - **Theme** — light/dark toggle, persisted across reloads.
 - **Multi-tab sync** — changes propagate to other open tabs via `BroadcastChannel` and `storage` events.

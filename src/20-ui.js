@@ -272,7 +272,7 @@
     if (!clean) return;
     const now = Date.now();
     const tpl = ui.pendingTemplate;
-    list.cards.push({
+    const card = {
       id: uid('c'),
       title: clean,
       desc: tpl?.desc || '',
@@ -287,9 +287,11 @@
       cover: null,
       createdAt: now,
       updatedAt: now,
-    });
+    };
+    list.cards.push(card);
     ui.pendingTemplate = null;
     logActivity(board, `You added “${clean}” to ${list.title}`, 'plus');
+    runRules(board, { type: 'card-created', card, list });
     save();
     render();
     startAddCard(listId);

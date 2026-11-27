@@ -36,6 +36,7 @@
               const id = cb.dataset.pickLabel;
               card.labels = cb.checked ? [...new Set([...card.labels, id])] : card.labels.filter((x) => x !== id);
               logCard(card, `${cb.checked ? 'Added' : 'Removed'} a label`, 'tag');
+              if (cb.checked) runRules(board, { type: 'label-added', card, label: board.labels.find((l) => l.id === id) });
               card.updatedAt = Date.now();
               save();
               render();

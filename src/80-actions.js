@@ -140,6 +140,7 @@
                 card.updatedAt = Date.now();
                 logCard(card, `You moved this card from ${list.title} to ${l.title}`, 'move');
                 logActivity(board, `You moved “${card.title}” from ${list.title} to ${l.title}`, 'move');
+                runRules(board, { type: 'card-moved', card, from: list, to: l });
                 save();
                 render();
                 toast(`Moved to ${l.title}`);
@@ -323,6 +324,7 @@
                 list.cards = list.cards.filter((c) => c.id !== card.id);
                 target.cards.push(card);
                 logCard(card, `You moved this card to ${target.title}`, 'move');
+                runRules(board, { type: 'card-moved', card, from: list, to: target });
               });
               logActivity(board, `You moved ${items.length} card${items.length === 1 ? '' : 's'} to ${target.title}`, 'move');
               ui.selection.clear();
@@ -485,6 +487,7 @@
         if (kind === 'label') ui.filters.labels = ui.filters.labels.filter((id) => id !== el.dataset.id);
         if (kind === 'member') ui.filters.members = ui.filters.members.filter((id) => id !== el.dataset.id);
         if (kind === 'due') ui.filters.due = '';
+        if (kind === 'field') delete ui.filters.fields[el.dataset.id];
         refreshFilterUI();
         return true;
       }

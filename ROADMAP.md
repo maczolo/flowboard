@@ -36,8 +36,8 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Timeline / Gantt view
 
 ## Step 4 — Collaboration prep (still local)
-- [ ] Custom fields per board, filterable
-- [ ] Automation rules ("when moved to Done → ...")
+- [x] Custom fields per board, filterable (text, number, date, dropdown)
+- [x] Automation rules (card created / moved / label added → label, move, due, archive)
 - [ ] `@mentions` in comments with targeted notifications
 - [ ] Markdown in descriptions/comments (sanitized)
 - [ ] Due-date reminders via the Notification API
