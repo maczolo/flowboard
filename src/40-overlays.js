@@ -217,6 +217,7 @@
       },
       { label: 'Duplicate board', icon: 'copy', onSelect: () => duplicateBoard(board) },
       { label: 'Save as starter', icon: 'inbox', onSelect: () => saveAsStarter(board) },
+      { label: 'Integrations…', icon: 'link', onSelect: () => openIntegrationsDialog(board) },
       { label: 'Board chat', icon: 'message', onSelect: () => openBoardChat(board) },
       { label: 'Daily digest', icon: 'activity', onSelect: () => openDigestDialog(board) },
       { label: 'Board analytics', icon: 'activity', onSelect: () => openAnalyticsDialog(board) },
@@ -1411,6 +1412,49 @@
         },
       }
     );
+  }
+
+  /* ------------------------------ integrations ------------------------------ */
+  async function openIntegrationsDialog() {
+    if (!ui.server.connected || ui.server.user?.role !== 'owner') return toast('Connect as the server owner to manage integrations.');
+    try {
+      const res = await fetch(`${ui.server.url}/api/webhooks?token=${encodeURIComponent(ui.server.token)}`);
+      const { webhooks } = await res.json();
+      openDialog(
+        `<h2>Integrations</h2>
+         <p>Outbound webhooks work with Slack, Teams, Discord, or any JSON endpoint.</p>
+         <div class="template-list">${webhooks.length ? webhooks.map((h) => `<div class="template-row">${icon('link')}<span class="grow"><strong>${esc(h.url)}</strong><small>${(h.events || []).join(', ')}</small></span><button class="btn danger sm" data-remove-hook="${h.id}">${icon('trash')}</button></div>`).join('') : '<p class="empty-note">No webhooks configured.</p>'}</div>
+         <div class="field"><label for="hookUrl">Webhook URL</label><input id="hookUrl" data-hook-url placeholder="https://hooks.slack.com/services/…" /></div>
+         <div class="field"><label>Events</label><div class="goal-cards">
+           ${['card.created', 'card.moved', 'comment.added', 'card.updated'].map((e) => `<label class="check-row"><input type="checkbox" data-hook-event="${e}" checked /><span>${e}</span></label>`).join('')}
+         </div></div>
+         <div class="field"><label>Inbound endpoints</label><p class="empty-note">POST GitHub events to <code>/api/integrations/github</code> and email payloads to <code>/api/integrations/email</code>.</p></div>
+         <div class="dialog-actions"><button class="btn ghost" data-add-hook>Add webhook</button><button class="btn primary" data-close>Done</button></div>`,
+        {
+          onMount(dialog) {
+            const send = async (payload) => {
+              const r = await fetch(`${ui.server.url}/api/webhooks?token=${encodeURIComponent(ui.server.token)}`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+              });
+              if (!r.ok) throw new Error('failed');
+              $('[data-close]', dialog)?.click();
+              openIntegrationsDialog();
+            };
+            $('[data-add-hook]', dialog).addEventListener('click', () => {
+              const url = $('[data-hook-url]', dialog).value.trim();
+              if (!url) return $('[data-hook-url]', dialog).focus();
+              const events = $$('[data-hook-event]:checked', dialog).map((i) => i.dataset.hookEvent);
+              send({ url, events }).catch(() => toast('Could not add the webhook.'));
+            });
+            $$('[data-remove-hook]', dialog).forEach((btn) => btn.addEventListener('click', () => {
+              send({ remove: btn.dataset.removeHook }).catch(() => toast('Could not remove the webhook.'));
+            }));
+          },
+        }
+      );
+    } catch (err) {
+      toast('Could not load integrations.');
+    }
   }
 
   /* ------------------------------ board chat ------------------------------ */

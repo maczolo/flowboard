@@ -6,6 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
+const uid = (prefix = 'id') => `${prefix}_${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`;
+
 const ROOT = __dirname;
 const PORT = Number(process.env.PORT || 3000);
 const DATA_FILE = path.join(ROOT, 'server-data.json');
@@ -42,6 +44,16 @@ function saveUsers() {
 }
 /* token -> ServerResponse[] */
 const listeners = new Map();
+
+async function emitWebhooks(event, payload) {
+  const hooks = state?.webhooks || [];
+  const matching = hooks.filter((h) => (h.events || []).includes(event));
+  await Promise.all(matching.map((h) => fetch(h.url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: `Flowboard: ${event}`, event, payload }),
+  }).catch(() => {})));
+}
 /* token -> { name, role, boardId, cardId, x, y, ts } */
 const cursors = new Map();
 /* token -> { focus: Map, typing: Map } */
@@ -159,14 +171,84 @@ const server = http.createServer(async (req, res) => {
     if (user.role === 'viewer') return send(res, 403, { error: 'Viewers cannot edit' });
     const body = await readBody(req);
     if (!body.state || !Array.isArray(body.state.boards)) return send(res, 400, { error: 'Invalid state' });
+    const previousActivity = new Set((state?.boards || []).flatMap((b) => (b.activity || []).map((a) => a.id)));
     const roles = state?.boardRoles || {};
     const restricted = body.state.boards.find((b) => roles[b.id]?.[user.id] === 'viewer');
     if (restricted) return send(res, 403, { error: `You have view-only access to ${restricted.title}` });
     state = body.state;
-    if (!state.boardRoles) state.boardRoles = roles;
+    state.boardRoles ||= roles;
+    state.webhooks ||= [];
+    const fresh = state.boards.flatMap((b) => (b.activity || []).filter((a) => !previousActivity.has(a.id)));
+    fresh.forEach((a) => {
+      const event = /comment/i.test(a.text) ? 'comment.added' : /added|created/i.test(a.text) ? 'card.created' : /moved/i.test(a.text) ? 'card.moved' : 'card.updated';
+      emitWebhooks(event, { text: a.text, board: state.boards.find((b) => b.activity?.includes(a))?.title || '' });
+    });
     saveData();
     audit(user, 'state-update', `${body.state.boards.length} boards`);
     broadcast('state', state, token);
+    return send(res, 200, { ok: true });
+  }
+
+  if (url.pathname === '/api/webhooks' && req.method === 'GET') {
+    const { user } = auth(req);
+    if (!user || user.role !== 'owner') return send(res, 403, { error: 'Owner only' });
+    return send(res, 200, { webhooks: state?.webhooks || [] });
+  }
+
+  if (url.pathname === '/api/webhooks' && req.method === 'POST') {
+    const { user } = auth(req);
+    if (!user || user.role !== 'owner') return send(res, 403, { error: 'Owner only' });
+    const body = await readBody(req);
+    if (body.remove) {
+      state.webhooks = (state.webhooks || []).filter((h) => h.id !== body.remove);
+      audit(user, 'webhook-removed', body.remove);
+    } else {
+      if (!body.url) return send(res, 400, { error: 'URL required' });
+      state.webhooks ||= [];
+      state.webhooks.push({ id: uid('hook'), url: body.url, events: body.events || ['card.created', 'card.moved', 'comment.added'] });
+      audit(user, 'webhook-added', body.url);
+    }
+    saveData();
+    return send(res, 200, { webhooks: state.webhooks });
+  }
+
+  if (url.pathname === '/api/integrations/github' && req.method === 'POST') {
+    const body = await readBody(req);
+    const board = state?.boards?.find((b) => b.id === body.boardId);
+    if (!board) return send(res, 404, { error: 'Board not found' });
+    const target = board.lists.flatMap((l) => l.cards).find((c) => c.id === (body.cardId || body.card?.id || body.issue?.id));
+    if (!target) return send(res, 404, { error: 'Card not found' });
+    if (/closed|merged/i.test(body.action || '')) {
+      const done = board.lists.find((l) => /done|complete/i.test(l.title));
+      if (done && !done.cards.includes(target)) {
+        board.lists.forEach((l) => (l.cards = l.cards.filter((c) => c.id !== target.id)));
+        done.cards.push(target);
+        board.activity.unshift({ id: uid('a'), ts: Date.now(), icon: 'git', text: `GitHub moved “${target.title}” to ${done.title}` });
+        saveData();
+        broadcast('state', state);
+        emitWebhooks('card.moved', { text: `GitHub moved ${target.title}`, board: board.title });
+      }
+    }
+    return send(res, 200, { ok: true });
+  }
+
+  if (url.pathname === '/api/integrations/email' && req.method === 'POST') {
+    const body = await readBody(req);
+    const board = state?.boards?.find((b) => b.id === body.boardId);
+    if (!board) return send(res, 404, { error: 'Board not found' });
+    const list = board.lists.find((l) => l.id === body.listId) || board.lists[0];
+    if (!list) return send(res, 400, { error: 'No list' });
+    const now = Date.now();
+    list.cards.push({
+      id: uid('c'), title: String(body.subject || 'Email card').slice(0, 200), desc: String(body.body || ''),
+      labels: [], due: null, dueDone: false, members: [], checklist: [], comments: [], attachments: [],
+      activity: [], fieldValues: {}, time: { estimate: 0, entries: [] }, links: [], votes: [], reactions: {},
+      approvals: [], parentId: null, sprintId: null, snoozedUntil: null, cover: null, createdAt: now, updatedAt: now,
+    });
+    board.activity.unshift({ id: uid('a'), ts: now, icon: 'message', text: `Email created “${body.subject || 'Email card'}”` });
+    saveData();
+    broadcast('state', state);
+    emitWebhooks('card.created', { text: `Email created ${body.subject}`, board: board.title });
     return send(res, 200, { ok: true });
   }
 
