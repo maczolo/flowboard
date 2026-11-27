@@ -187,8 +187,20 @@
   }
 
   /* ------------------------------ actions ------------------------------ */
+  const READ_ONLY_ACTIONS = new Set([
+    'go-home', 'open-board', 'search-result', 'toggle-theme', 'toggle-notifs',
+    'clear-search', 'toggle-filters', 'remove-filter', 'clear-filters',
+    'shortcuts', 'connect-server', 'disconnect-server', 'set-view',
+    'cal-prev', 'cal-next', 'cal-today', 'analytics', 'export-all',
+    'focus-checklist', 'install-app',
+  ]);
+
   function handleAction(action, el, e) {
     const board = activeBoard();
+    if (ui.server.connected && ui.server.user?.role === 'viewer' && !READ_ONLY_ACTIONS.has(action)) {
+      toast('Viewers cannot edit this board.');
+      return true;
+    }
     switch (action) {
       case 'go-home':
         ui.view = 'home';
@@ -244,6 +256,14 @@
         render();
         return true;
 
+      case 'ai-suggest':
+        openAISuggestPopover(el);
+        return true;
+
+      case 'analytics':
+        openAnalyticsDialog();
+        return true;
+
       case 'swimlanes':
         openSwimlanePopover(el);
         return true;
@@ -285,6 +305,20 @@
 
       case 'manage-labels':
         openLabelsDialog();
+        return true;
+
+      case 'connect-server':
+        openConnectDialog();
+        return true;
+
+      case 'disconnect-server':
+        disconnectServer();
+        return true;
+
+      case 'install-app':
+        deferredInstallPrompt?.prompt?.();
+        deferredInstallPrompt = null;
+        render();
         return true;
 
       case 'shortcuts':

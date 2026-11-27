@@ -610,6 +610,7 @@
     swimlane: null,
     descPreview: false,
     expandedLists: new Set(),
+    server: { url: '', token: '', user: null, connected: false, source: null, presence: [] },
   };
 
   try {
@@ -634,6 +635,8 @@
 
   /* Undo/redo keeps serialized snapshots rather than object references, so a
      snapshot can never be mutated by later edits. */
+  let deferredInstallPrompt = null;
+
   const HISTORY_LIMIT = 40;
   const undoStack = [];
   const redoStack = [];
@@ -659,6 +662,13 @@
       } catch (err) {
         /* ignore */
       }
+    }
+    if (ui.server.connected && ui.server.token && ui.server.user?.role !== 'viewer') {
+      fetch(`${ui.server.url}/api/state?token=${encodeURIComponent(ui.server.token)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ state: JSON.parse(json) }),
+      }).catch(() => {});
     }
   }
 

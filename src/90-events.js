@@ -80,6 +80,7 @@
       if (e.button !== undefined && e.button !== 0) return;
       // Swimlanes duplicate list/card nodes, so DOM-based drops are disabled there.
       if (ui.swimlane && ui.viewMode === 'board') return;
+      if (ui.server.connected && ui.server.user?.role === 'viewer') return;
       const grip = e.target.closest('[data-drag-list]');
       if (grip) {
         beginListDrag(e, grip);
@@ -200,3 +201,29 @@
   });
   checkReminders();
   setInterval(checkReminders, 60000);
+
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    render();
+  });
+
+  try {
+    const saved = JSON.parse(localStorage.getItem('flowboard.server') || 'null');
+    if (saved?.url && saved?.token) {
+      Object.assign(ui.server, { url: saved.url, token: saved.token, user: saved.user, connected: true });
+      connectEvents();
+      fetch(`${saved.url}/api/state?token=${encodeURIComponent(saved.token)}`)
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error('stale token'))))
+        .then((data) => {
+          if (data.state) applyExternalState(data.state);
+          else disconnectServer();
+        })
+        .catch(() => disconnectServer());
+    }
+  } catch (err) {
+    /* ignore saved connection errors */
+  }

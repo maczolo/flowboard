@@ -178,6 +178,7 @@
       { label: 'Card templates…', icon: 'inbox', onSelect: () => openTemplatesDialog(board) },
       { label: 'Custom fields…', icon: 'align', onSelect: () => openFieldsDialog(board) },
       { label: 'Automation rules…', icon: 'activity', onSelect: () => openRulesDialog(board) },
+      { label: 'AI board summary', icon: 'activity', onSelect: () => openAISummary(board) },
       { label: 'Export board (JSON)', icon: 'download', onSelect: () => exportBoard(board).catch(() => toast('Could not export this board.')) },
       { label: 'Import board (JSON)', icon: 'folder', onSelect: () => pickBoardFile() },
       { sep: true },
@@ -832,6 +833,283 @@
           });
         },
       }
+    );
+  }
+
+  /* ------------------------------ AI-style helpers ------------------------------ */
+  // Deterministic, offline suggestions — no API key or network call required.
+  function aiSuggestion(title) {
+    const t = String(title || '').toLowerCase();
+    let steps;
+    if (/bug|fix|crash|jitter|error|safari/.test(t)) steps = ['Reproduce the issue', 'Find the root cause', 'Implement a fix', 'Test in affected browsers', 'Ship and verify'];
+    else if (/research|interview|compare|survey/.test(t)) steps = ['Collect sources', 'Run sessions', 'Synthesize notes', 'Share findings'];
+    else if (/design|ui|page|hero|layout|wireframe/.test(t)) steps = ['Gather references', 'Sketch the layout', 'Review with the team', 'Export final assets'];
+    else if (/write|copy|email|announce|changelog|blog/.test(t)) steps = ['Draft the first version', 'Review for clarity', 'Get approval', 'Publish'];
+    else if (/launch|release|ship|deploy/.test(t)) steps = ['Confirm dependencies', 'Prepare release notes', 'Announce the launch', 'Monitor for issues'];
+    else steps = ['Draft the work', 'Review with a teammate', 'Mark complete'];
+    const desc = `Goal: ${title}\n\nContext: add the background and links someone needs to start.\n\nDone when:\n- ${steps[steps.length - 2]}\n- ${steps[steps.length - 1]}`;
+    return { steps, desc };
+  }
+
+  function openAISuggestPopover(anchor) {
+    const ctx = modalContext();
+    if (!ctx) return;
+    const suggestion = aiSuggestion(ctx.card.title);
+    openPopover(
+      anchor,
+      `<div class="popover-title">Suggestions for this card</div>
+       <p class="empty-note" style="padding:0 12px 8px">Generated locally from the card title.</p>
+       <div class="menu">
+         <button class="menu-item" data-ai-desc>${icon('align')}<span>Use suggested description</span></button>
+         <button class="menu-item" data-ai-check>${icon('check-square')}<span>Add ${suggestion.steps.length} checklist items</span></button>
+       </div>
+       <div class="popover-title" style="padding:8px 12px 2px">Preview</div>
+       <pre class="ai-preview">${esc(suggestion.desc)}\n\n${suggestion.steps.map((s) => `• ${s}`).join('\n')}</pre>`,
+      {
+        className: 'ai-pop',
+        onMount(pop) {
+          $('[data-ai-desc]', pop).addEventListener('click', () => {
+            const c = modalContext();
+            if (!c) return;
+            c.card.desc = suggestion.desc;
+            logCard(c.card, 'AI suggestion filled the description', 'activity');
+            closePopover();
+            save();
+            render();
+            renderModal();
+            toast('Description updated');
+          });
+          $('[data-ai-check]', pop).addEventListener('click', () => {
+            const c = modalContext();
+            if (!c) return;
+            suggestion.steps.forEach((text) => c.card.checklist.push({ id: uid('chk'), text, done: false }));
+            logCard(c.card, 'AI suggestion added checklist items', 'check-square');
+            closePopover();
+            save();
+            render();
+            renderModal();
+            toast('Checklist updated');
+          });
+        },
+      }
+    );
+  }
+
+  function openAISummary(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    const cards = board.lists.flatMap((l) => l.cards).filter((c) => !c.archived);
+    const overdue = cards.filter((c) => c.due && dueState(c) === 'overdue');
+    const soon = cards.filter((c) => c.due && ['today', 'soon'].includes(dueState(c)));
+    const byLabel = board.labels
+      .map((l) => [l.name, cards.filter((c) => c.labels.includes(l.id)).length])
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5);
+    const summary = `${board.title} has ${visibleLists(board).length} lists and ${cards.length} active cards. ` +
+      `${overdue.length} are overdue and ${soon.length} are due in the next two days. ` +
+      `Busiest labels: ${byLabel.map(([n, c]) => `${n} (${c})`).join(', ') || 'none'}. ` +
+      `Recent activity: ${board.activity.slice(0, 3).map((a) => a.text).join('; ') || 'none yet'}.`;
+    openDialog(
+      `<h2>Board summary</h2>
+       <p class="empty-note">Generated locally from your board data — no external service.</p>
+       <textarea data-summary rows="6" readonly>${esc(summary)}</textarea>
+       <div class="dialog-actions"><button class="btn ghost" data-copy-summary>Copy</button><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          $('[data-copy-summary]', dialog).addEventListener('click', async () => {
+            const text = $('[data-summary]', dialog).value;
+            try {
+              await navigator.clipboard.writeText(text);
+              toast('Summary copied');
+            } catch (err) {
+              toast('Select the text to copy it.');
+            }
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ shared workspace ------------------------------ */
+  function connectEvents() {
+    const { url, token } = ui.server;
+    if (!url || !token || typeof EventSource === 'undefined') return;
+    ui.server.source?.close();
+    const source = new EventSource(`${url}/api/events?token=${encodeURIComponent(token)}`);
+    ui.server.source = source;
+    source.addEventListener('state', (e) => {
+      try {
+        applyExternalState(JSON.parse(e.data));
+      } catch (err) {
+        /* ignore malformed payloads */
+      }
+    });
+    source.addEventListener('presence', (e) => {
+      try {
+        ui.server.presence = JSON.parse(e.data);
+        render();
+      } catch (err) {
+        /* ignore */
+      }
+    });
+  }
+
+  async function loginToServer(url, name) {
+    const res = await fetch(`${url}/api/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+    if (!res.ok) throw new Error('Could not connect');
+    const data = await res.json();
+    ui.server.url = url;
+    ui.server.token = data.token;
+    ui.server.user = data.user;
+    ui.server.connected = true;
+    try {
+      localStorage.setItem('flowboard.server', JSON.stringify({ url, token: data.token, user: data.user }));
+    } catch (err) {
+      /* storage optional */
+    }
+    if (data.state && Array.isArray(data.state.boards)) applyExternalState(data.state);
+    connectEvents();
+    render();
+    toast(`Connected as ${data.user.name} (${data.user.role})`);
+  }
+
+  function disconnectServer() {
+    ui.server.source?.close();
+    ui.server = { url: '', token: '', user: null, connected: false, source: null, presence: [] };
+    try {
+      localStorage.removeItem('flowboard.server');
+    } catch (err) {
+      /* ignore */
+    }
+    render();
+    toast('Disconnected from shared workspace');
+  }
+
+  function openConnectDialog() {
+    let saved = {};
+    try {
+      saved = JSON.parse(localStorage.getItem('flowboard.server') || '{}');
+    } catch (err) {
+      /* ignore */
+    }
+    const defaultUrl = saved.url || (location.protocol === 'file:' ? 'http://localhost:3000' : location.origin);
+    openDialog(
+      `<h2>Shared workspace</h2>
+       <p>Start the optional server with <code>node server.js</code> to collaborate in real time.</p>
+       ${ui.server.connected ? `<p class="connected-note">${icon('check')} Connected as ${esc(ui.server.user?.name || '')} · ${esc(ui.server.user?.role || '')}</p>` : ''}
+       <div class="field"><label>Server URL</label><input data-server-url value="${esc(defaultUrl)}" placeholder="http://localhost:3000" /></div>
+       <div class="field"><label>Your name</label><input data-server-name value="${esc(ui.server.user?.name || saved.user?.name || '')}" placeholder="Your name" /></div>
+       <div class="field" data-invite-wrap ${ui.server.user?.role === 'owner' ? '' : 'hidden'}>
+         <label>Invite a collaborator</label>
+         <div style="display:flex;gap:8px">
+           <input data-invite-name placeholder="Name" />
+           <select data-invite-role><option value="member">Member</option><option value="viewer">Viewer</option></select>
+           <button class="btn sm" data-invite>Invite</button>
+         </div>
+         <input data-invite-token readonly placeholder="Shareable invite token" style="margin-top:6px" />
+       </div>
+       <div class="dialog-actions">
+         ${ui.server.connected ? '<button class="btn ghost" data-disconnect-server>Disconnect</button>' : ''}
+         <button class="btn primary" data-connect-server>Connect / sign in</button>
+       </div>`,
+      {
+        onMount(dialog, close) {
+          $('[data-connect-server]', dialog).addEventListener('click', async () => {
+            const url = $('[data-server-url]', dialog).value.trim().replace(/\/$/, '');
+            const name = $('[data-server-name]', dialog).value.trim();
+            if (!name) return $('[data-server-name]', dialog).focus();
+            try {
+              await loginToServer(url, name);
+              close?.();
+            } catch (err) {
+              toast('Could not connect. Is the server running?');
+            }
+          });
+          $('[data-disconnect-server]', dialog)?.addEventListener('click', () => {
+            disconnectServer();
+            $('[data-close]', dialog)?.click();
+          });
+          $('[data-invite]', dialog)?.addEventListener('click', async () => {
+            const name = $('[data-invite-name]', dialog).value.trim();
+            if (!name) return;
+            try {
+              const res = await fetch(`${ui.server.url}/api/invite?token=${encodeURIComponent(ui.server.token)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, role: $('[data-invite-role]', dialog).value }),
+              });
+              const data = await res.json();
+              if (!res.ok) throw new Error(data.error || 'Invite failed');
+              $('[data-invite-token]', dialog).value = data.token;
+              toast(`Invite created for ${name}`);
+            } catch (err) {
+              toast(err.message || 'Could not invite');
+            }
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ analytics ------------------------------ */
+  function openAnalyticsDialog() {
+    const board = activeBoard();
+    if (!board) return;
+    const cards = board.lists.flatMap((l) => l.cards).filter((c) => !c.archived);
+    const now = Date.now();
+    const weeks = Array.from({ length: 6 }, (_, i) => {
+      const end = now - i * 7 * DAY;
+      return { start: end - 7 * DAY, end, label: fmtDue(end - 7 * DAY), created: 0, done: 0 };
+    });
+    let cycleTotal = 0;
+    let cycleCount = 0;
+    cards.forEach((c) => {
+      const created = c.createdAt || now;
+      const cw = weeks.find((w) => created >= w.start && created < w.end);
+      if (cw) cw.created++;
+      const done = (c.activity || []).find((a) => /done/i.test(a.text) && /move|mark/i.test(a.text));
+      if (done) {
+        const dw = weeks.find((w) => done.ts >= w.start && done.ts < w.end);
+        if (dw) dw.done++;
+        cycleTotal += Math.max(0, done.ts - created) / DAY;
+        cycleCount++;
+      }
+    });
+    const max = Math.max(1, ...weeks.map((w) => Math.max(w.created, w.done)));
+    const overdue = cards.filter((c) => c.due && dueState(c) === 'overdue').length;
+    const withDue = cards.filter((c) => c.due).length;
+    const wip = visibleLists(board).map((l) => [l.title, l.cards.filter((c) => !c.archived).length]);
+    const maxWip = Math.max(1, ...wip.map(([, n]) => n));
+
+    openDialog(
+      `<h2>Board analytics</h2>
+       <p>A snapshot of flow and due-date health for ${esc(board.title)}.</p>
+       <div class="stat-grid">
+         <div><strong>${cards.length}</strong><span>Active cards</span></div>
+         <div><strong>${overdue}</strong><span>Overdue</span></div>
+         <div><strong>${withDue ? Math.round(((withDue - overdue) / withDue) * 100) : 100}%</strong><span>On track</span></div>
+         <div><strong>${cycleCount ? (cycleTotal / cycleCount).toFixed(1) : '—'}</strong><span>Avg cycle (days)</span></div>
+       </div>
+       <div class="popover-title" style="padding:12px 0 6px">Created vs completed (last 6 weeks)</div>
+       <div class="chart">
+         ${weeks
+           .map(
+             (w) => `<div class="chart-row"><span>${esc(w.label)}</span>
+               <div class="chart-bars"><i class="created" style="width:${(w.created / max) * 100}%"></i><i class="done" style="width:${(w.done / max) * 100}%"></i></div>
+               <span class="chart-nums">${w.created}/${w.done}</span></div>`
+           )
+           .join('')}
+       </div>
+       <div class="popover-title" style="padding:12px 0 6px">Cards per list</div>
+       <div class="chart">
+         ${wip.map(([title, n]) => `<div class="chart-row"><span>${esc(title)}</span><div class="chart-bars"><i class="created" style="width:${(n / maxWip) * 100}%"></i></div><span class="chart-nums">${n}</span></div>`).join('')}
+       </div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      { className: 'analytics-dialog' }
     );
   }
 

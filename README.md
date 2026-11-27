@@ -35,6 +35,18 @@ Everything is stored in your browser's `localStorage`, so your boards are there 
 - **Keyboard** — `?` opens a shortcut sheet; `Enter`/`Space` opens a focused card, `/` focuses search, `Escape` closes popovers/notifications/dialogs/cards (and first blurs a text field). Undo/redo work with `Cmd/Ctrl+Z` and `Cmd/Ctrl+Shift+Z`. Dialogs trap focus and restore it on close.
 - **Responsive** — layouts adapt down to narrow phone widths, with touch-friendly drag handles.
 
+## Shared workspace (optional)
+
+The app works alone by opening `index.html`. To collaborate across browsers:
+
+```bash
+node server.js            # http://localhost:3000 (no npm install needed)
+```
+
+Open that URL, click the **Shared workspace** button in the top bar, and sign in with a name. The first user becomes **owner** and can invite **members** (edit) or **viewers** (read-only) with shareable invite tokens. Boards sync live via server-sent events, and online collaborators appear in the top bar. The server keeps its copy in `server-data.json` (gitignored).
+
+When served over HTTP the app is also installable as a PWA and caches itself for offline use.
+
 ## Tests
 
 ```bash
@@ -48,12 +60,16 @@ A Lighthouse audit of the home screen scores 100 for accessibility and best prac
 ## Notes
 
 - Attachments are stored as blobs in IndexedDB (metadata only in `localStorage`), up to **25 MB per file**. JSON exports embed attachments so backups stay complete; older data-URL attachments are migrated automatically.
-- This is intentionally a single-user, offline app: there is no backend, authentication, or multi-user collaboration across devices. "Real-time" here means synchronization between tabs of the same browser.
+- Without the optional server, the app is single-user and offline: "real-time" then means synchronization between tabs of the same browser. With `server.js`, collaboration, roles, and presence are available.
+- Real-time sync is whole-state over server-sent events; CRDT/live-cursor editing is intentionally out of scope for this build.
 
 ## Files
 
 | File | Purpose |
 | --- | --- |
-| `index.html` | App shell; loads the stylesheet and script. |
+| `index.html` | App shell; loads the stylesheet and ordered scripts. |
 | `styles.css` | Themes, layout, components, drag states, responsive rules. |
-| `app.js` | State, persistence, rendering, drag & drop, dialogs, and sync. |
+| `src/*.js` | Ordered classic scripts: state, rendering, UI, drag & drop, dialogs, sync. |
+| `server.js` | Optional dependency-free collaboration server. |
+| `sw.js`, `manifest.webmanifest`, `icon.svg` | PWA support. |
+| `tests/` | Unit and Playwright smoke tests. |

@@ -52,8 +52,9 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Progressive rendering for lists over 150 cards
 
 ## Step 6 — Backend & platform
-- [ ] Auth and roles (owner/member/viewer) with server enforcement
-- [ ] Real-time collaboration via WebSocket + CRDT, presence and live cursors
-- [ ] PWA: installable, offline, push notifications
-- [ ] Analytics dashboard (throughput, cycle time, WIP)
-- [ ] AI helpers (describe cards, generate checklists, summarize board)
+- [x] Optional Node server with login, invite, and owner/member/viewer roles enforced server-side
+- [x] Real-time sync via SSE + presence (live collaborator avatars), client state push
+- [x] PWA: manifest, icon, service worker offline cache, install prompt
+- [x] Analytics dashboard (throughput, cycle time, WIP, due health)
+- [x] Local AI-style helpers (suggest descriptions/checklists, summarize board)
+- [ ] Live cursors and CRDT conflict resolution (SSE sync is whole-state; deferred)

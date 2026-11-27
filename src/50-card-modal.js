@@ -253,6 +253,7 @@
               <button class="side-btn" data-action="card-cover">${icon('image')} Cover</button>
               <button class="side-btn" data-action="card-attachment">${icon('paperclip')} Attachment</button>
               <button class="side-btn" data-action="focus-checklist">${icon('check-square')} Checklist</button>
+              <button class="side-btn" data-action="ai-suggest">${icon('activity')} AI suggest</button>
               <button class="side-btn" data-action="card-move">${icon('move')} Move</button>
               <div class="side-title">Actions</div>
               <button class="side-btn" data-action="duplicate-card">${icon('copy')} Duplicate</button>
