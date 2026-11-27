@@ -49,6 +49,16 @@ test('card modal supports checklist and comments', async ({ page }) => {
   await expect(page.locator('.comment .mention')).toBeVisible();
 });
 
+test('command palette finds and runs commands', async ({ page }) => {
+  await page.keyboard.press('Control+k');
+  const input = page.locator('[data-cmd-input]');
+  await expect(input).toBeVisible();
+  await input.fill('calendar');
+  await expect(page.locator('.cmd-item')).toHaveCount(2);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.command-dialog')).toHaveCount(0);
+});
+
 test('theme and views work', async ({ page }) => {
   await page.getByRole('button', { name: /Product Launch/ }).click();
   await page.locator('[data-action="set-view"][data-mode="calendar"]').click();

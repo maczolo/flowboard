@@ -61,6 +61,9 @@ declare global {
   function runRules(board: FlowBoard, event: { type: 'card-created' | 'card-moved' | 'label-added'; card: FlowCard; list?: FlowList; from?: FlowList; to?: FlowList; label?: FlowLabel }): void;
   function mergeStates(local: AppState, remote: AppState): AppState;
   function markdownToHtml(text: string, board?: FlowBoard | null): string;
+  function openCommandPalette(): void;
+  function exportCalendar(board: FlowBoard): void;
+  function openSavedFilters(board?: FlowBoard): void;
 }
 
 export {};

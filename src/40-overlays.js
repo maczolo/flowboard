@@ -72,7 +72,10 @@
 
   function openBoardDialog(board = null) {
     const editing = !!board;
-    const chosen = { bg: board?.bg || BG_KEYS[state.boards.length % BG_KEYS.length] };
+    const chosen = {
+      bg: board?.bg || BG_KEYS[state.boards.length % BG_KEYS.length],
+      bgColor: board?.bgColor || '#6366f1',
+    };
     openDialog(
       `<h2>${editing ? 'Edit board' : 'Create board'}</h2>
        <p>${editing ? 'Rename your board or give it a fresh look.' : 'Boards hold lists, and lists hold cards.'}</p>
@@ -85,6 +88,7 @@
          <div class="swatches" data-bg-swatches>
            ${BG_KEYS.map((k) => `<button class="swatch bg-${k}" data-bg="${k}" style="background-image:var(--board-grad)" aria-label="${k}"></button>`).join('')}
          </div>
+         <div class="field" style="margin-top:8px"><label for="customBg">Custom colour</label><input id="customBg" type="color" data-bg-color value="${esc(chosen.bgColor)}" /></div>
        </div>
        <div class="dialog-actions">
          <button class="btn ghost" data-close>Cancel</button>
@@ -102,6 +106,11 @@
               sync();
             })
           );
+          $('[data-bg-color]', dialog).addEventListener('input', (e) => {
+            chosen.bg = 'custom';
+            chosen.bgColor = e.target.value;
+            sync();
+          });
           input.focus();
           input.select();
           const submit = () => {
@@ -113,6 +122,7 @@
             if (editing) {
               board.title = title;
               board.bg = chosen.bg;
+              board.bgColor = chosen.bgColor;
               logActivity(board, `You updated the board`, 'edit');
               save();
               close();
@@ -123,6 +133,7 @@
                 id: uid('b'),
                 title,
                 bg: chosen.bg,
+                bgColor: chosen.bgColor,
                 starred: false,
                 createdAt: now,
                 labels: defaultLabels(),
@@ -175,6 +186,8 @@
         },
       },
       { label: 'Duplicate board', icon: 'copy', onSelect: () => duplicateBoard(board) },
+      { label: 'Saved filters…', icon: 'filter', onSelect: () => openSavedFilters(board) },
+      { label: 'Export calendar (.ics)', icon: 'calendar', onSelect: () => exportCalendar(board) },
       { label: 'Card templates…', icon: 'inbox', onSelect: () => openTemplatesDialog(board) },
       { label: 'Custom fields…', icon: 'align', onSelect: () => openFieldsDialog(board) },
       { label: 'Automation rules…', icon: 'activity', onSelect: () => openRulesDialog(board) },
@@ -643,6 +656,7 @@
     openDialog(
       `<h2>Keyboard shortcuts</h2>
        <div class="shortcut-list">
+         ${row(['⌘/Ctrl', 'K'], 'Command palette')}
          ${row(['/'], 'Focus search')}
          ${row(['Enter'], 'Open the focused card')}
          ${row(['Esc'], 'Close popover, panel, dialog, or card')}
@@ -925,6 +939,200 @@
               toast('Select the text to copy it.');
             }
           });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ saved filters / calendar ------------------------------ */
+  function openSavedFilters(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    if (!Array.isArray(board.savedFilters)) board.savedFilters = [];
+    const describe = (f) =>
+      [
+        f.labels?.length ? `${f.labels.length} labels` : '',
+        f.members?.length ? `${f.members.length} members` : '',
+        f.due ? f.due : '',
+        ...Object.entries(f.fields || {}).filter(([, v]) => v).map(([k, v]) => `${k}:${v}`),
+      ]
+        .filter(Boolean)
+        .join(', ') || 'No filters';
+    openDialog(
+      `<h2>Saved filters</h2>
+       <p>Reapply a filter set on ${esc(board.title)} without rebuilding it.</p>
+       <div class="template-list" data-saved-list></div>
+       <div class="field"><label for="filterPresetName">Name for current filters</label><input id="filterPresetName" data-saved-name placeholder="e.g. My urgent cards" maxlength="40" /></div>
+       <div class="dialog-actions">
+         <button class="btn ghost" data-save-filters>${icon('plus')} Save current filters</button>
+         <button class="btn primary" data-close>Done</button>
+       </div>`,
+      {
+        onMount(dialog) {
+          const host = $('[data-saved-list]', dialog);
+          const paint = () => {
+            host.innerHTML =
+              board.savedFilters
+                .map(
+                  (p) => `<div class="template-row">${icon('filter')}<span class="grow"><strong>${esc(p.name)}</strong><small>${esc(describe(p.filters))}</small></span>
+                    <button class="btn sm" data-apply-filter="${p.id}">Apply</button>
+                    <button class="btn danger sm" data-delete-filter="${p.id}" aria-label="Delete ${esc(p.name)}">${icon('trash')}</button></div>`
+                )
+                .join('') || '<p class="empty-note">No saved filters yet.</p>';
+          };
+          paint();
+          host.addEventListener('click', (e) => {
+            const apply = e.target.closest('[data-apply-filter]');
+            const del = e.target.closest('[data-delete-filter]');
+            if (apply) {
+              const preset = board.savedFilters.find((p) => p.id === apply.dataset.applyFilter);
+              if (!preset) return;
+              ui.filters = JSON.parse(JSON.stringify(preset.filters));
+              refreshFilterUI();
+              applyBoardFilter();
+              toast(`Applied “${preset.name}”`);
+            } else if (del) {
+              board.savedFilters = board.savedFilters.filter((p) => p.id !== del.dataset.deleteFilter);
+              save('Saved filter deleted');
+              paint();
+            }
+          });
+          $('[data-save-filters]', dialog).addEventListener('click', () => {
+            const name = $('[data-saved-name]', dialog).value.trim();
+            if (!name) return $('[data-saved-name]', dialog).focus();
+            board.savedFilters.push({ id: uid('sf'), name, filters: JSON.parse(JSON.stringify(ui.filters)) });
+            save('Filter preset saved');
+            $('[data-saved-name]', dialog).value = '';
+            paint();
+          });
+        },
+      }
+    );
+  }
+
+  function exportCalendar(board) {
+    const stamp = (ts) => {
+      const d = new Date(ts);
+      return `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}`;
+    };
+    const escapeICS = (s) => String(s || '').replace(/([,;\\])/g, '\\$1').replace(/\n/g, '\\n');
+    const events = board.lists
+      .flatMap((l) => l.cards)
+      .filter((c) => !c.archived && c.due)
+      .map(
+        (c) => [
+          'BEGIN:VEVENT',
+          `UID:${c.id}@flowboard`,
+          `DTSTAMP:${stamp(Date.now())}`,
+          `DTSTART;VALUE=DATE:${stamp(c.due)}`,
+          `SUMMARY:${escapeICS(c.title)}`,
+          `DESCRIPTION:${escapeICS(c.desc || `Board: ${board.title}`)}`,
+          'END:VEVENT',
+        ].join('\r\n')
+      );
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Flowboard//Kanban//EN', ...events, 'END:VCALENDAR'].join('\r\n');
+    const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeFileName(board.title)}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('Calendar exported');
+  }
+
+  /* ------------------------------ command palette ------------------------------ */
+  function openCommandPalette() {
+    const board = activeBoard();
+    const goBoard = (b) => {
+      ui.boardId = b.id;
+      ui.view = 'board';
+      ui.q = '';
+      ui.selection.clear();
+      resetFilters();
+      render();
+    };
+    const setMode = (mode) => {
+      if (!board) return toast('Open a board first.');
+      ui.viewMode = mode;
+      render();
+    };
+    const commands = [
+      { label: 'Create board', icon: 'plus', run: () => openBoardDialog() },
+      ...state.boards.map((b) => ({ label: `Open board: ${b.title}`, icon: 'board', run: () => goBoard(b) })),
+      { label: 'Add list', icon: 'plus', run: () => board && startAddList() },
+      { label: 'Add card', icon: 'plus', run: () => board && startAddCard(visibleLists(board)[0]?.id) },
+      { label: 'Toggle theme', icon: ui.theme === 'light' ? 'moon' : 'sun', run: () => handleAction('toggle-theme', document.body) },
+      { label: 'Undo', icon: 'undo', run: undo },
+      { label: 'Redo', icon: 'redo', run: redo },
+      { label: 'Show archives', icon: 'archive', run: () => board && openArchiveDialog() },
+      { label: 'Manage labels', icon: 'tag', run: () => board && openLabelsDialog(board) },
+      { label: 'Custom fields', icon: 'align', run: () => board && openFieldsDialog(board) },
+      { label: 'Automation rules', icon: 'activity', run: () => board && openRulesDialog(board) },
+      { label: 'Saved filters', icon: 'filter', run: () => board && openSavedFilters(board) },
+      { label: 'Board analytics', icon: 'activity', run: () => board && openAnalyticsDialog() },
+      { label: 'Export calendar (.ics)', icon: 'calendar', run: () => board && exportCalendar(board) },
+      { label: 'Export all boards', icon: 'download', run: () => exportAllBoards().catch(() => toast('Export failed.')) },
+      { label: 'Shared workspace', icon: 'users', run: () => openConnectDialog() },
+      { label: 'Keyboard shortcuts', icon: 'help', run: () => openShortcutsDialog() },
+      ...['board', 'calendar', 'table', 'timeline'].map((m) => ({ label: `Switch to ${m} view`, icon: m === 'board' ? 'board' : m === 'calendar' ? 'calendar' : m === 'table' ? 'align' : 'activity', run: () => setMode(m) })),
+    ];
+
+    openDialog(
+      `<h2>Command palette</h2>
+       <div class="field"><input data-cmd-input placeholder="Type a command…" autocomplete="off" aria-label="Search commands" /></div>
+       <div class="cmd-list" data-cmd-list></div>
+       <p class="empty-note">↑/↓ to navigate · Enter to run · Esc to close</p>`,
+      {
+        className: 'command-dialog',
+        onMount(dialog, close) {
+          const input = $('[data-cmd-input]', dialog);
+          const list = $('[data-cmd-list]', dialog);
+          let shown = commands;
+          let active = 0;
+          const paint = () => {
+            list.innerHTML = shown.length
+              ? shown
+                  .map(
+                    (c, i) => `<button class="cmd-item ${i === active ? 'active' : ''}" data-cmd="${commands.indexOf(c)}">${icon(c.icon)}<span>${esc(c.label)}</span></button>`
+                  )
+                  .join('')
+              : '<p class="empty-note">No matching command.</p>';
+            list.querySelector('.cmd-item.active')?.scrollIntoView({ block: 'nearest' });
+          };
+          const run = (index) => {
+            const command = commands[index];
+            close();
+            command?.run();
+          };
+          const filter = () => {
+            const q = input.value.trim().toLowerCase();
+            shown = commands.filter((c) => c.label.toLowerCase().includes(q));
+            active = 0;
+            paint();
+          };
+          input.addEventListener('input', filter);
+          input.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              active = Math.min(shown.length - 1, active + 1);
+              paint();
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              active = Math.max(0, active - 1);
+              paint();
+            } else if (e.key === 'Enter') {
+              e.preventDefault();
+              run(shown.length ? commands.indexOf(shown[active]) : -1);
+            }
+          });
+          list.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-cmd]');
+            if (btn) run(Number(btn.dataset.cmd));
+          });
+          paint();
+          input.focus();
         },
       }
     );

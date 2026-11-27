@@ -115,6 +115,11 @@
   setInterval(renderCursors, 5000);
 
   document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      openCommandPalette();
+      return;
+    }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
       // Let text fields keep their native undo stack.
       if (e.target.closest?.('input, textarea, [contenteditable]')) return;

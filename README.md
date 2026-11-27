@@ -29,10 +29,11 @@ Everything is stored in your browser's `localStorage`, so your boards are there 
 - **Automation** — create rules such as "when a card is created in Backlog, add the Design label" or "when moved to Done, mark due complete".
 - **Comments** — `@mentions` with autocomplete and a "mentions of me" notification filter, plus safe markdown (bold, italic, code, links, lists) with a description preview.
 - **Reminders** — opt into browser notifications for a card's due date; checked every minute.
+- **Power tools** — `⌘/Ctrl+K` command palette, custom board colours, saved filter presets, and `.ics` calendar export.
 - **Members** — add/remove board members and assign them to cards.
 - **Theme** — light/dark toggle, persisted across reloads.
 - **Multi-tab sync** — changes propagate to other open tabs via `BroadcastChannel` and `storage` events.
-- **Keyboard** — `?` opens a shortcut sheet; `Enter`/`Space` opens a focused card, `/` focuses search, `Escape` closes popovers/notifications/dialogs/cards (and first blurs a text field). Undo/redo work with `Cmd/Ctrl+Z` and `Cmd/Ctrl+Shift+Z`. Dialogs trap focus and restore it on close.
+- **Keyboard** — `⌘/Ctrl+K` opens the command palette and `?` the shortcut sheet; `Enter`/`Space` opens a focused card, `/` focuses search, `Escape` closes popovers/notifications/dialogs/cards (and first blurs a text field). Undo/redo work with `Cmd/Ctrl+Z` and `Cmd/Ctrl+Shift+Z`. Dialogs trap focus and restore it on close.
 - **Responsive** — layouts adapt down to narrow phone widths, with touch-friendly drag handles.
 
 ## Shared workspace (optional)

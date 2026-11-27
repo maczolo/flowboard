@@ -360,6 +360,7 @@ main { flex: 1; min-height: 0; }
 .bg-candy { --board-grad: linear-gradient(135deg, #f472b6 0%, #a78bfa 100%); }
 .bg-slate { --board-grad: linear-gradient(135deg, #475569 0%, #1e293b 100%); }
 .bg-lemon { --board-grad: linear-gradient(135deg, #facc15 0%, #f97316 100%); }
+.bg-custom { --board-grad: linear-gradient(135deg, var(--board-custom, #6366f1), rgba(0, 0, 0, 0.35)); }
 
 /* ---------- board view ---------- */
 .board-view {
@@ -1291,6 +1292,12 @@ kbd { display: inline-block; min-width: 22px; padding: 3px 6px; margin-left: 4px
 .remote-cursor svg { filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); flex: none; }
 .remote-cursor span { margin-top: 12px; padding: 2px 7px; border-radius: 6px; background: var(--cc); color: #fff; font-size: 11px; font-weight: 700; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
 .card.remote-viewing { outline: 2px solid var(--accent); outline-offset: 2px; }
+.command-dialog { width: min(560px, 100%); }
+.cmd-list { max-height: 320px; overflow-y: auto; margin-bottom: 10px; }
+.cmd-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: none; border-radius: 8px; background: transparent; color: var(--text); cursor: pointer; text-align: left; font-size: 13px; }
+.cmd-item .icon { width: 16px; height: 16px; color: var(--muted); }
+.cmd-item.active, .cmd-item:hover { background: var(--accent-soft); }
+.cmd-item.active .icon { color: var(--accent); }
 
 /* ---------- responsive ---------- */
 @media (max-width: 860px) {

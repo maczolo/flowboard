@@ -51,6 +51,12 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Storage schema versioning and migrations (`normalizeState`)
 - [x] Progressive rendering for lists over 150 cards
 
+## Step 7 — Power-user tools
+- [x] Command palette (`⌘/Ctrl+K`) with fuzzy filtering and keyboard navigation
+- [x] Custom board background colour (plus the seven presets)
+- [x] Saved filter presets per board, with apply/delete
+- [x] iCalendar (`.ics`) export of due dates
+
 ## Step 6 — Backend & platform
 - [x] Optional Node server with login, invite, and owner/member/viewer roles enforced server-side
 - [x] Real-time sync via SSE + presence (live collaborator avatars), client state push

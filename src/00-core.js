@@ -590,6 +590,7 @@
       b.templates ||= [];
       b.fields ||= [];
       b.rules ||= [];
+      b.savedFilters ||= [];
       b.lists.forEach((l) => {
         l.cards ||= [];
         l.cards.forEach((c) => {

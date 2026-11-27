@@ -37,7 +37,7 @@
   function boardTile(board) {
     const total = boardCardCount(board);
     return `
-      <button class="board-tile bg-${esc(board.bg)}" data-action="open-board" data-id="${board.id}" data-title="${esc(board.title)}" aria-label="${esc(board.title)} ${visibleLists(board).length} lists · ${total} cards">
+      <button class="board-tile bg-${esc(board.bg)}" ${board.bg === 'custom' ? `style="--board-custom:${esc(board.bgColor || '#6366f1')}"` : ''} data-action="open-board" data-id="${board.id}" data-title="${esc(board.title)}" aria-label="${esc(board.title)} ${visibleLists(board).length} lists · ${total} cards">
         <span class="tile-top">
           <span class="tile-star ${board.starred ? 'is-starred' : ''}" data-action="star-board" data-id="${board.id}" role="button" aria-label="Star board">${icon(board.starred ? 'star-filled' : 'star')}</span>
           <span class="tile-menu" data-action="board-menu" data-id="${board.id}" role="button" aria-label="Board menu">${icon('dots')}</span>
@@ -296,7 +296,7 @@
     const extra = board.members.length > 4 ? `<span class="avatar more" style="width:28px;height:28px;font-size:10px">+${board.members.length - 4}</span>` : '';
     const count = activeFilterCount();
     return `
-      <main class="board-view bg-${esc(board.bg)}">
+      <main class="board-view bg-${esc(board.bg)}" ${board.bg === 'custom' ? `style="--board-custom:${esc(board.bgColor || '#6366f1')}"` : ''}>
         <div class="board-head">
           <div class="board-head-main">
             <button class="icon-btn glass" data-action="go-home" aria-label="Back to boards">${icon('arrow-left')}</button>
