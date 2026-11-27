@@ -1319,6 +1319,20 @@ body.presentation .board-head { justify-content: center; }
 .snooze-badge { color: var(--warn); }
 .offline-badge { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); font-size: 12px; font-weight: 700; }
 .offline-badge .icon { width: 14px; height: 14px; }
+.md-toolbar { display: flex; gap: 4px; margin-bottom: 6px; }
+.md-toolbar button { min-width: 28px; height: 26px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); color: var(--text); cursor: pointer; font-size: 12px; }
+.md-toolbar button:hover { background: var(--accent-soft); border-color: var(--accent); }
+.md-toolbar .icon { width: 14px; height: 14px; }
+.markdown .md-table { border-collapse: collapse; width: 100%; margin: 6px 0; font-size: 12px; }
+.markdown .md-table th, .markdown .md-table td { border: 1px solid var(--border); padding: 4px 7px; text-align: left; }
+.markdown .md-table th { background: var(--surface-2); }
+.markdown .task-list { list-style: none; padding-left: 2px; }
+.markdown .task-list input { margin-right: 6px; }
+.reactions { display: flex; flex-wrap: wrap; gap: 4px; }
+.reaction { display: inline-flex; align-items: center; gap: 3px; padding: 3px 7px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2); cursor: pointer; font-size: 13px; }
+.reaction.mine { border-color: var(--accent); background: var(--accent-soft); }
+.reaction span { font-size: 11px; color: var(--muted); }
+.vote-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
 /* ---------- responsive ---------- */
 @media (max-width: 860px) {

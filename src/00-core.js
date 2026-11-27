@@ -51,19 +51,43 @@
     const lines = s.split('\n');
     const out = [];
     let list = false;
-    lines.forEach((line, i) => {
+    let taskList = false;
+    const closeLists = () => {
+      if (list) { out.push('</ul>'); list = false; }
+      if (taskList) { out.push('</ul>'); taskList = false; }
+    };
+    const cells = (line) => line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const task = line.match(/^\s*[-*]\s+\[([ xX])\]\s+(.*)$/);
       const item = line.match(/^\s*[-*]\s+(.*)$/);
-      if (item) {
+      const isTable = /^\s*\|/.test(line) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1]);
+      if (task) {
+        if (list) { out.push('</ul>'); list = false; }
+        if (!taskList) { out.push('<ul class="task-list">'); taskList = true; }
+        out.push(`<li><input type="checkbox" ${task[1].toLowerCase() === 'x' ? 'checked' : ''} disabled /> ${task[2]}</li>`);
+      } else if (isTable) {
+        closeLists();
+        const head = cells(line);
+        i++;
+        const rows = [];
+        while (i + 1 < lines.length && /^\s*\|/.test(lines[i + 1])) {
+          i++;
+          rows.push(cells(lines[i]));
+        }
+        out.push(`<table class="md-table"><thead><tr>${head.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+      } else if (item) {
+        if (taskList) { out.push('</ul>'); taskList = false; }
         if (!list) { out.push('<ul>'); list = true; }
         out.push(`<li>${item[1]}</li>`);
       } else {
-        if (list) { out.push('</ul>'); list = false; }
+        closeLists();
         out.push(line);
         if (i < lines.length - 1) out.push('<br>');
       }
-    });
-    if (list) out.push('</ul>');
-    const html = out.join('').replace(/<br>(?=<\/?(?:ul|li)>)/g, '').replace(/<\/(?:ul|li)><br>/g, (m) => m.replace('<br>', ''));
+    }
+    closeLists();
+    const html = out.join('').replace(/<br>(?=<\/?(?:ul|li|table)>)/g, '').replace(/<\/(?:ul|li|table)><br>/g, (m) => m.replace('<br>', ''));
     return highlightMentions(html, board);
   }
 
@@ -187,6 +211,34 @@
   const labelPillStyle = (color) => `background:${readableColor(color)};color:#ffffff`;
   const labelPillHtml = (label) => `<span class="label-pill" style="${labelPillStyle(label.color)}">${esc(label.name)}</span>`;
 
+  function wrapSelection(el, before, after = '', placeholder = '') {
+    if (!el) return;
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? start;
+    const selected = el.value.slice(start, end) || placeholder;
+    el.value = el.value.slice(0, start) + before + selected + after + el.value.slice(end);
+    const caret = start + before.length + selected.length;
+    el.focus();
+    el.setSelectionRange(caret, caret);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  const REACTION_EMOJIS = ['👍', '❤️', '🎉', '👀', '🚀'];
+  function reactionsHtml(reactions, target, id) {
+    return `<div class="reactions">${REACTION_EMOJIS.map(
+      (emoji) => `<button class="reaction ${(reactions?.[emoji] || []).includes('m_you') ? 'mine' : ''}" data-action="toggle-reaction" data-react-target="${target}" data-react-id="${esc(id)}" data-emoji="${emoji}" aria-label="React ${emoji}">${emoji}${reactions?.[emoji]?.length ? ` <span>${reactions[emoji].length}</span>` : ''}</button>`
+    ).join('')}</div>`;
+  }
+
+  const markdownToolbarHtml = () => `<div class="md-toolbar" role="group" aria-label="Formatting">
+    <button type="button" data-md="bold" title="Bold"><strong>B</strong></button>
+    <button type="button" data-md="italic" title="Italic"><em>I</em></button>
+    <button type="button" data-md="link" title="Link">${icon('link')}</button>
+    <button type="button" data-md="list" title="Bulleted list">${icon('align')}</button>
+    <button type="button" data-md="task" title="Task list">${icon('check-square')}</button>
+    <button type="button" data-md="code" title="Inline code">&lt;/&gt;</button>
+  </div>`;
+
   /* ------------------------------ icons ------------------------------ */
   const ICONS = {
     plus: '<path d="M12 5v14M5 12h14"/>',
@@ -224,6 +276,7 @@
     activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
     at: '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+    heart: '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>',
     undo: '<path d="M3 7v6h6"/><path d="M3.5 13a9 9 0 1 0 2.1-6.4L3 9"/>',
     redo: '<path d="M21 7v6h-6"/><path d="M20.5 13a9 9 0 1 1-2.1-6.4L21 9"/>',
     help: '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',

@@ -103,6 +103,16 @@
           toast('List sorted by due date');
         },
       },
+      {
+        label: 'Sort by votes',
+        icon: 'heart',
+        onSelect: () => {
+          list.cards.sort((a, b) => (b.votes?.length || 0) - (a.votes?.length || 0));
+          save();
+          render();
+          toast('List sorted by votes');
+        },
+      },
       { sep: true },
       {
         label: 'Archive list',
@@ -577,6 +587,39 @@
         const el2 = $('[data-time-estimate]');
         el2?.scrollIntoView({ block: 'center' });
         el2?.focus();
+        return true;
+      }
+
+      case 'toggle-vote': {
+        const ctx = modalContext();
+        if (!ctx) return true;
+        const { card } = ctx;
+        card.votes ||= [];
+        const had = card.votes.includes('m_you');
+        card.votes = had ? card.votes.filter((id) => id !== 'm_you') : [...card.votes, 'm_you'];
+        logCard(card, had ? 'You removed your vote' : 'You voted for this card', 'heart');
+        save(had ? 'Vote removed' : 'Vote added');
+        render();
+        renderModal();
+        return true;
+      }
+
+      case 'toggle-reaction': {
+        const ctx = modalContext();
+        if (!ctx) return true;
+        const { card, board } = ctx;
+        const target = el.dataset.reactTarget;
+        const id = el.dataset.reactId;
+        const emoji = el.dataset.emoji;
+        const item = target === 'card' ? card : board.lists.flatMap((l) => l.cards).flatMap((c) => c.comments).find((c) => c.id === id);
+        if (!item) return true;
+        item.reactions ||= {};
+        const users = item.reactions[emoji] || [];
+        item.reactions[emoji] = users.includes('m_you') ? users.filter((u) => u !== 'm_you') : [...users, 'm_you'];
+        if (!item.reactions[emoji].length) delete item.reactions[emoji];
+        logCard(card, `You reacted ${emoji}`, 'activity');
+        save();
+        renderModal();
         return true;
       }
 

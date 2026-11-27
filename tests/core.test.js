@@ -97,6 +97,15 @@ test('markdown is sanitized and supports common formatting', () => {
   assert.ok(html.includes('<li>one</li><li>two</li>'));
 });
 
+test('markdown renders tables and task lists', () => {
+  const html = api.markdownToHtml('- [x] done item\n- [ ] open item\n\n| A | B |\n| --- | --- |\n| 1 | 2 |', null);
+  assert.ok(html.includes('class="task-list"'));
+  assert.ok(html.includes('checked'));
+  assert.ok(html.includes('<table class="md-table">'));
+  assert.ok(html.includes('<th>A</th>'));
+  assert.ok(html.includes('<td>1</td>'));
+});
+
 test('markdown keeps only safe link protocols', () => {
   const safe = api.markdownToHtml('[site](https://example.com)', null);
   const unsafe = api.markdownToHtml('[bad](javascript:alert(1))', null);

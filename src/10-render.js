@@ -142,6 +142,7 @@
       card.attachments.length ? `<span class="badge" title="Attachments">${icon('paperclip')}${card.attachments.length}</span>` : '',
       cardTimeTotal(card) ? `<span class="badge" title="Time logged">${icon('clock')}${fmtDuration(cardTimeTotal(card))}</span>` : '',
       card.links?.length ? `<span class="badge" title="Linked cards">${icon('link')}${card.links.length}</span>` : '',
+      card.votes?.length ? `<span class="badge" title="Votes">${icon('heart')}${card.votes.length}</span>` : '',
     ]
       .filter(Boolean)
       .join('');

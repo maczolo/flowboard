@@ -112,7 +112,8 @@
                 <div class="section-title">${icon('align')} Description
                   <button class="btn ghost sm" data-action="toggle-desc-preview" style="margin-left:auto">${ui.descPreview ? 'Edit' : 'Preview'}</button>
                 </div>
-                <textarea data-role="card-desc" placeholder="Add a more detailed description…" ${ui.descPreview ? 'hidden' : ''}>${esc(card.desc)}</textarea>
+                ${markdownToolbarHtml()}
+                <div class="md-wrap"><textarea data-role="card-desc" placeholder="Add a more detailed description…" ${ui.descPreview ? 'hidden' : ''}>${esc(card.desc)}</textarea></div>
                 <div class="desc-preview markdown" data-role="card-desc-preview" ${ui.descPreview ? '' : 'hidden'}>${markdownToHtml(card.desc, board)}</div>
               </section>
 
@@ -162,6 +163,16 @@
                     .join('') || '<div class="empty-note">No linked cards.</div>'}
                 </div>
                 <button class="btn ghost sm" data-action="card-links" style="margin-top:6px">${icon('plus')} Link a card</button>
+              </section>
+
+              <section>
+                <div class="section-title">${icon('heart')} Votes & reactions</div>
+                <div class="vote-row">
+                  <button class="btn sm ${(card.votes || []).includes('m_you') ? 'primary' : ''}" data-action="toggle-vote">
+                    ${icon('heart')} ${(card.votes || []).length} vote${(card.votes || []).length === 1 ? '' : 's'}
+                  </button>
+                  ${reactionsHtml(card.reactions, 'card', card.id)}
+                </div>
               </section>
 
               <section>
@@ -235,6 +246,7 @@
                             <button class="icon-btn small remove-item" data-action="remove-comment" data-comment-id="${c.id}" aria-label="Delete comment" style="margin-left:auto">${icon('x')}</button>
                           </div>
                           <div class="comment-text markdown">${markdownToHtml(c.text, board)}</div>
+                          ${reactionsHtml(c.reactions, 'comment', c.id)}
                         </div>
                       </div>`
                           )
@@ -245,6 +257,7 @@
                 <form class="comment-form" data-role="comment-form">
                   ${authorAvatar(board, 'You')}
                   <div class="composer">
+                    ${markdownToolbarHtml()}
                     <textarea data-role="comment-input" placeholder="Write a comment…" rows="2" aria-label="Comment"></textarea>
                     <div class="composer-actions"><button class="btn primary sm" type="submit">Comment</button></div>
                   </div>
@@ -361,6 +374,25 @@
       input.addEventListener('input', commit);
       input.addEventListener('change', commit);
     });
+
+    $$('.md-toolbar [data-md]', root).forEach((btn) =>
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const area = btn.closest('.md-toolbar')?.nextElementSibling?.querySelector?.('textarea') || btn.closest('.composer')?.querySelector('textarea');
+        const kind = btn.dataset.md;
+        const pairs = {
+          bold: ['**', '**', 'bold text'],
+          italic: ['*', '*', 'italic text'],
+          link: ['[', '](https://example.com)', 'link text'],
+          list: ['\n- ', '', 'list item'],
+          task: ['\n- [ ] ', '', 'task item'],
+          code: ['`', '`', 'code'],
+        };
+        const [before, after, placeholder] = pairs[kind] || ['', '', ''];
+        wrapSelection(area, before, after, placeholder);
+      })
+    );
 
     const checkForm = $('[data-role="checklist-form"]', root);
     checkForm?.addEventListener('submit', (e) => {
