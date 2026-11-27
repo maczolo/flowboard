@@ -1,0 +1,39 @@
+# Flowboard
+
+A dependency-free, local-first Trello-style kanban app. Open `index.html` in a modern browser — there is no build step, no server, and no account to create.
+
+## Run it
+
+```bash
+open index.html      # macOS
+# or just double-click index.html in your file manager
+```
+
+Everything is stored in your browser's `localStorage`, so your boards are there the next time you open the same file in the same browser.
+
+## Features
+
+- **Boards** — create, rename, star, recolor, duplicate, and delete boards. Three demo boards are seeded on first launch.
+- **Lists** — add, rename, sort by due date, and delete; drag the list handle to reorder.
+- **Cards** — title, description, due date (with overdue/today/soon states), labels, members, image covers, attachments, checklists with progress, and comments.
+- **Drag & drop** — reorder cards within a list, move them between lists, and reorder lists. Works with mouse and with touch (long-press on a card); the board auto-scrolls near its edges.
+- **Search & filters** — `/` focuses search; on a board, search filters cards. The Filter menu can narrow by label, member, and due state.
+- **Notifications** — a bell shows an activity feed with an unread count; actions across the app add entries.
+- **Members** — add/remove board members and assign them to cards.
+- **Theme** — light/dark toggle, persisted across reloads.
+- **Multi-tab sync** — changes propagate to other open tabs via `BroadcastChannel` and `storage` events.
+- **Keyboard** — `Enter`/`Space` opens a focused card, `/` focuses search, `Escape` closes popovers, notifications, or the card modal (and first blurs a text field).
+- **Responsive** — layouts adapt down to narrow phone widths, with touch-friendly drag handles.
+
+## Notes
+
+- Attachments are stored as data URLs in `localStorage` and are limited to **1.8 MB per file** to stay within browser storage quotas.
+- This is intentionally a single-user, offline app: there is no backend, authentication, or multi-user collaboration across devices. "Real-time" here means synchronization between tabs of the same browser.
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `index.html` | App shell; loads the stylesheet and script. |
+| `styles.css` | Themes, layout, components, drag states, responsive rules. |
+| `app.js` | State, persistence, rendering, drag & drop, dialogs, and sync. |

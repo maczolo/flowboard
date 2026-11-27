@@ -1,0 +1,58 @@
+# Flowboard roadmap
+
+Status: `[ ]` todo · `[~]` in progress · `[x]` done
+
+## Ground rules
+- The app must stay runnable after every step; verify in the browser before moving on.
+- Root keeps only entry files (`index.html`, `styles.css`, `app.js`); supporting material goes in `docs/`, `tests/`, `tools/`.
+- Each completed step gets a git commit so changes are easy to review or revert.
+
+## Step 0 — Workspace foundation
+- [x] Roadmap with all follow-ups tracked here
+- [ ] Decide code layout (file://-safe classic scripts vs ES modules + dev server)
+- [x] Git repository + `.gitignore`
+- [ ] `docs/ARCHITECTURE.md` (data model, render flow, drag flow, sync flow)
+
+## Step 1 — Data safety
+- [ ] Undo/redo (toast action + `Cmd/Ctrl+Z`)
+- [ ] Archive/restore cards and lists instead of hard delete
+- [ ] Board JSON export/import
+- [ ] Move attachments to IndexedDB, remove the 1.8 MB cap
+
+## Step 2 — Card & board UX
+- [ ] Label manager (create/rename/recolor/delete)
+- [ ] Bulk card selection (shift-click → move/label/archive)
+- [ ] Card templates
+- [ ] Keyboard shortcut sheet (`?`) + focus traps in dialogs
+- [ ] Per-card activity history
+- [ ] Due-date extras (time, recurring, bulk complete)
+
+## Step 3 — Discovery & views
+- [ ] Cross-board search grouped by board
+- [ ] Calendar view of due dates
+- [ ] Compact/table view
+- [ ] Swimlanes by member or label
+- [ ] Timeline / Gantt view
+
+## Step 4 — Collaboration prep (still local)
+- [ ] Custom fields per board, filterable
+- [ ] Automation rules ("when moved to Done → ...")
+- [ ] `@mentions` in comments with targeted notifications
+- [ ] Markdown in descriptions/comments (sanitized)
+- [ ] Due-date reminders via the Notification API
+
+## Step 5 — Engineering quality
+- [ ] Split `app.js` into modules
+- [ ] TypeScript conversion (optional follow-up to the split)
+- [ ] Vitest unit tests for pure logic
+- [ ] Playwright E2E tests for the flows verified manually
+- [ ] axe accessibility pass + drag ARIA
+- [ ] Storage schema versioning and migrations
+- [ ] Virtualized rendering for large lists
+
+## Step 6 — Backend & platform
+- [ ] Auth and roles (owner/member/viewer) with server enforcement
+- [ ] Real-time collaboration via WebSocket + CRDT, presence and live cursors
+- [ ] PWA: installable, offline, push notifications
+- [ ] Analytics dashboard (throughput, cycle time, WIP)
+- [ ] AI helpers (describe cards, generate checklists, summarize board)
