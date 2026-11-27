@@ -677,7 +677,6 @@
   }
 
   let saveTimer = null;
-  let saveMessage = '';
   let channel = null;
   try {
     channel = new BroadcastChannel('flowboard-sync');
@@ -725,22 +724,20 @@
   }
 
   function save(message = '') {
-    saveMessage = message;
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      state.version = STATE_VERSION;
-      const json = JSON.stringify(state);
-      if (json !== historyCurrent) {
-        undoStack.push(historyCurrent);
-        if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
-        redoStack.length = 0;
-        historyCurrent = json;
-        if (saveMessage) toast(saveMessage, { action: 'Undo', onAction: undo, duration: 6000 });
-      }
-      saveMessage = '';
+    // Capture history synchronously so Undo is armed immediately, even if the
+    // user clicks it before the debounced persistence timer fires.
+    state.version = STATE_VERSION;
+    const json = JSON.stringify(state);
+    if (json !== historyCurrent) {
+      undoStack.push(historyCurrent);
+      if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
+      redoStack.length = 0;
+      historyCurrent = json;
       refreshHistoryButtons();
-      persistNow(json);
-    }, 60);
+      if (message) toast(message, { action: 'Undo', onAction: undo, duration: 6000 });
+    }
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => persistNow(json), 60);
   }
 
   function undo() {
