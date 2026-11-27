@@ -524,6 +524,8 @@
     modal: null,
     selection: new Set(),
     pendingTemplate: null,
+    viewMode: 'board',
+    calendarMonth: null,
   };
 
   try {
@@ -745,6 +747,8 @@
       tile.classList.toggle('is-filtered-out', !match);
       if (match) shown++;
     });
+    const slot = $('#search-results-slot');
+    if (slot) slot.innerHTML = q ? renderSearchResults() : '';
     const empty = $('#homeEmpty');
-    if (empty) empty.hidden = !(q && shown === 0);
+    if (empty) empty.hidden = !(q && shown === 0 && !$('.search-card'));
   }

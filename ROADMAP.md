@@ -29,8 +29,8 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Due-date extras (time, daily/weekly/monthly repeat, bulk checklist complete)
 
 ## Step 3 — Discovery & views
-- [ ] Cross-board search grouped by board
-- [ ] Calendar view of due dates
+- [x] Cross-board search grouped by board
+- [x] Calendar view of due dates (board/calendar toggle, month navigation)
 - [ ] Compact/table view
 - [ ] Swimlanes by member or label
 - [ ] Timeline / Gantt view

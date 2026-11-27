@@ -44,10 +44,40 @@
       </button>`;
   }
 
+  function renderSearchResults() {
+    const groups = state.boards
+      .map((board) => ({
+        board,
+        cards: board.lists.flatMap((l) => l.cards).filter((c) => !c.archived && cardMatches(board, c)),
+      }))
+      .filter((g) => g.cards.length);
+    const total = groups.reduce((n, g) => n + g.cards.length, 0);
+    if (!total) return '<p class="empty-state">No cards match your search.</p>';
+    return `<section class="search-results">
+      <h2>${total} card${total === 1 ? '' : 's'} found</h2>
+      ${groups
+        .map(
+          (g) => `<div class="search-group">
+            <div class="search-group-title">${icon('board')} ${esc(g.board.title)} <span class="muted-count">${g.cards.length}</span></div>
+            ${g.cards
+              .map(
+                (c) => `<button class="search-card" data-action="search-result" data-board-id="${g.board.id}" data-card-id="${c.id}">
+                  <span>${esc(c.title)}</span>
+                  ${c.due ? `<span class="badge due-${dueState(c)}">${fmtDue(c.due)}</span>` : ''}
+                </button>`
+              )
+              .join('')}
+          </div>`
+        )
+        .join('')}
+    </section>`;
+  }
+
   function renderHome() {
     const q = ui.q.trim();
     return `
       <main class="home">
+        <div id="search-results-slot">${q ? renderSearchResults() : ''}</div>
         <div class="home-head">
           <div>
             <h1>Your boards</h1>
@@ -127,6 +157,44 @@
       </article>`;
   }
 
+  function renderCalendar(board) {
+    const anchor = new Date(ui.calendarMonth || todayStart());
+    const year = anchor.getFullYear();
+    const month = anchor.getMonth();
+    const first = new Date(year, month, 1);
+    const offset = first.getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const cells = [];
+    const start = new Date(year, month, 1 - offset);
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+      const dayStart = startOfDay(d.getTime());
+      const inMonth = d.getMonth() === month;
+      const cards = board.lists
+        .flatMap((l) => l.cards)
+        .filter((c) => !c.archived && c.due && startOfDay(c.due) === dayStart && cardMatches(board, c));
+      cells.push(`<div class="cal-day ${inMonth ? '' : 'outside'} ${dayStart === todayStart() ? 'today' : ''}">
+        <div class="cal-day-num">${d.getDate()}</div>
+        ${cards
+          .map(
+            (c) => `<button class="cal-card due-${dueState(c)}" data-action="search-result" data-board-id="${board.id}" data-card-id="${c.id}">${esc(c.title)}</button>`
+          )
+          .join('')}
+      </div>`);
+    }
+    const label = anchor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    return `<div class="calendar-view">
+      <div class="cal-head">
+        <button class="btn glass sm" data-action="cal-prev" aria-label="Previous month">${icon('arrow-left')}</button>
+        <h2>${label}</h2>
+        <button class="btn glass sm" data-action="cal-next" aria-label="Next month">${icon('move')}</button>
+        <button class="btn glass sm" data-action="cal-today">Today</button>
+      </div>
+      <div class="cal-weekdays">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => `<span>${d}</span>`).join('')}</div>
+      <div class="cal-grid">${cells.join('')}</div>
+    </div>`;
+  }
+
   function renderBoard() {
     const board = activeBoard();
     const total = boardCardCount(board);
@@ -145,6 +213,10 @@
             <button class="icon-btn glass ${board.starred ? 'is-starred' : ''}" data-action="star-board" aria-label="Star board" style="${board.starred ? 'color:#ffd166' : ''}">${icon(board.starred ? 'star-filled' : 'star')}</button>
           </div>
           <div class="board-head-tools">
+            <div class="view-toggle" role="group" aria-label="Board view">
+              <button class="btn glass sm ${ui.viewMode === 'board' ? 'active' : ''}" data-action="set-view" data-mode="board">${icon('board')}<span class="label">Board</span></button>
+              <button class="btn glass sm ${ui.viewMode === 'calendar' ? 'active' : ''}" data-action="set-view" data-mode="calendar">${icon('calendar')}<span class="label">Calendar</span></button>
+            </div>
             <div class="board-members" data-action="open-members" role="button" tabindex="0" title="Board members">${shownMembers}${extra}</div>
             <button class="btn glass sm" data-action="open-members">${icon('users')}<span class="label">Invite</span></button>
             <button class="btn glass sm" data-action="toggle-filters">${icon('filter')}<span class="label">Filter</span><span class="pill-count" data-filter-count ${count ? '' : 'hidden'}>${count}</span></button>
@@ -153,11 +225,15 @@
           </div>
         </div>
         <div id="filter-bar-slot">${filterChips(board)}</div>
-        <div class="board-canvas" id="canvas">
-          ${visibleLists(board).map((l) => renderList(board, l)).join('')}
-          <div class="add-list-wrap">
-            <button class="add-list-btn" data-action="add-list">${icon('plus')} Add another list</button>
-          </div>
+        <div class="board-canvas ${ui.viewMode === 'calendar' ? 'calendar-canvas' : ''}" id="canvas">
+          ${
+            ui.viewMode === 'calendar'
+              ? renderCalendar(board)
+              : `${visibleLists(board).map((l) => renderList(board, l)).join('')}
+                 <div class="add-list-wrap">
+                   <button class="add-list-btn" data-action="add-list">${icon('plus')} Add another list</button>
+                 </div>`
+          }
         </div>
       </main>`;
   }

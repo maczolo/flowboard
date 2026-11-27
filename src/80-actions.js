@@ -225,6 +225,43 @@
         openBoardDialog();
         return true;
 
+      case 'search-result': {
+        const id = el.dataset.boardId;
+        if (!state.boards.some((b) => b.id === id)) return true;
+        ui.boardId = id;
+        ui.view = 'board';
+        ui.selection.clear();
+        ui.q = '';
+        resetFilters();
+        render();
+        openCard(el.dataset.cardId);
+        return true;
+      }
+
+      case 'set-view':
+        ui.viewMode = el.dataset.mode === 'calendar' ? 'calendar' : 'board';
+        render();
+        return true;
+
+      case 'cal-prev': {
+        const d = new Date(ui.calendarMonth || todayStart());
+        ui.calendarMonth = new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime();
+        render();
+        return true;
+      }
+
+      case 'cal-next': {
+        const d = new Date(ui.calendarMonth || todayStart());
+        ui.calendarMonth = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
+        render();
+        return true;
+      }
+
+      case 'cal-today':
+        ui.calendarMonth = todayStart();
+        render();
+        return true;
+
       case 'export-all':
         exportAllBoards();
         return true;

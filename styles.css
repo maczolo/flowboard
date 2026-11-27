@@ -1190,6 +1190,39 @@ kbd { display: inline-block; min-width: 22px; padding: 3px 6px; margin-left: 4px
 .template-row .grow { display: grid; gap: 2px; min-width: 0; }
 .template-row strong { font-size: 13px; }
 .template-row small { font-size: 11px; color: var(--muted); }
+.search-results { margin-bottom: 18px; }
+.search-results h2 { font-size: 16px; margin: 0 0 10px; }
+.search-group { margin-bottom: 12px; }
+.search-group-title { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; margin-bottom: 6px; }
+.search-group-title .icon { width: 15px; height: 15px; }
+.search-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; text-align: left; padding: 9px 12px; margin-bottom: 4px;
+  border: 1px solid var(--border); border-radius: 9px;
+  background: var(--surface); color: var(--text); cursor: pointer; font-size: 13px;
+}
+.search-card:hover { background: var(--accent-soft); border-color: var(--accent); }
+.view-toggle { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: rgba(255, 255, 255, 0.14); }
+.view-toggle .btn.glass { border: none; box-shadow: none; background: transparent; }
+.view-toggle .btn.active { background: rgba(255, 255, 255, 0.28); font-weight: 700; }
+.calendar-canvas { display: block; overflow: auto; padding: 14px 16px 30px; }
+.calendar-view { max-width: 1100px; margin: 0 auto; }
+.cal-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.cal-head h2 { font-size: 18px; margin: 0 8px; color: #fff; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.25); }
+.cal-weekdays, .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(120px, 1fr)); }
+.cal-weekdays { color: rgba(255, 255, 255, 0.85); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+.cal-weekdays span { padding: 6px 8px; }
+.cal-grid { border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 10px; overflow: hidden; background: rgba(255, 255, 255, 0.92); }
+.cal-day { min-height: 110px; padding: 6px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--surface); }
+.cal-day:nth-child(7n) { border-right: none; }
+.cal-day.outside { background: var(--surface-2); opacity: 0.6; }
+.cal-day.today { background: var(--accent-soft); }
+.cal-day-num { font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+.cal-card { display: block; width: 100%; text-align: left; margin-bottom: 3px; padding: 4px 6px; border: none; border-left: 3px solid var(--accent); border-radius: 5px; background: var(--card-bg); box-shadow: var(--card-shadow); color: var(--text); font-size: 12px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-card:hover { background: var(--accent-soft); }
+.cal-card.due-overdue { border-left-color: var(--danger); }
+.cal-card.due-today, .cal-card.due-soon { border-left-color: var(--warn); }
+.cal-card.due-done { border-left-color: var(--ok); text-decoration: line-through; opacity: 0.7; }
 
 /* ---------- responsive ---------- */
 @media (max-width: 860px) {
