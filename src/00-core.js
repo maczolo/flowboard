@@ -778,6 +778,8 @@
       b.history ||= [];
       b.chat ||= [];
       b.approvalRequired ||= false;
+      b.sprints ||= [];
+      b.goals ||= [];
       b.lists.forEach((l) => {
         l.cards ||= [];
         l.cards.forEach((c) => {
@@ -794,10 +796,11 @@
           c.linkTypes ||= {};
           c.reactions ||= {};
           c.votes ||= [];
-          c.parentId ||= null;
           c.resolved ||= false;
           c.assignee ||= null;
           c.approvals ||= [];
+          c.parentId ||= null;
+          c.sprintId ||= null;
         });
       });
     });
@@ -1168,6 +1171,35 @@
     } catch (err) {
       return null;
     }
+  }
+
+  function findCardById(stateObj, id) {
+    for (const board of stateObj.boards) {
+      for (const list of board.lists) {
+        const card = list.cards.find((c) => c.id === id);
+        if (card) return { board, list, card };
+      }
+    }
+    return null;
+  }
+
+  function blockersOf(board, card) {
+    return (card.links || [])
+      .filter((id) => (card.linkTypes || {})[id] === 'blocked-by')
+      .map((id) => board.lists.flatMap((l) => l.cards).find((c) => c.id === id))
+      .filter(Boolean);
+  }
+
+  function isCardBlocked(board, card) {
+    const doneList = board.lists.find((l) => /done|complete|published/i.test(l.title) && !l.archived);
+    return blockersOf(board, card).filter((b) => !doneList?.cards.includes(b));
+  }
+
+  function subcardStats(board, card) {
+    const subs = board.lists.flatMap((l) => l.cards).filter((c) => c.parentId === card.id);
+    const steps = subs.reduce((n, c) => n + (c.checklist?.length || 0), 0);
+    const done = subs.reduce((n, c) => n + (c.checklist || []).filter((i) => i.done).length, 0);
+    return { subs, steps, done, pct: steps ? Math.round((done / steps) * 100) : 0 };
   }
 
   function trashItem(type, data) {

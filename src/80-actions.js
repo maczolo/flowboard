@@ -145,6 +145,13 @@
               label: l.title,
               icon: 'board',
               onSelect: () => {
+                if (/done|complete|published/i.test(l.title)) {
+                  const blockers = isCardBlocked(board, card);
+                  if (blockers.length) {
+                    toast(`Blocked by: ${blockers.map((b) => b.title).join(', ')}`);
+                    return;
+                  }
+                }
                 list.cards = list.cards.filter((c) => c.id !== card.id);
                 l.cards.push(card);
                 card.updatedAt = Date.now();
@@ -720,6 +727,10 @@
         renderModal();
         return true;
       }
+
+      case 'card-sprint':
+        openSprintPicker(el);
+        return true;
 
       case 'card-assignee':
         openAssigneePicker(el);

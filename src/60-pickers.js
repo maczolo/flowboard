@@ -215,6 +215,12 @@
             card.dueRecurrence = $('[data-due-repeat]', pop).value;
             card.dueDone = done.checked;
             card.remind = $('[data-due-remind]', pop).checked;
+            board.lists.flatMap((l) => l.cards).forEach((other) => {
+              if ((other.linkTypes || {})[card.id] === 'blocked-by' && other.due && other.due < card.due) {
+                other.due = card.due;
+                logCard(other, `Due date moved because “${card.title}” changed`, 'calendar');
+              }
+            });
             if (card.remind && typeof Notification !== 'undefined' && Notification.permission === 'default') {
               Notification.requestPermission().catch(() => {});
             }
@@ -248,6 +254,34 @@
             render();
             renderModal();
           });
+        },
+      }
+    );
+  }
+
+  function openSprintPicker(anchor) {
+    const ctx = modalContext();
+    if (!ctx) return;
+    const { board, card } = ctx;
+    openPopover(
+      anchor,
+      `<div class="popover-title">Sprint</div>
+       <div class="menu">
+         <button class="menu-item" data-sprint="">${icon('board')}<span>No sprint</span>${!card.sprintId ? icon('check') : ''}</button>
+         ${(board.sprints || []).map((s) => `<button class="menu-item" data-sprint="${s.id}">${icon('activity')}<span>${esc(s.title)}</span>${card.sprintId === s.id ? icon('check') : ''}</button>`).join('') || '<div class="empty-note" style="padding:8px 12px">No sprints yet.</div>'}
+       </div>`,
+      {
+        onMount(pop) {
+          $$('[data-sprint]', pop).forEach((btn) =>
+            btn.addEventListener('click', () => {
+              card.sprintId = btn.dataset.sprint || null;
+              logCard(card, card.sprintId ? `You added this card to ${(board.sprints || []).find((s) => s.id === card.sprintId)?.title}` : 'You removed this card from its sprint', 'activity');
+              closePopover();
+              save('Sprint updated');
+              render();
+              renderModal();
+            })
+          );
         },
       }
     );

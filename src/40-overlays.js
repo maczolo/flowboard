@@ -221,6 +221,10 @@
       { label: 'Daily digest', icon: 'activity', onSelect: () => openDigestDialog(board) },
       { label: 'Board analytics', icon: 'activity', onSelect: () => openAnalyticsDialog(board) },
       { label: 'Time report', icon: 'clock', onSelect: () => openTimeReportDialog(board) },
+      { label: 'Focus timer', icon: 'clock', onSelect: () => openFocusTimer() },
+      { label: 'Goals…', icon: 'star', onSelect: () => openGoalsDialog(board) },
+      { label: 'Sprints…', icon: 'activity', onSelect: () => openSprintsDialog(board) },
+      { label: 'Epics', icon: 'check-square', onSelect: () => openEpicsDialog(board) },
       { label: 'Workload', icon: 'users', onSelect: () => openWorkloadDialog(board) },
       { label: 'Command macros…', icon: 'activity', onSelect: () => openMacrosDialog(board) },
       { label: 'Saved views…', icon: 'grid', onSelect: () => openSavedViewsDialog(board) },
@@ -2269,6 +2273,216 @@
           });
         },
       }
+    );
+  }
+
+  /* ------------------------------ focus timer ------------------------------ */
+  let focusTimer = null;
+  function openFocusTimer() {
+    let remaining = 25 * 60;
+    let running = false;
+    openDialog(
+      `<h2>Focus timer</h2>
+       <p>A 25-minute pomodoro. Pair it with a card's time tracker.</p>
+       <div class="timer-display" data-timer-clock>25:00</div>
+       <div class="dialog-actions">
+         <button class="btn primary" data-timer-toggle>Start</button>
+         <button class="btn ghost" data-timer-reset>Reset</button>
+         <button class="btn primary" data-close>Done</button>
+       </div>`,
+      {
+        onMount(dialog) {
+          const clock = $('[data-timer-clock]', dialog);
+          const toggle = $('[data-timer-toggle]', dialog);
+          const paint = () => {
+            clock.textContent = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
+          };
+          const stop = () => {
+            if (focusTimer) clearInterval(focusTimer);
+            focusTimer = null;
+            running = false;
+            toggle.textContent = 'Start';
+          };
+          toggle.addEventListener('click', () => {
+            if (running) return stop();
+            running = true;
+            toggle.textContent = 'Pause';
+            focusTimer = setInterval(() => {
+              remaining--;
+              paint();
+              if (remaining <= 0) {
+                stop();
+                toast('Focus session complete');
+                const board = activeBoard();
+                if (board) logActivity(board, 'You completed a 25-minute focus session', 'clock');
+                save();
+              }
+            }, 1000);
+          });
+          $('[data-timer-reset]', dialog).addEventListener('click', () => {
+            stop();
+            remaining = 25 * 60;
+            paint();
+          });
+          // Stop the interval when the dialog closes.
+          backdropObserver(dialog, stop);
+        },
+      }
+    );
+  }
+
+  function backdropObserver(dialog, callback) {
+    const root = dialog.parentElement;
+    if (!root || typeof MutationObserver === 'undefined') return;
+    const observer = new MutationObserver(() => {
+      if (!dialog.isConnected) {
+        observer.disconnect();
+        callback();
+      }
+    });
+    observer.observe(root, { childList: true });
+  }
+
+  /* ------------------------------ goals ------------------------------ */
+  function openGoalsDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    if (!Array.isArray(board.goals)) board.goals = [];
+    const allCards = board.lists.flatMap((l) => l.cards).filter((c) => !c.archived);
+    const progress = (goal) => {
+      const cards = allCards.filter((c) => (goal.cardIds || []).includes(c.id));
+      const items = cards.reduce((n, c) => n + (c.checklist?.length || 0), 0);
+      const done = cards.reduce((n, c) => n + (c.checklist || []).filter((i) => i.done).length, 0);
+      return { cards: cards.length, items, done, pct: items ? Math.round((done / items) * 100) : 0 };
+    };
+    openDialog(
+      `<h2>Goals & OKRs</h2>
+       <p>Link cards to goals and track checklist rollup progress.</p>
+       <div class="template-list" data-goal-list></div>
+       <div class="field"><label for="goalTitle">Goal</label><input id="goalTitle" data-goal-title placeholder="e.g. Ship v2 by Q4" maxlength="80" /></div>
+       <div class="field"><label for="goalTarget">Target</label><input id="goalTarget" data-goal-target placeholder="e.g. 100% rollout" maxlength="60" /></div>
+       <div class="field"><label>Link cards</label><div class="goal-cards">${allCards.map((c) => `<label class="check-row"><input type="checkbox" data-goal-card="${c.id}" /><span>${esc(c.title)}</span></label>`).join('')}</div></div>
+       <div class="dialog-actions"><button class="btn ghost" data-add-goal>${icon('plus')} Add goal</button><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          const host = $('[data-goal-list]', dialog);
+          const paint = () => {
+            host.innerHTML =
+              board.goals.map((g) => {
+                const p = progress(g);
+                return `<div class="template-row">${icon('star')}<span class="grow"><strong>${esc(g.title)}</strong><small>${esc(g.target || '')} · ${p.cards} cards · ${p.done}/${p.items}</small><span class="workload-bar"><i style="width:${p.pct}%"></i></span></span><span class="muted-count">${p.pct}%</span>
+                  <button class="btn danger sm" data-delete-goal="${g.id}" aria-label="Delete ${esc(g.title)}">${icon('trash')}</button></div>`;
+              }).join('') || '<p class="empty-note">No goals yet.</p>';
+          };
+          paint();
+          host.addEventListener('click', (e) => {
+            const del = e.target.closest('[data-delete-goal]');
+            if (!del) return;
+            board.goals = board.goals.filter((g) => g.id !== del.dataset.deleteGoal);
+            save('Goal deleted');
+            render();
+            paint();
+          });
+          $('[data-add-goal]', dialog).addEventListener('click', () => {
+            const title = $('[data-goal-title]', dialog).value.trim();
+            if (!title) return $('[data-goal-title]', dialog).focus();
+            board.goals.push({
+              id: uid('goal'), title,
+              target: $('[data-goal-target]', dialog).value.trim(),
+              cardIds: $$('[data-goal-card]:checked', dialog).map((i) => i.dataset.goalCard),
+            });
+            save('Goal created');
+            render();
+            $('[data-goal-title]', dialog).value = '';
+            paint();
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ sprints ------------------------------ */
+  function openSprintsDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    if (!Array.isArray(board.sprints)) board.sprints = [];
+    const activeSprint = board.sprints.find((s) => s.active);
+    openDialog(
+      `<h2>Sprints</h2>
+       <p>${activeSprint ? `Active: <strong>${esc(activeSprint.title)}</strong>` : 'No active sprint.'}</p>
+       <div class="template-list" data-sprint-list></div>
+       <div class="field"><label for="sprintTitle">Title</label><input id="sprintTitle" data-sprint-title placeholder="e.g. Sprint 14" maxlength="50" /></div>
+       <div class="field"><label for="sprintStart">Start</label><input id="sprintStart" type="date" data-sprint-start value="${toISODate(Date.now())}" /></div>
+       <div class="field"><label for="sprintEnd">End</label><input id="sprintEnd" type="date" data-sprint-end value="${toISODate(Date.now() + 14 * DAY)}" /></div>
+       <div class="field"><label for="sprintGoal">Goal</label><input id="sprintGoal" data-sprint-goal placeholder="What should ship?" maxlength="120" /></div>
+       <div class="dialog-actions"><button class="btn ghost" data-add-sprint>${icon('plus')} Add sprint</button><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          const host = $('[data-sprint-list]', dialog);
+          const paint = () => {
+            host.innerHTML =
+              board.sprints
+                .map((s) => {
+                  const cards = board.lists.flatMap((l) => l.cards).filter((c) => c.sprintId === s.id && !c.archived);
+                  const done = cards.filter((c) => /done|complete|published/i.test(board.lists.find((l) => l.cards.includes(c))?.title || '')).length;
+                  return `<div class="template-row">${icon('activity')}<span class="grow"><strong>${s.active ? '★ ' : ''}${esc(s.title)}</strong><small>${esc(toISODate(s.start))} → ${esc(toISODate(s.end))} · ${done}/${cards.length} done${s.goal ? ` · ${esc(s.goal)}` : ''}</small></span>
+                    <button class="btn sm" data-activate-sprint="${s.id}">${s.active ? 'Active' : 'Activate'}</button>
+                    <button class="btn danger sm" data-delete-sprint="${s.id}" aria-label="Delete ${esc(s.title)}">${icon('trash')}</button></div>`;
+                })
+                .join('') || '<p class="empty-note">No sprints yet.</p>';
+          };
+          paint();
+          host.addEventListener('click', (e) => {
+            const act = e.target.closest('[data-activate-sprint]');
+            const del = e.target.closest('[data-delete-sprint]');
+            if (act) {
+              board.sprints.forEach((s) => (s.active = s.id === act.dataset.activateSprint));
+              save('Sprint activated');
+              render();
+              paint();
+            } else if (del) {
+              board.sprints = board.sprints.filter((s) => s.id !== del.dataset.deleteSprint);
+              board.lists.forEach((l) => l.cards.forEach((c) => { if (c.sprintId === del.dataset.deleteSprint) c.sprintId = null; }));
+              save('Sprint deleted');
+              render();
+              paint();
+            }
+          });
+          $('[data-add-sprint]', dialog).addEventListener('click', () => {
+            const title = $('[data-sprint-title]', dialog).value.trim();
+            if (!title) return $('[data-sprint-title]', dialog).focus();
+            board.sprints.push({
+              id: uid('sprint'), title,
+              start: new Date(`${$('[data-sprint-start]', dialog).value}T09:00:00`).getTime(),
+              end: new Date(`${$('[data-sprint-end]', dialog).value}T18:00:00`).getTime(),
+              goal: $('[data-sprint-goal]', dialog).value.trim(),
+              active: board.sprints.length === 0,
+            });
+            save('Sprint created');
+            render();
+            $('[data-sprint-title]', dialog).value = '';
+            paint();
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ epics ------------------------------ */
+  function openEpicsDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    const parents = board.lists.flatMap((l) => l.cards).filter((c) => (c.parentId ? false : subcardStats(board, c).subs.length));
+    openDialog(
+      `<h2>Epics</h2>
+       <p>Cards with subcards show their rollup progress here.</p>
+       <div class="template-list">
+         ${parents.length ? parents.map((c) => {
+           const s = subcardStats(board, c);
+           return `<div class="template-row">${icon('check-square')}<span class="grow"><strong>${esc(c.title)}</strong><small>${s.subs.length} subcards · ${s.done}/${s.steps} checklist items</small><span class="workload-bar"><i style="width:${s.pct}%"></i></span></span><span class="muted-count">${s.pct}%</span></div>`;
+         }).join('') : '<p class="empty-note">Add subcards to a card to create an epic.</p>'}
+       </div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`
     );
   }
 

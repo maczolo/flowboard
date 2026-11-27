@@ -63,6 +63,17 @@
   function persistCardDrop(sourceListId, cardId) {
     const board = activeBoard();
     if (!board) return;
+    const targetEl = $(`.card[data-card-id="${cardId}"]`)?.closest('.list');
+    const target = board.lists.find((l) => l.id === targetEl?.dataset.listId);
+    const moving = findCardById(state, cardId)?.card;
+    if (target && /done|complete|published/i.test(target.title) && moving) {
+      const blockers = isCardBlocked(board, moving);
+      if (blockers.length) {
+        toast(`Blocked by: ${blockers.map((c) => c.title).join(', ')}`);
+        render();
+        return;
+      }
+    }
     const all = new Map();
     board.lists.forEach((l) => l.cards.forEach((c) => all.set(c.id, c)));
     const order = {};

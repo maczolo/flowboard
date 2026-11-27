@@ -148,6 +148,7 @@
       cardTimeTotal(card) ? `<span class="badge" title="Time logged">${icon('clock')}${fmtDuration(cardTimeTotal(card))}</span>` : '',
       card.links?.length ? `<span class="badge" title="Linked cards">${icon('link')}${card.links.length}</span>` : '',
       card.votes?.length ? `<span class="badge" title="Votes">${icon('heart')}${card.votes.length}</span>` : '',
+      subcardStats(board, card).subs.length ? `<span class="badge" title="Subcards">${icon('check-square')}${subcardStats(board, card).done}/${subcardStats(board, card).steps}</span>` : '',
     ]
       .filter(Boolean)
       .join('');

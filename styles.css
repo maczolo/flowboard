@@ -1364,6 +1364,8 @@ body.presentation .board-head { justify-content: center; }
 .chat-message { padding: 8px 10px; border-radius: 9px; background: var(--surface-2); font-size: 13px; }
 .chat-message strong { color: var(--accent); margin-right: 6px; }
 .chat-message .comment-time { font-size: 10px; color: var(--muted); }
+.goal-cards { max-height: 140px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; }
+.timer-display { font: 700 48px/1 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; padding: 18px 0 24px; font-variant-numeric: tabular-nums; }
 
 /* ---------- responsive ---------- */
 @media (max-width: 860px) {

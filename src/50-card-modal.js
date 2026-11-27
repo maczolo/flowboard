@@ -166,6 +166,18 @@
                 <button class="btn ghost sm" data-action="card-links" style="margin-top:6px">${icon('plus')} Link a card</button>
               </section>
 
+              <section>
+                <div class="section-title">${icon('check-square')} Subcards <span class="muted-count">${subcardStats(board, card).subs.length || ''}</span></div>
+                ${subcardStats(board, card).steps ? `<div class="progress"><i style="width:${subcardStats(board, card).pct}%"></i></div>` : ''}
+                <div class="link-list">
+                  ${subcardStats(board, card).subs.map((s) => `<span class="link-chip">${esc(s.title)}<button class="icon-btn small" data-action="search-result" data-board-id="${board.id}" data-card-id="${s.id}" aria-label="Open ${esc(s.title)}">${icon('chevron')}</button></span>`).join('') || '<div class="empty-note">No subcards yet.</div>'}
+                </div>
+                <form class="inline-form" data-role="subcard-form">
+                  <input type="text" data-role="subcard-input" placeholder="Add a subcard…" maxlength="140" />
+                  <button class="btn sm" type="submit">Add</button>
+                </form>
+              </section>
+
               ${
                 board.approvalRequired
                   ? `<section>
@@ -300,6 +312,7 @@
 
             <aside class="modal-side">
               <div class="side-title">Add to card</div>
+              <button class="side-btn" data-action="card-sprint">${icon('activity')} ${card.sprintId ? `Sprint · ${esc((board.sprints || []).find((s) => s.id === card.sprintId)?.title || 'Unknown')}` : 'Add to sprint'}</button>
               <button class="side-btn" data-action="card-assignee">${icon('user')} ${card.assignee ? `Assignee · ${esc(board.members.find((m) => m.id === card.assignee)?.name || 'Unknown')}` : 'Assign'}</button>
               <button class="side-btn" data-action="card-members">${icon('users')} Members</button>
               <button class="side-btn" data-action="card-labels">${icon('tag')} Labels</button>
@@ -415,6 +428,26 @@
         wrapSelection(area, before, after, placeholder);
       })
     );
+
+    const subcardForm = $('[data-role="subcard-form"]', root);
+    subcardForm?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = $('[data-role="subcard-input"]', subcardForm);
+      const title = input.value.trim();
+      if (!title) return;
+      const now = Date.now();
+      const sub = {
+        id: uid('c'), title, desc: '', labels: [], due: null, dueDone: false, members: [], checklist: [],
+        comments: [], attachments: [], activity: [], fieldValues: {}, time: { estimate: 0, entries: [] },
+        links: [], votes: [], reactions: {}, approvals: [], parentId: card.id, sprintId: card.sprintId || null,
+        snoozedUntil: null, cover: null, createdAt: now, updatedAt: now,
+      };
+      list.cards.push(sub);
+      logCard(card, `You added subcard “${title}”`, 'check-square');
+      save('Subcard added');
+      render();
+      renderModal();
+    });
 
     const checkForm = $('[data-role="checklist-form"]', root);
     checkForm?.addEventListener('submit', (e) => {

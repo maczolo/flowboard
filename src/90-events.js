@@ -38,6 +38,14 @@
       const i = lists.indexOf(list);
       const target = lists[i + (key === 'ArrowRight' ? 1 : -1)];
       if (target && target.id !== list.id) {
+        if (/done|complete|published/i.test(target.title)) {
+          const blockers = isCardBlocked(board, card);
+          if (blockers.length) {
+            toast(`Blocked by: ${blockers.map((b) => b.title).join(', ')}`);
+            render();
+            return;
+          }
+        }
         list.cards = list.cards.filter((c) => c.id !== card.id);
         target.cards.push(card);
         logActivity(board, `You moved “${card.title}” from ${list.title} to ${target.title}`, 'move');
