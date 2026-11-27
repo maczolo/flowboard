@@ -112,12 +112,31 @@
     },
     { passive: true }
   );
+  setInterval(() => {
+    const due = state.boards.some((b) => b.lists.some((l) => l.cards.some((c) => c.snoozedUntil && c.snoozedUntil <= Date.now())));
+    if (due) render();
+  }, 30000);
   setInterval(renderCursors, 5000);
+  setInterval(() => {
+    if (!ui.modal) return;
+    const ctx = modalContext();
+    const display = $('[data-timer-display]');
+    if (ctx && display) {
+      const est = ctx.card.time?.estimate ? ` / ${ctx.card.time.estimate}h est.` : '';
+      display.textContent = `${fmtDuration(cardTimeTotal(ctx.card))}${est}`;
+    }
+  }, 1000);
 
   document.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       openCommandPalette();
+      return;
+    }
+    if (e.key.toLowerCase() === 'p' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest?.('input, textarea, [contenteditable]') && ui.view === 'board') {
+      e.preventDefault();
+      ui.presentation = !ui.presentation;
+      render();
       return;
     }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
@@ -149,6 +168,11 @@
       }
       if (notifEl) {
         closeNotifications();
+        return;
+      }
+      if (ui.presentation) {
+        ui.presentation = false;
+        render();
         return;
       }
       // While typing in the card modal, Escape should leave the field first,
@@ -190,6 +214,16 @@
   });
 
   window.addEventListener('resize', () => closePopover());
+  window.addEventListener('online', () => {
+    ui.online = true;
+    render();
+    toast('Back online');
+  });
+  window.addEventListener('offline', () => {
+    ui.online = false;
+    render();
+    toast('Offline — changes are saved locally');
+  });
 
   /* ------------------------------ multi-tab sync ------------------------------ */
   function applyExternalState(next) {

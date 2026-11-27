@@ -141,6 +141,28 @@
               }
 
               <section>
+                <div class="section-title">${icon('clock')} Time tracking</div>
+                <div class="time-row">
+                  <label>Estimate <input type="number" min="0" step="0.25" data-time-estimate value="${card.time?.estimate || 0}" aria-label="Estimate in hours" /> h</label>
+                  <button class="btn sm ${card.timerStart ? 'danger' : 'primary'}" data-action="toggle-timer">${card.timerStart ? `${icon('x')} Stop timer` : `${icon('clock')} Start timer`}</button>
+                  <span class="time-total" data-timer-display>${fmtDuration(cardTimeTotal(card))}${card.time?.estimate ? ` / ${card.time.estimate}h est.` : ''}</span>
+                </div>
+              </section>
+
+              <section>
+                <div class="section-title">${icon('link')} Linked cards <span class="muted-count">${(card.links || []).length || ''}</span></div>
+                <div class="link-list">
+                  ${(card.links || [])
+                    .map((id) => {
+                      const linked = board.lists.flatMap((l) => l.cards).find((c) => c.id === id);
+                      return linked ? `<span class="link-chip">${esc(linked.title)}<button class="icon-btn small" data-action="remove-link" data-link-id="${id}" aria-label="Unlink ${esc(linked.title)}">${icon('x')}</button></span>` : '';
+                    })
+                    .join('') || '<div class="empty-note">No linked cards.</div>'}
+                </div>
+                <button class="btn ghost sm" data-action="card-links" style="margin-top:6px">${icon('plus')} Link a card</button>
+              </section>
+
+              <section>
                 <div class="section-title">
                   ${icon('check-square')} Checklist
                   <span class="muted-count" id="modal-check-count">${stats.done}/${stats.total}</span>
@@ -253,6 +275,9 @@
               <button class="side-btn" data-action="card-cover">${icon('image')} Cover</button>
               <button class="side-btn" data-action="card-attachment">${icon('paperclip')} Attachment</button>
               <button class="side-btn" data-action="focus-checklist">${icon('check-square')} Checklist</button>
+              <button class="side-btn" data-action="card-time">${icon('clock')} Time ${cardTimeTotal(card) ? `· ${fmtDuration(cardTimeTotal(card))}` : ''}</button>
+              <button class="side-btn" data-action="card-links">${icon('link')} Linked cards</button>
+              <button class="side-btn" data-action="card-snooze">${icon('clock')} ${card.snoozedUntil ? `Snoozed · ${fmtDue(card.snoozedUntil)}` : 'Snooze'}</button>
               <button class="side-btn" data-action="ai-suggest">${icon('activity')} AI suggest</button>
               <button class="side-btn" data-action="card-move">${icon('move')} Move</button>
               <div class="side-title">Actions</div>
@@ -307,6 +332,15 @@
         }
       });
     }
+
+    const estimate = $('[data-time-estimate]', root);
+    estimate?.addEventListener('change', () => {
+      card.time ||= { estimate: 0, entries: [] };
+      card.time.estimate = Math.max(0, Number(estimate.value) || 0);
+      card.updatedAt = Date.now();
+      logCard(card, `You set the estimate to ${card.time.estimate}h`, 'clock');
+      save();
+    });
 
     $$('[data-field-value]', root).forEach((input) => {
       const commit = () => {

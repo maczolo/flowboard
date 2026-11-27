@@ -287,6 +287,10 @@
         render();
         return true;
 
+      case 'board-starters':
+        openStartersDialog();
+        return true;
+
       case 'export-all':
         exportAllBoards().catch(() => toast('Could not export boards.'));
         return true;
@@ -567,6 +571,66 @@
 
       case 'card-move':
         openMovePicker(el);
+        return true;
+
+      case 'card-time': {
+        const el2 = $('[data-time-estimate]');
+        el2?.scrollIntoView({ block: 'center' });
+        el2?.focus();
+        return true;
+      }
+
+      case 'toggle-timer': {
+        const ctx = modalContext();
+        if (!ctx) return true;
+        const { card } = ctx;
+        if (card.timerStart) {
+          card.time ||= { estimate: 0, entries: [] };
+          card.time.entries ||= [];
+          card.time.entries.push({ start: card.timerStart, end: Date.now() });
+          delete card.timerStart;
+          logCard(card, 'You stopped the timer', 'clock');
+          save('Timer stopped');
+        } else {
+          card.timerStart = Date.now();
+          logCard(card, 'You started the timer', 'clock');
+          save('Timer started');
+        }
+        render();
+        renderModal();
+        return true;
+      }
+
+      case 'remove-link': {
+        const ctx = modalContext();
+        if (!ctx) return true;
+        const { board, card } = ctx;
+        const id = el.dataset.linkId;
+        card.links = (card.links || []).filter((x) => x !== id);
+        const other = board.lists.flatMap((l) => l.cards).find((c) => c.id === id);
+        if (other) other.links = (other.links || []).filter((x) => x !== card.id);
+        logCard(card, 'You removed a card link', 'link');
+        save();
+        render();
+        renderModal();
+        return true;
+      }
+
+      case 'card-links':
+        openLinkPicker(el);
+        return true;
+
+      case 'card-snooze':
+        openSnoozePicker(el);
+        return true;
+
+      case 'snoozed':
+        openSnoozedDialog();
+        return true;
+
+      case 'presentation':
+        ui.presentation = !ui.presentation;
+        render();
         return true;
 
       case 'focus-checklist': {

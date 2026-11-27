@@ -124,6 +124,19 @@
     return d.getTime();
   }
 
+  function fmtDuration(ms) {
+    const mins = Math.max(0, Math.round(ms / 60000));
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return h ? `${h}h${m ? ` ${m}m` : ''}` : `${m}m`;
+  }
+
+  function cardTimeTotal(card) {
+    const entries = card.time?.entries || [];
+    const logged = entries.reduce((n, e) => n + Math.max(0, (e.end || 0) - e.start), 0);
+    return logged + (card.timerStart ? Date.now() - card.timerStart : 0);
+  }
+
   function timeAgo(ts) {
     const s = Math.max(1, Math.floor((Date.now() - ts) / 1000));
     if (s < 60) return 'just now';
@@ -210,6 +223,7 @@
     chevron: '<path d="m6 9 6 6 6-6"/>',
     activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
     at: '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
     undo: '<path d="M3 7v6h6"/><path d="M3.5 13a9 9 0 1 0 2.1-6.4L3 9"/>',
     redo: '<path d="M21 7v6h-6"/><path d="M20.5 13a9 9 0 1 1-2.1-6.4L21 9"/>',
     help: '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
@@ -227,6 +241,85 @@
 
   function avatar(member, size = 28, extraClass = '') {
     return `<span class="avatar ${extraClass}" style="--av:${member.color};color:${inkFor(member.color)};width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px" title="${esc(member.name)}">${esc(initials(member.name))}</span>`;
+  }
+
+  /* ------------------------------ board starters ------------------------------ */
+  const BOARD_STARTERS = [
+    {
+      id: 'starter_launch',
+      title: 'Project launch',
+      description: 'Backlog → done workflow with launch checklist cards.',
+      bg: 'aurora',
+      lists: [
+        { title: 'Backlog', cards: ['Define success metrics', 'Draft launch plan', 'Identify stakeholders'] },
+        { title: 'In Progress', cards: ['Build landing page', 'Prepare announcement email'] },
+        { title: 'Review', cards: ['QA the release'] },
+        { title: 'Done', cards: ['Kickoff workshop'] },
+      ],
+    },
+    {
+      id: 'starter_content',
+      title: 'Content calendar',
+      description: 'Track ideas through outline, drafting, and publishing.',
+      bg: 'candy',
+      lists: [
+        { title: 'Ideas', cards: ['Customer story ideas', 'Q3 topic brainstorm'] },
+        { title: 'Outline', cards: ['Write post outline'] },
+        { title: 'Draft', cards: ['Draft first article'] },
+        { title: 'Published', cards: [] },
+      ],
+    },
+    {
+      id: 'starter_personal',
+      title: 'Personal routine',
+      description: 'A simple today / this week / someday board.',
+      bg: 'forest',
+      lists: [
+        { title: 'Today', cards: ['Review inbox', 'Plan the day'] },
+        { title: 'This week', cards: ['Book dentist appointment', 'Water the plants'] },
+        { title: 'Someday', cards: ['Read a new book'] },
+      ],
+    },
+  ];
+
+  function makeBoardFromStarter(starter) {
+    const now = Date.now();
+    const mk = (title) => ({
+      id: uid('c'),
+      title,
+      desc: '',
+      labels: [],
+      due: null,
+      dueDone: false,
+      members: [],
+      checklist: [],
+      comments: [],
+      attachments: [],
+      activity: [],
+      fieldValues: {},
+      time: { estimate: 0, entries: [] },
+      links: [],
+      snoozedUntil: null,
+      cover: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return {
+      id: uid('b'),
+      title: starter.title,
+      bg: starter.bg,
+      starred: false,
+      createdAt: now,
+      labels: [],
+      members: [{ id: uid('m'), name: 'You', color: '#10b981' }],
+      lists: starter.lists.map((l) => ({ id: uid('l'), title: l.title, cards: l.cards.map(mk) })),
+      activity: [{ id: uid('a'), ts: now, icon: 'plus', text: `You created “${starter.title}” from a starter` }],
+      lastSeen: now,
+      templates: [],
+      fields: [],
+      rules: [],
+      savedFilters: [],
+    };
   }
 
   /* ------------------------------ seed ------------------------------ */
@@ -601,6 +694,9 @@
           c.attachments ||= [];
           c.activity ||= [];
           c.fieldValues ||= {};
+          c.time ||= { estimate: 0, entries: [] };
+          c.links ||= [];
+          c.snoozedUntil ||= null;
         });
       });
     });
@@ -685,6 +781,8 @@
     swimlane: null,
     descPreview: false,
     expandedLists: new Set(),
+    presentation: false,
+    online: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
     server: { url: '', token: '', user: null, connected: false, source: null, presence: [] },
     remoteCursors: new Map(),
   };
@@ -986,7 +1084,8 @@
 
   /* ------------------------------ filters ------------------------------ */
   const visibleLists = (board) => board.lists.filter((l) => !l.archived);
-  const visibleCards = (list) => list.cards.filter((c) => !c.archived);
+  const isSnoozed = (card) => !!card.snoozedUntil && card.snoozedUntil > Date.now();
+  const visibleCards = (list) => list.cards.filter((c) => !c.archived && !isSnoozed(c));
   const boardCardCount = (board) => visibleLists(board).reduce((n, l) => n + visibleCards(l).length, 0);
   const archivedCount = (board) =>
     board.lists.filter((l) => l.archived).length +
@@ -998,7 +1097,7 @@
   }
 
   function cardMatches(board, card) {
-    if (card.archived) return false;
+    if (card.archived || isSnoozed(card)) return false;
     const q = ui.q.trim().toLowerCase();
     if (q) {
       const labelNames = card.labels.map((id) => board.labels.find((l) => l.id === id)?.name || '');

@@ -23,6 +23,7 @@
         <div class="topbar-actions">
           <button class="icon-btn" data-action="undo" title="Undo (Ctrl/⌘+Z)" aria-label="Undo" ${undoStack.length ? '' : 'disabled'}>${icon('undo')}</button>
           <button class="icon-btn" data-action="redo" title="Redo (Ctrl/⌘+Shift+Z)" aria-label="Redo" ${redoStack.length ? '' : 'disabled'}>${icon('redo')}</button>
+          ${!ui.online ? `<span class="offline-badge" title="You are offline — changes stay on this device">${icon('alert')}<span class="label">Offline</span></span>` : ''}
           ${ui.server.connected ? `<span class="conn-dot" title="Connected to ${esc(ui.server.url)}"></span><span class="presence" title="${ui.server.presence.map((p) => esc(p.name)).join(', ')}">${ui.server.presence.map((p) => avatar({ name: p.name, color: '#6366f1' }, 24)).join('')}</span>` : ''}
           <button class="icon-btn" data-action="connect-server" title="Shared workspace" aria-label="Shared workspace">${icon('users')}</button>
           ${deferredInstallPrompt ? `<button class="icon-btn" data-action="install-app" title="Install app" aria-label="Install app">${icon('download')}</button>` : ''}
@@ -87,6 +88,7 @@
             <p>${state.boards.length} board${state.boards.length === 1 ? '' : 's'} · changes sync across every open tab</p>
           </div>
           <div class="home-actions">
+            <button class="btn ghost sm" data-action="board-starters" title="Create a board from a starter">${icon('inbox')} From template</button>
             <button class="btn ghost sm" data-action="export-all" title="Download all boards as JSON">${icon('download')} Export all</button>
             <button class="btn primary" data-action="new-board">${icon('plus')} Create board</button>
           </div>
@@ -138,6 +140,8 @@
       card.checklist.length ? `<span class="badge" title="Checklist">${icon('check-square')}${done}/${card.checklist.length}</span>` : '',
       card.comments.length ? `<span class="badge" title="Comments">${icon('message')}${card.comments.length}</span>` : '',
       card.attachments.length ? `<span class="badge" title="Attachments">${icon('paperclip')}${card.attachments.length}</span>` : '',
+      cardTimeTotal(card) ? `<span class="badge" title="Time logged">${icon('clock')}${fmtDuration(cardTimeTotal(card))}</span>` : '',
+      card.links?.length ? `<span class="badge" title="Linked cards">${icon('link')}${card.links.length}</span>` : '',
     ]
       .filter(Boolean)
       .join('');
@@ -295,6 +299,7 @@
     const shownMembers = board.members.slice(0, 4).map((m) => avatar(m, 28, 'board-avatar')).join('');
     const extra = board.members.length > 4 ? `<span class="avatar more" style="width:28px;height:28px;font-size:10px">+${board.members.length - 4}</span>` : '';
     const count = activeFilterCount();
+    const snoozedCount = board.lists.reduce((n, l) => n + l.cards.filter((c) => isSnoozed(c)).length, 0);
     return `
       <main class="board-view bg-${esc(board.bg)}" ${board.bg === 'custom' ? `style="--board-custom:${esc(board.bgColor || '#6366f1')}"` : ''}>
         <div class="board-head">
@@ -316,6 +321,8 @@
             <div class="board-members" data-action="open-members" role="button" tabindex="0" title="Board members">${shownMembers}${extra}</div>
             <button class="btn glass sm" data-action="open-members">${icon('users')}<span class="label">Invite</span></button>
             <button class="btn glass sm" data-action="toggle-filters">${icon('filter')}<span class="label">Filter</span><span class="pill-count" data-filter-count ${count ? '' : 'hidden'}>${count}</span></button>
+            <button class="btn glass sm ${ui.presentation ? 'active' : ''}" data-action="presentation" title="Presentation mode (P)">${icon('image')}<span class="label">Present</span></button>
+            <button class="btn glass sm" data-action="snoozed" title="Snoozed cards">${icon('clock')}<span class="label">Snoozed</span><span class="pill-count" ${snoozedCount ? '' : 'hidden'}>${snoozedCount}</span></button>
             <button class="btn glass sm" data-action="analytics" title="Board analytics">${icon('activity')}<span class="label">Analytics</span></button>
             <button class="btn glass sm ${ui.swimlane ? 'active' : ''}" data-action="swimlanes" title="Group cards by member or label">${icon('grid')}<span class="label">Swimlanes</span></button>
             <button class="btn glass sm" data-action="manage-labels" title="Manage board labels">${icon('tag')}<span class="label">Labels</span></button>
@@ -349,6 +356,7 @@
     if (ui.view === 'board' && !activeBoard()) ui.view = 'home';
 
     document.documentElement.dataset.theme = ui.theme;
+    document.body.classList.toggle('presentation', ui.presentation && ui.view === 'board');
     $('#app').innerHTML = renderTopbar() + (ui.view === 'board' ? renderBoard() : renderHome());
 
     if (ui.view === 'board') {

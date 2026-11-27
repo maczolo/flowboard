@@ -186,6 +186,7 @@
         },
       },
       { label: 'Duplicate board', icon: 'copy', onSelect: () => duplicateBoard(board) },
+      { label: 'Daily digest', icon: 'activity', onSelect: () => openDigestDialog(board) },
       { label: 'Saved filters…', icon: 'filter', onSelect: () => openSavedFilters(board) },
       { label: 'Export calendar (.ics)', icon: 'calendar', onSelect: () => exportCalendar(board) },
       { label: 'Card templates…', icon: 'inbox', onSelect: () => openTemplatesDialog(board) },
@@ -944,6 +945,113 @@
     );
   }
 
+  /* ------------------------------ board starters ------------------------------ */
+  function openStartersDialog() {
+    openDialog(
+      `<h2>Start from a template</h2>
+       <p>Pick a workflow and get a board with example lists and cards.</p>
+       <div class="starter-list">
+         ${BOARD_STARTERS.map(
+           (s) => `<div class="starter-row">
+             <span class="starter-swatch bg-${esc(s.bg)}"></span>
+             <span class="grow"><strong>${esc(s.title)}</strong><small>${esc(s.description)} · ${s.lists.length} lists</small></span>
+             <button class="btn primary sm" data-use-starter="${s.id}">Use</button>
+           </div>`
+         ).join('')}
+       </div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      {
+        className: 'starter-dialog',
+        onMount(dialog, close) {
+          $$('[data-use-starter]', dialog).forEach((btn) => btn.addEventListener('click', (e) => {
+            const starter = BOARD_STARTERS.find((s) => s.id === e.target.closest('[data-use-starter]').dataset.useStarter);
+            if (!starter) return;
+            const board = makeBoardFromStarter(starter);
+            state.boards.unshift(board);
+            ui.view = 'board';
+            ui.boardId = board.id;
+            ui.q = '';
+            ui.selection.clear();
+            resetFilters();
+            save(`Board “${board.title}” created`);
+            try {
+              localStorage.setItem(LAST_BOARD_KEY, board.id);
+            } catch (err) {
+              /* ignore */
+            }
+            close();
+            render();
+            toast(`Board “${board.title}” created from a starter`);
+          }));
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ focus modes ------------------------------ */
+  function openSnoozedDialog() {
+    const board = activeBoard();
+    if (!board) return;
+    const cards = board.lists
+      .flatMap((l) => l.cards)
+      .filter((c) => isSnoozed(c))
+      .sort((a, b) => a.snoozedUntil - b.snoozedUntil);
+    openDialog(
+      `<h2>Snoozed cards</h2>
+       <p>These cards return to the board on their wake-up date.</p>
+       <div class="template-list" data-snoozed-list>
+         ${
+           cards.length
+             ? cards
+                 .map(
+                   (c) => `<div class="template-row">${icon('clock')}<span class="grow"><strong>${esc(c.title)}</strong><small>Wakes ${esc(fmtDue(c.snoozedUntil))}</small></span>
+                     <button class="btn sm" data-wake="${c.id}">Wake now</button></div>`
+                 )
+                 .join('')
+             : '<p class="empty-note">Nothing snoozed.</p>'
+         }
+       </div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          $('[data-snoozed-list]', dialog).addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-wake]');
+            if (!btn) return;
+            const card = board.lists.flatMap((l) => l.cards).find((c) => c.id === btn.dataset.wake);
+            if (!card) return;
+            delete card.snoozedUntil;
+            logCard(card, 'You woke this card early', 'clock');
+            save('Card woke up');
+            render();
+            btn.closest('.template-row')?.remove();
+          });
+        },
+      }
+    );
+  }
+
+  function openDigestDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    const cards = board.lists.flatMap((l) => l.cards).filter((c) => !c.archived && !isSnoozed(c));
+    const today = todayStart();
+    const dueToday = cards.filter((c) => c.due && startOfDay(c.due) === today && !c.dueDone);
+    const overdue = cards.filter((c) => c.due && dueState(c) === 'overdue');
+    const doneToday = board.activity.filter((a) => a.ts >= today && /complet|done|finish/i.test(a.text));
+    const section = (title, items, empty) => `<div class="popover-title" style="padding:10px 0 4px">${title} <span class="muted-count">${items.length}</span></div>
+      ${items.length ? items.map((c) => `<button class="search-card" data-action="search-result" data-board-id="${board.id}" data-card-id="${c.id}">${esc(c.title)}</button>`).join('') : `<p class="empty-note">${empty}</p>`}`;
+    openDialog(
+      `<h2>Daily digest</h2>
+       <p>A quick focus view for ${esc(board.title)} — ${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}.</p>
+       ${section('Due today', dueToday, 'Nothing due today.')}
+       ${section('Overdue', overdue, 'Nothing overdue.')}
+       <div class="popover-title" style="padding:10px 0 4px">Completed today <span class="muted-count">${doneToday.length}</span></div>
+       ${doneToday.length ? doneToday.map((a) => `<div class="activity-entry">${icon(a.icon)}<span>${esc(a.text)}</span></div>`).join('') : '<p class="empty-note">No completions logged yet.</p>'}
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      { className: 'digest-dialog' }
+    );
+  }
+
   /* ------------------------------ saved filters / calendar ------------------------------ */
   function openSavedFilters(targetBoard) {
     const board = targetBoard || activeBoard();
@@ -1060,6 +1168,7 @@
     };
     const commands = [
       { label: 'Create board', icon: 'plus', run: () => openBoardDialog() },
+      { label: 'Create board from starter', icon: 'inbox', run: () => openStartersDialog() },
       ...state.boards.map((b) => ({ label: `Open board: ${b.title}`, icon: 'board', run: () => goBoard(b) })),
       { label: 'Add list', icon: 'plus', run: () => board && startAddList() },
       { label: 'Add card', icon: 'plus', run: () => board && startAddCard(visibleLists(board)[0]?.id) },
@@ -1072,6 +1181,9 @@
       { label: 'Automation rules', icon: 'activity', run: () => board && openRulesDialog(board) },
       { label: 'Saved filters', icon: 'filter', run: () => board && openSavedFilters(board) },
       { label: 'Board analytics', icon: 'activity', run: () => board && openAnalyticsDialog() },
+      { label: 'Daily digest', icon: 'activity', run: () => board && openDigestDialog() },
+      { label: 'Snoozed cards', icon: 'clock', run: () => board && openSnoozedDialog() },
+      { label: 'Toggle presentation mode', icon: 'image', run: () => board && handleAction('presentation', document.body) },
       { label: 'Export calendar (.ics)', icon: 'calendar', run: () => board && exportCalendar(board) },
       { label: 'Export all boards', icon: 'download', run: () => exportAllBoards().catch(() => toast('Export failed.')) },
       { label: 'Shared workspace', icon: 'users', run: () => openConnectDialog() },

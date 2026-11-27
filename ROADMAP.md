@@ -51,6 +51,17 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Storage schema versioning and migrations (`normalizeState`)
 - [x] Progressive rendering for lists over 150 cards
 
+## Step 8 — Focus & planning
+- [x] Time tracking (estimate, start/stop timer, logged total, live display)
+- [x] Bidirectional linked cards with chips and picker
+- [x] Snooze cards until a date, with snoozed-card manager and auto-wake
+- [x] Presentation mode (button or `P`, `Esc` to exit)
+- [x] Daily digest dialog (due today, overdue, completed today)
+- [x] Board starter templates (project launch, content calendar, personal routine)
+- [x] Touch swipe gestures (right: card menu, left: archive)
+- [x] Popovers become bottom sheets on narrow screens
+- [x] Offline indicator in the top bar
+
 ## Step 7 — Power-user tools
 - [x] Command palette (`⌘/Ctrl+K`) with fuzzy filtering and keyboard navigation
 - [x] Custom board background colour (plus the seven presets)

@@ -160,6 +160,30 @@
       const dy = ev.clientY - start.y;
       if (!active) {
         if (isTouch) {
+          // Quick horizontal swipes are shortcuts: right opens the card menu,
+          // left archives the card. Long-press still starts a drag.
+          if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+            const cardId = cardEl.dataset.cardId;
+            cleanup();
+            suppressClick = true;
+            setTimeout(() => { suppressClick = false; }, 250);
+            if (dx > 0) {
+              const btn = $('[data-action="card-menu"]', cardEl);
+              if (btn) openCardMenu(cardId, btn);
+              else openCard(cardId);
+            } else {
+              const board = activeBoard();
+              const found = board && getCard(board, cardId);
+              if (found) {
+                found.card.archived = true;
+                logCard(found.card, 'You archived this card with a swipe', 'archive');
+                logActivity(board, `You archived “${found.card.title}”`, 'archive');
+                save('Card archived');
+                render();
+              }
+            }
+            return;
+          }
           if (Math.hypot(dx, dy) > 10) cleanup();
           return;
         }

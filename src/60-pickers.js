@@ -117,6 +117,50 @@
     );
   }
 
+  function openLinkPicker(anchor) {
+    const ctx = modalContext();
+    if (!ctx) return;
+    const { board, card } = ctx;
+    const others = board.lists.flatMap((l) => l.cards).filter((c) => c.id !== card.id && !c.archived);
+    openPopover(
+      anchor,
+      `<div class="popover-title">Link a card</div>
+       <div class="menu">${others.length
+         ? others
+             .map(
+               (c) => `<button class="menu-item" data-link-card="${c.id}">${icon('link')}<span>${esc(c.title)}</span>${card.links?.includes(c.id) ? icon('check') : ''}</button>`
+             )
+             .join('')
+         : '<div class="empty-note" style="padding:8px 12px">No other cards on this board.</div>'}</div>`,
+      {
+        className: 'link-pop',
+        onMount(pop) {
+          $$('[data-link-card]', pop).forEach((btn) =>
+            btn.addEventListener('click', () => {
+              const id = btn.dataset.linkCard;
+              const linked = board.lists.flatMap((l) => l.cards).find((c) => c.id === id);
+              if (!linked) return;
+              const has = card.links?.includes(id);
+              if (has) {
+                card.links = card.links.filter((x) => x !== id);
+                linked.links = (linked.links || []).filter((x) => x !== card.id);
+              } else {
+                card.links = [...new Set([...(card.links || []), id])];
+                linked.links = [...new Set([...(linked.links || []), card.id])];
+              }
+              logCard(card, `${has ? 'Unlinked' : 'Linked'} “${linked.title}”`, 'link');
+              closePopover();
+              save();
+              render();
+              renderModal();
+              toast(has ? 'Card unlinked' : 'Cards linked');
+            })
+          );
+        },
+      }
+    );
+  }
+
   function openDuePicker(anchor) {
     const ctx = modalContext();
     if (!ctx) return;
@@ -182,6 +226,54 @@
             card.updatedAt = Date.now();
             save();
             closePopover();
+            render();
+            renderModal();
+          });
+        },
+      }
+    );
+  }
+
+  function openSnoozePicker(anchor) {
+    const ctx = modalContext();
+    if (!ctx) return;
+    const { board, card } = ctx;
+    const tomorrow = new Date(Date.now() + DAY);
+    const nextWeek = new Date(Date.now() + 7 * DAY);
+    openPopover(
+      anchor,
+      `<div class="popover-title">Snooze until</div>
+       <div class="field"><input type="date" data-snooze-input value="${card.snoozedUntil ? toISODate(card.snoozedUntil) : toISODate(tomorrow.getTime())}" /></div>
+       <div class="popover-actions">
+         <button class="btn sm" data-snooze-quick="1">Tomorrow</button>
+         <button class="btn sm" data-snooze-quick="7">Next week</button>
+         <button class="btn ghost sm" data-snooze-wake>Wake now</button>
+       </div>
+       <div class="popover-actions"><button class="btn primary sm" data-snooze-save>Snooze</button></div>`,
+      {
+        onMount(pop) {
+          const input = $('[data-snooze-input]', pop);
+          const setUntil = (days) => {
+            const d = new Date(Date.now() + days * DAY);
+            d.setHours(9, 0, 0, 0);
+            card.snoozedUntil = d.getTime();
+            logCard(card, `You snoozed this card until ${fmtDue(card.snoozedUntil)}`, 'clock');
+            closePopover();
+            save(`Card snoozed until ${fmtDue(card.snoozedUntil)}`);
+            ui.modal = null;
+            renderModal();
+            render();
+          };
+          $$('[data-snooze-quick]', pop).forEach((b) => b.addEventListener('click', () => setUntil(Number(b.dataset.snoozeQuick))));
+          $('[data-snooze-save]', pop).addEventListener('click', () => {
+            if (!input.value) return toast('Pick a date first.');
+            const d = new Date(`${input.value}T09:00:00`);
+            setUntil(Math.round((d.getTime() - Date.now()) / DAY));
+          });
+          $('[data-snooze-wake]', pop).addEventListener('click', () => {
+            delete card.snoozedUntil;
+            closePopover();
+            save('Card woke up');
             render();
             renderModal();
           });
