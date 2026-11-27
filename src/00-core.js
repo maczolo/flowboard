@@ -123,6 +123,8 @@
     sort: '<path d="M3 6h18M6 12h12M9 18h6"/>',
     chevron: '<path d="m6 9 6 6 6-6"/>',
     activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+    undo: '<path d="M3 7v6h6"/><path d="M3.5 13a9 9 0 1 0 2.1-6.4L3 9"/>',
+    redo: '<path d="M21 7v6h-6"/><path d="M20.5 13a9 9 0 1 1-2.1-6.4L21 9"/>',
     inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
     folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
     grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
@@ -523,6 +525,7 @@
   }
 
   let saveTimer = null;
+  let saveMessage = '';
   let channel = null;
   try {
     channel = new BroadcastChannel('flowboard-sync');
@@ -530,23 +533,78 @@
     channel = null;
   }
 
-  function save() {
+  /* Undo/redo keeps serialized snapshots rather than object references, so a
+     snapshot can never be mutated by later edits. */
+  const HISTORY_LIMIT = 40;
+  const undoStack = [];
+  const redoStack = [];
+  let historyCurrent = JSON.stringify(state);
+
+  function refreshHistoryButtons() {
+    const undoBtn = $('[data-action="undo"]');
+    const redoBtn = $('[data-action="redo"]');
+    if (undoBtn) undoBtn.disabled = !undoStack.length;
+    if (redoBtn) redoBtn.disabled = !redoStack.length;
+  }
+
+  function persistNow(json = JSON.stringify(state)) {
+    try {
+      localStorage.setItem(STORAGE_KEY, json);
+    } catch (err) {
+      toast('Storage is full — remove a large attachment or export a backup.');
+      console.error(err);
+    }
+    if (channel) {
+      try {
+        channel.postMessage('sync');
+      } catch (err) {
+        /* ignore */
+      }
+    }
+  }
+
+  function save(message = '') {
+    saveMessage = message;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      } catch (err) {
-        toast('Storage is full — remove a large attachment to keep saving.');
-        console.error(err);
+      const json = JSON.stringify(state);
+      if (json !== historyCurrent) {
+        undoStack.push(historyCurrent);
+        if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
+        redoStack.length = 0;
+        historyCurrent = json;
+        if (saveMessage) toast(saveMessage, { action: 'Undo', onAction: undo, duration: 6000 });
       }
-      if (channel) {
-        try {
-          channel.postMessage('sync');
-        } catch (err) {
-          /* ignore */
-        }
-      }
+      saveMessage = '';
+      refreshHistoryButtons();
+      persistNow(json);
     }, 60);
+  }
+
+  function undo() {
+    if (!undoStack.length) return false;
+    redoStack.push(historyCurrent);
+    historyCurrent = undoStack.pop();
+    state = JSON.parse(historyCurrent);
+    persistNow(historyCurrent);
+    refreshHistoryButtons();
+    render();
+    if (ui.modal) renderModal();
+    toast('Change undone', { action: 'Redo', onAction: redo, duration: 4000 });
+    return true;
+  }
+
+  function redo() {
+    if (!redoStack.length) return false;
+    undoStack.push(historyCurrent);
+    historyCurrent = redoStack.pop();
+    state = JSON.parse(historyCurrent);
+    persistNow(historyCurrent);
+    refreshHistoryButtons();
+    render();
+    if (ui.modal) renderModal();
+    toast('Change redone', { action: 'Undo', onAction: undo, duration: 4000 });
+    return true;
   }
 
   function activeBoard() {
@@ -568,12 +626,20 @@
   }
 
   /* ------------------------------ filters ------------------------------ */
+  const visibleLists = (board) => board.lists.filter((l) => !l.archived);
+  const visibleCards = (list) => list.cards.filter((c) => !c.archived);
+  const boardCardCount = (board) => visibleLists(board).reduce((n, l) => n + visibleCards(l).length, 0);
+  const archivedCount = (board) =>
+    board.lists.filter((l) => l.archived).length +
+    board.lists.reduce((n, l) => n + l.cards.filter((c) => c.archived).length, 0);
+
   function activeFilterCount() {
     const f = ui.filters;
     return f.labels.length + f.members.length + (f.due ? 1 : 0);
   }
 
   function cardMatches(board, card) {
+    if (card.archived) return false;
     const q = ui.q.trim().toLowerCase();
     if (q) {
       const labelNames = card.labels.map((id) => board.labels.find((l) => l.id === id)?.name || '');

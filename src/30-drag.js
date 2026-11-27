@@ -70,7 +70,10 @@
       order[cardsEl.dataset.cards] = $$('.card', cardsEl).map((c) => c.dataset.cardId);
     });
     board.lists.forEach((list) => {
-      if (order[list.id]) list.cards = order[list.id].map((id) => all.get(id)).filter(Boolean);
+      if (!order[list.id]) return;
+      // Archived cards stay in the model but have no DOM node to read an order from.
+      const archived = list.cards.filter((c) => c.archived);
+      list.cards = [...order[list.id].map((id) => all.get(id)).filter(Boolean), ...archived];
     });
     const card = all.get(cardId);
     const targetListEl = $(`.card[data-card-id="${cardId}"]`)?.closest('.list');
@@ -267,7 +270,9 @@
       const ids = $$('#canvas > .list').map((l) => l.dataset.listId).filter(Boolean);
       const byId = new Map(board.lists.map((l) => [l.id, l]));
       const next = ids.map((id) => byId.get(id)).filter(Boolean);
-      if (next.length === board.lists.length) board.lists = next;
+      if (next.length === visibleLists(board).length) {
+        board.lists = [...next, ...board.lists.filter((l) => l.archived)];
+      }
       save();
       render();
     };

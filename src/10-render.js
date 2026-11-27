@@ -21,6 +21,8 @@
           </div>
         </div>
         <div class="topbar-actions">
+          <button class="icon-btn" data-action="undo" title="Undo (Ctrl/⌘+Z)" aria-label="Undo" ${undoStack.length ? '' : 'disabled'}>${icon('undo')}</button>
+          <button class="icon-btn" data-action="redo" title="Redo (Ctrl/⌘+Shift+Z)" aria-label="Redo" ${redoStack.length ? '' : 'disabled'}>${icon('redo')}</button>
           <button class="icon-btn" data-action="toggle-theme" title="Toggle theme" aria-label="Toggle theme">${ui.theme === 'light' ? icon('moon') : icon('sun')}</button>
           <button class="icon-btn notif" data-action="toggle-notifs" title="Notifications" aria-label="Notifications">${icon('bell')}${unread ? `<span class="notif-dot">${unread > 9 ? '9+' : unread}</span>` : ''}</button>
           <button class="avatar-btn" data-action="open-members" title="Members" aria-label="Members">Y</button>
@@ -29,7 +31,7 @@
   }
 
   function boardTile(board) {
-    const total = board.lists.reduce((n, l) => n + l.cards.length, 0);
+    const total = boardCardCount(board);
     return `
       <button class="board-tile bg-${esc(board.bg)}" data-action="open-board" data-id="${board.id}" data-title="${esc(board.title)}" aria-label="Open ${esc(board.title)}">
         <span class="tile-top">
@@ -37,7 +39,7 @@
           <span class="tile-menu" data-action="board-menu" data-id="${board.id}" role="button" aria-label="Board menu">${icon('dots')}</span>
         </span>
         <span class="tile-title">${esc(board.title)}</span>
-        <span class="tile-sub">${board.lists.length} lists · ${total} cards</span>
+        <span class="tile-sub">${visibleLists(board).length} lists · ${total} cards</span>
       </button>`;
   }
 
@@ -50,7 +52,10 @@
             <h1>Your boards</h1>
             <p>${state.boards.length} board${state.boards.length === 1 ? '' : 's'} · changes sync across every open tab</p>
           </div>
-          <button class="btn primary" data-action="new-board">${icon('plus')} Create board</button>
+          <div class="home-actions">
+            <button class="btn ghost sm" data-action="export-all" title="Download all boards as JSON">${icon('download')} Export all</button>
+            <button class="btn primary" data-action="new-board">${icon('plus')} Create board</button>
+          </div>
         </div>
         <div class="board-grid">
           ${state.boards.map(boardTile).join('')}
@@ -66,11 +71,11 @@
         <header class="list-head">
           <button class="list-grip" data-drag-list="${list.id}" title="Drag list" aria-label="Drag list">${icon('grip')}</button>
           <h2 class="list-title" data-action="rename-list" data-list-id="${list.id}" title="Rename list">${esc(list.title)}</h2>
-          <span class="list-count" data-count="${list.id}">${list.cards.length}</span>
+          <span class="list-count" data-count="${list.id}">${visibleCards(list).length}</span>
           <button class="icon-btn small" data-action="list-menu" data-list-id="${list.id}" aria-label="List actions">${icon('dots')}</button>
         </header>
         <div class="cards" data-cards="${list.id}">
-          ${list.cards.map((card) => renderCard(board, card)).join('')}
+          ${visibleCards(list).map((card) => renderCard(board, card)).join('')}
         </div>
         <div class="list-foot">
           <button class="add-card-btn" data-action="add-card" data-list-id="${list.id}">${icon('plus')} Add a card</button>
@@ -123,7 +128,7 @@
 
   function renderBoard() {
     const board = activeBoard();
-    const total = board.lists.reduce((n, l) => n + l.cards.length, 0);
+    const total = boardCardCount(board);
     const shownMembers = board.members.slice(0, 4).map((m) => avatar(m, 28, 'board-avatar')).join('');
     const extra = board.members.length > 4 ? `<span class="avatar more" style="width:28px;height:28px;font-size:10px">+${board.members.length - 4}</span>` : '';
     const count = activeFilterCount();
@@ -134,7 +139,7 @@
             <button class="icon-btn glass" data-action="go-home" aria-label="Back to boards">${icon('arrow-left')}</button>
             <div class="board-title-wrap">
               <h1 class="board-title" data-action="rename-board" title="Rename board">${esc(board.title)}</h1>
-              <div class="board-sub">${board.lists.length} lists · ${total} cards</div>
+              <div class="board-sub">${visibleLists(board).length} lists · ${total} cards</div>
             </div>
             <button class="icon-btn glass ${board.starred ? 'is-starred' : ''}" data-action="star-board" aria-label="Star board" style="${board.starred ? 'color:#ffd166' : ''}">${icon(board.starred ? 'star-filled' : 'star')}</button>
           </div>
@@ -142,11 +147,12 @@
             <div class="board-members" data-action="open-members" role="button" tabindex="0" title="Board members">${shownMembers}${extra}</div>
             <button class="btn glass sm" data-action="open-members">${icon('users')}<span class="label">Invite</span></button>
             <button class="btn glass sm" data-action="toggle-filters">${icon('filter')}<span class="label">Filter</span><span class="pill-count" data-filter-count ${count ? '' : 'hidden'}>${count}</span></button>
+            <button class="btn glass sm" data-action="open-archive" title="Archived cards and lists">${icon('archive')}<span class="label">Archive</span><span class="pill-count" ${archivedCount(board) ? '' : 'hidden'}>${archivedCount(board)}</span></button>
           </div>
         </div>
         <div id="filter-bar-slot">${filterChips(board)}</div>
         <div class="board-canvas" id="canvas">
-          ${board.lists.map((l) => renderList(board, l)).join('')}
+          ${visibleLists(board).map((l) => renderList(board, l)).join('')}
           <div class="add-list-wrap">
             <button class="add-list-btn" data-action="add-list">${icon('plus')} Add another list</button>
           </div>
@@ -174,4 +180,5 @@
     } else {
       applyHomeFilter();
     }
+    refreshHistoryButtons();
   }

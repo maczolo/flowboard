@@ -212,7 +212,7 @@
               <button class="side-btn" data-action="card-move">${icon('move')} Move</button>
               <div class="side-title">Actions</div>
               <button class="side-btn" data-action="duplicate-card">${icon('copy')} Duplicate</button>
-              <button class="side-btn" data-action="delete-card" style="color:var(--danger)">${icon('trash')} Delete</button>
+              <button class="side-btn" data-action="archive-card">${icon('archive')} Archive</button>
               <div class="empty-note" style="margin-top:10px;line-height:1.5">
                 Created ${new Date(card.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}<br />
                 Updated ${timeAgo(card.updatedAt)}

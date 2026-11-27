@@ -24,33 +24,16 @@
     toast('Card duplicated');
   }
 
-  async function deleteCard() {
+  function archiveCard() {
     const ctx = modalContext();
     if (!ctx) return;
-    const { board, card, list } = ctx;
-    const ok = await confirmDialog({
-      title: `Delete “${card.title}”?`,
-      message: 'The card, its checklist, comments, and attachments will be removed.',
-      confirmText: 'Delete card',
-    });
-    if (!ok) return;
-    const index = list.cards.findIndex((c) => c.id === card.id);
-    if (index < 0) return;
-    list.cards.splice(index, 1);
-    logActivity(board, `You deleted “${card.title}”`, 'trash');
-    save();
+    const { board, card } = ctx;
+    card.archived = true;
+    logActivity(board, `You archived “${card.title}”`, 'archive');
     ui.modal = null;
+    save('Card archived');
     renderModal();
     render();
-    toast('Card deleted', {
-      action: 'Undo',
-      onAction: () => {
-        list.cards.splice(index, 0, card);
-        save();
-        render();
-        toast('Card restored');
-      },
-    });
   }
 
   function duplicateBoard(board) {
@@ -104,7 +87,9 @@
         icon: 'sort',
         onSelect: () => {
           // `due` is an epoch timestamp; undated cards sort to the end.
-          list.cards.sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity));
+          const archived = list.cards.filter((c) => c.archived);
+          const active = list.cards.filter((c) => !c.archived).sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity));
+          list.cards = [...active, ...archived];
           save();
           render();
           toast('List sorted by due date');
@@ -112,21 +97,13 @@
       },
       { sep: true },
       {
-        label: 'Delete list',
-        icon: 'trash',
-        danger: true,
-        onSelect: async () => {
-          const ok = await confirmDialog({
-            title: `Delete list “${list.title}”?`,
-            message: `Its ${list.cards.length} card${list.cards.length === 1 ? '' : 's'} will also be deleted.`,
-            confirmText: 'Delete list',
-          });
-          if (!ok) return;
-          board.lists = board.lists.filter((l) => l.id !== list.id);
-          logActivity(board, `You deleted list “${list.title}”`, 'trash');
-          save();
+        label: 'Archive list',
+        icon: 'archive',
+        onSelect: () => {
+          list.archived = true;
+          logActivity(board, `You archived list “${list.title}”`, 'archive');
+          save('List archived');
           render();
-          toast('List deleted');
         },
       },
     ]);
@@ -144,7 +121,7 @@
         label: 'Move to list…',
         icon: 'move',
         onSelect: () => {
-          const items = board.lists
+          const items = visibleLists(board)
             .filter((l) => l.id !== list.id)
             .map((l) => ({
               label: l.title,
@@ -187,21 +164,13 @@
       },
       { sep: true },
       {
-        label: 'Delete card',
-        icon: 'trash',
-        danger: true,
-        onSelect: async () => {
-          const ok = await confirmDialog({
-            title: `Delete “${card.title}”?`,
-            message: 'The card, its checklist, comments, and attachments will be removed.',
-            confirmText: 'Delete card',
-          });
-          if (!ok) return;
-          list.cards = list.cards.filter((c) => c.id !== card.id);
-          logActivity(board, `You deleted “${card.title}”`, 'trash');
-          save();
+        label: 'Archive card',
+        icon: 'archive',
+        onSelect: () => {
+          card.archived = true;
+          logActivity(board, `You archived “${card.title}”`, 'archive');
+          save('Card archived');
           render();
-          toast('Card deleted');
         },
       },
     ]);
@@ -243,6 +212,22 @@
 
       case 'new-board':
         openBoardDialog();
+        return true;
+
+      case 'export-all':
+        exportAllBoards();
+        return true;
+
+      case 'undo':
+        undo();
+        return true;
+
+      case 'redo':
+        redo();
+        return true;
+
+      case 'open-archive':
+        openArchiveDialog();
         return true;
 
       case 'star-board': {
@@ -399,8 +384,8 @@
         duplicateCard();
         return true;
 
-      case 'delete-card':
-        deleteCard();
+      case 'archive-card':
+        archiveCard();
         return true;
 
       case 'attachment-menu':

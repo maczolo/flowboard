@@ -15,9 +15,9 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Split `app.js` into 10 ordered classic scripts; browser smoke test passed
 
 ## Step 1 — Data safety
-- [ ] Undo/redo (toast action + `Cmd/Ctrl+Z`)
-- [ ] Archive/restore cards and lists instead of hard delete
-- [ ] Board JSON export/import
+- [x] Undo/redo (toast action, topbar buttons, `Cmd/Ctrl+Z` / `Cmd/Ctrl+Shift+Z`)
+- [x] Archive/restore cards and lists instead of hard delete
+- [x] Board/all-board JSON export and JSON import
 - [ ] Move attachments to IndexedDB, remove the 1.8 MB cap
 
 ## Step 2 — Card & board UX

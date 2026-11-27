@@ -170,6 +170,8 @@
         },
       },
       { label: 'Duplicate board', icon: 'copy', onSelect: () => duplicateBoard(board) },
+      { label: 'Export board (JSON)', icon: 'download', onSelect: () => exportBoard(board) },
+      { label: 'Import board (JSON)', icon: 'folder', onSelect: () => pickBoardFile() },
       { sep: true },
       {
         label: 'Delete board',
@@ -178,7 +180,7 @@
         onSelect: async () => {
           const ok = await confirmDialog({
             title: `Delete “${board.title}”?`,
-            message: 'The board, its lists, and every card will be removed. This cannot be undone.',
+            message: 'The board, its lists, and every card will be removed. You can still undo this.',
             confirmText: 'Delete board',
           });
           if (!ok) return;
@@ -187,12 +189,80 @@
             ui.view = 'home';
             ui.boardId = null;
           }
-          save();
+          save('Board deleted');
           render();
-          toast('Board deleted');
         },
       },
     ]);
+  }
+
+  /* ------------------------------ JSON backup ------------------------------ */
+  function downloadJSON(filename, data) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  const safeFileName = (s) => String(s || 'board').replace(/[^a-z0-9-_]+/gi, '-').replace(/^-|-$/g, '').slice(0, 60) || 'board';
+
+  function exportBoard(board) {
+    downloadJSON(`${safeFileName(board.title)}.json`, board);
+    toast('Board exported as JSON');
+  }
+
+  function exportAllBoards() {
+    downloadJSON('flowboard-backup.json', { app: 'flowboard', version: 1, boards: state.boards });
+    toast('All boards exported as JSON');
+  }
+
+  function importBoards(data) {
+    const boards = Array.isArray(data) ? data : Array.isArray(data?.boards) ? data.boards : data?.lists ? [data] : [];
+    if (!boards.length) throw new Error('No boards in file');
+    let added = 0;
+    boards.forEach((raw) => {
+      if (!raw || !Array.isArray(raw.lists)) return;
+      const board = JSON.parse(JSON.stringify(raw));
+      board.id = uid('b');
+      board.title = String(board.title || 'Imported board');
+      board.labels = Array.isArray(board.labels) ? board.labels : [];
+      board.members = Array.isArray(board.members) ? board.members : [];
+      board.activity = Array.isArray(board.activity) ? board.activity : [];
+      board.lists = board.lists
+        .filter((l) => l && Array.isArray(l.cards))
+        .map((l) => ({ ...l, id: uid('l'), cards: l.cards.map((c) => ({ ...c, id: uid('c') })) }));
+      state.boards.push(board);
+      added++;
+    });
+    if (!added) throw new Error('No valid boards in file');
+    save(`${added} board${added === 1 ? '' : 's'} imported`);
+    render();
+    toast(`${added} board${added === 1 ? '' : 's'} imported`);
+  }
+
+  function pickBoardFile() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/json,.json';
+    input.style.display = 'none';
+    document.body.appendChild(input);
+    input.addEventListener('change', async () => {
+      const file = input.files?.[0];
+      input.remove();
+      if (!file) return;
+      try {
+        importBoards(JSON.parse(await file.text()));
+      } catch (err) {
+        console.error(err);
+        toast('That file is not a valid Flowboard export.');
+      }
+    });
+    input.click();
   }
 
   function openMembersDialog() {
@@ -340,6 +410,75 @@
             resetFilters();
             closePopover();
             refreshFilterUI();
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ archive ------------------------------ */
+  function openArchiveDialog() {
+    const board = activeBoard();
+    if (!board) return;
+    openDialog(
+      `<h2>Archived items</h2>
+       <p>Restore cards or lists to the board, or delete them permanently.</p>
+       <div class="archive-list" data-archive-list></div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      {
+        className: 'archive-dialog',
+        onMount(dialog) {
+          const host = $('[data-archive-list]', dialog);
+          const row = (kind, id, iconName, title, sub) => `
+            <div class="archive-row">
+              ${icon(iconName)}
+              <span class="grow"><strong>${esc(title)}</strong><small>${esc(sub)}</small></span>
+              <button class="btn ghost sm" data-restore="${kind}" data-id="${id}">Restore</button>
+              <button class="btn danger sm" data-purge="${kind}" data-id="${id}" aria-label="Delete ${esc(title)} permanently">${icon('trash')}</button>
+            </div>`;
+          const paint = () => {
+            const archivedLists = board.lists.filter((l) => l.archived).map((l) => row('list', l.id, 'board', l.title, `${l.cards.length} cards`));
+            const archivedCards = board.lists.flatMap((l) =>
+              l.cards.filter((c) => c.archived).map((c) => row('card', `${l.id}|${c.id}`, 'align', c.title, `was in ${l.title}`))
+            );
+            host.innerHTML =
+              archivedLists.join('') + archivedCards.join('') ||
+              '<p class="empty-note">Nothing archived yet. Archived cards and lists show up here.</p>';
+          };
+          paint();
+          host.addEventListener('click', async (e) => {
+            const restoreBtn = e.target.closest('[data-restore]');
+            const purgeBtn = e.target.closest('[data-purge]');
+            if (!restoreBtn && !purgeBtn) return;
+            const btn = restoreBtn || purgeBtn;
+            const kind = btn.dataset.restore || btn.dataset.purge;
+            let card = null;
+            let list = null;
+            if (kind === 'card') {
+              const [listId, cardId] = btn.dataset.id.split('|');
+              list = board.lists.find((l) => l.id === listId);
+              card = list?.cards.find((c) => c.id === cardId);
+            } else {
+              list = board.lists.find((l) => l.id === btn.dataset.id);
+            }
+            if (!list || (kind === 'card' && !card)) return;
+            if (purgeBtn) {
+              const ok = await confirmDialog({
+                title: `Delete ${kind} permanently?`,
+                message: `“${kind === 'card' ? card.title : list.title}” will be removed for good.`,
+                confirmText: 'Delete permanently',
+              });
+              if (!ok) return;
+              if (kind === 'card') list.cards = list.cards.filter((c) => c.id !== card.id);
+              else board.lists = board.lists.filter((l) => l.id !== list.id);
+              save(`${kind === 'card' ? 'Card' : 'List'} deleted permanently`);
+            } else {
+              delete list.archived;
+              if (card) delete card.archived;
+              save(`${kind === 'card' ? 'Card' : 'List'} restored`);
+            }
+            render();
+            paint();
           });
         },
       }

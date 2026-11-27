@@ -81,6 +81,14 @@
   );
 
   document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+      // Let text fields keep their native undo stack.
+      if (e.target.closest?.('input, textarea, [contenteditable]')) return;
+      e.preventDefault();
+      if (e.shiftKey) redo();
+      else undo();
+      return;
+    }
     if ((e.key === 'Enter' || e.key === ' ') && !e.metaKey && !e.ctrlKey && !e.altKey) {
       const cardEl = e.target.closest?.('.card');
       if (cardEl && !e.target.closest('button, a, input, textarea, select, label')) {
@@ -138,6 +146,7 @@
     if (!next || !Array.isArray(next.boards)) return;
     if (dragState) return;
     state = next;
+    historyCurrent = JSON.stringify(next);
     if (ui.boardId && !state.boards.some((b) => b.id === ui.boardId)) {
       ui.view = 'home';
       ui.boardId = null;
