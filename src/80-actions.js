@@ -667,6 +667,25 @@
         openLinkPicker(el);
         return true;
 
+      case 'toggle-recurring': {
+        const ctx = modalContext();
+        if (!ctx) return true;
+        const { card } = ctx;
+        if (card.recurring) {
+          delete card.recurring;
+          logCard(card, 'You stopped the recurrence', 'repeat');
+        } else {
+          card.recurring = true;
+          card.dueRecurrence ||= 'weekly';
+          if (!card.due) card.due = Date.now() + 7 * DAY;
+          logCard(card, `You made this card recurring (${card.dueRecurrence})`, 'repeat');
+        }
+        save(card.recurring ? 'Card is now recurring' : 'Recurrence removed');
+        render();
+        renderModal();
+        return true;
+      }
+
       case 'card-snooze':
         openSnoozePicker(el);
         return true;

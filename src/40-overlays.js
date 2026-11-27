@@ -188,6 +188,8 @@
       { label: 'Duplicate board', icon: 'copy', onSelect: () => duplicateBoard(board) },
       { label: 'Save as starter', icon: 'inbox', onSelect: () => saveAsStarter(board) },
       { label: 'Daily digest', icon: 'activity', onSelect: () => openDigestDialog(board) },
+      { label: 'Board analytics', icon: 'activity', onSelect: () => openAnalyticsDialog(board) },
+      { label: 'Time report', icon: 'clock', onSelect: () => openTimeReportDialog(board) },
       { label: 'Command macros…', icon: 'activity', onSelect: () => openMacrosDialog(board) },
       { label: 'Saved views…', icon: 'grid', onSelect: () => openSavedViewsDialog(board) },
       { label: 'Saved filters…', icon: 'filter', onSelect: () => openSavedFilters(board) },
@@ -226,6 +228,17 @@
   function downloadJSON(filename, data) {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function downloadText(filename, text, type = 'text/plain') {
+    const url = URL.createObjectURL(new Blob([text], { type }));
     const a = document.createElement('a');
     a.href = url;
     a.download = filename;
@@ -1666,9 +1679,46 @@
     );
   }
 
+  /* ------------------------------ time report ------------------------------ */
+  function openTimeReportDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    const rows = board.lists
+      .flatMap((l) => l.cards)
+      .filter((c) => !c.archived)
+      .map((c) => {
+        const logged = cardTimeTotal(c);
+        const estimateMs = (c.time?.estimate || 0) * 3600000;
+        return { card: c, logged, estimateMs, remaining: estimateMs - logged };
+      });
+    const totalLogged = rows.reduce((n, r) => n + r.logged, 0);
+    const totalEstimate = rows.reduce((n, r) => n + r.estimateMs, 0);
+    openDialog(
+      `<h2>Time report</h2>
+       <p>${rows.length} cards · ${fmtDuration(totalLogged)} logged of ${fmtDuration(totalEstimate)} estimated.</p>
+       <div class="template-list" style="max-height:46vh">
+         <table class="card-table time-table">
+           <thead><tr><th>Card</th><th>Estimate</th><th>Logged</th><th>Remaining</th></tr></thead>
+           <tbody>${rows.map((r) => `<tr><td>${esc(r.card.title)}</td><td>${r.estimateMs ? fmtDuration(r.estimateMs) : '—'}</td><td>${r.logged ? fmtDuration(r.logged) : '—'}</td><td>${r.estimateMs ? (r.remaining < 0 ? `+${fmtDuration(-r.remaining)} over` : fmtDuration(r.remaining)) : '—'}</td></tr>`).join('')}</tbody>
+         </table>
+       </div>
+       <div class="dialog-actions"><button class="btn ghost" data-export-time>${icon('download')} Export CSV</button><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          $('[data-export-time]', dialog).addEventListener('click', () => {
+            const lines = [['Card', 'Estimate hours', 'Logged hours', 'Remaining hours'].join(',')];
+            rows.forEach((r) => lines.push([`"${r.card.title.replace(/"/g, '""')}"`, r.estimateMs / 3600000, (r.logged / 3600000).toFixed(2), (r.remaining / 3600000).toFixed(2)].join(',')));
+            downloadText(`${safeFileName(board.title)}-time.csv`, lines.join('\n'), 'text/csv');
+            toast('Time report exported');
+          });
+        },
+      }
+    );
+  }
+
   /* ------------------------------ analytics ------------------------------ */
-  function openAnalyticsDialog() {
-    const board = activeBoard();
+  function openAnalyticsDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
     if (!board) return;
     const cards = board.lists.flatMap((l) => l.cards).filter((c) => !c.archived);
     const now = Date.now();
@@ -1695,6 +1745,8 @@
     const withDue = cards.filter((c) => c.due).length;
     const wip = visibleLists(board).map((l) => [l.title, l.cards.filter((c) => !c.archived).length]);
     const maxWip = Math.max(1, ...wip.map(([, n]) => n));
+    const history = (board.history || []).slice(-14);
+    const maxHistory = Math.max(1, ...history.map((h) => h.total));
 
     openDialog(
       `<h2>Board analytics</h2>
@@ -1705,6 +1757,8 @@
          <div><strong>${withDue ? Math.round(((withDue - overdue) / withDue) * 100) : 100}%</strong><span>On track</span></div>
          <div><strong>${cycleCount ? (cycleTotal / cycleCount).toFixed(1) : '—'}</strong><span>Avg cycle (days)</span></div>
        </div>
+       <div class="popover-title" style="padding:12px 0 6px">Card count over time</div>
+       <div class="sparkline">${history.length ? history.map((h) => `<i style="height:${Math.max(4, (h.total / maxHistory) * 100)}%" title="${esc(h.date)}: ${h.total} cards"></i>`).join('') : '<span class="empty-note">Snapshots start on first load.</span>'}</div>
        <div class="popover-title" style="padding:12px 0 6px">Created vs completed (last 6 weeks)</div>
        <div class="chart">
          ${weeks

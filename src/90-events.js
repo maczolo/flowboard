@@ -112,6 +112,7 @@
     },
     { passive: true }
   );
+  setInterval(recordSnapshots, 60 * 60 * 1000);
   setInterval(() => {
     const due = state.boards.some((b) => b.lists.some((l) => l.cards.some((c) => c.snoozedUntil && c.snoozedUntil <= Date.now())));
     if (due) render();
@@ -254,6 +255,7 @@
 
   /* ------------------------------ init ------------------------------ */
   applyViewFromHash();
+  recordSnapshots();
   render();
   hydrateBlobs();
   migrateAttachments().then(() => {

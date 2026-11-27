@@ -139,6 +139,29 @@
     return 'later';
   }
 
+  function spawnRecurring(board, list, card) {
+    if (!board || !list || !card) return null;
+    const now = Date.now();
+    const clone = JSON.parse(JSON.stringify(card));
+    clone.id = uid('c');
+    clone.due = card.due ? nextRecurrence(card.due, card.dueRecurrence || 'weekly') : now + 7 * DAY;
+    clone.dueDone = false;
+    clone.comments = [];
+    clone.attachments = [];
+    clone.activity = [];
+    clone.links = [];
+    clone.votes = [];
+    clone.reactions = {};
+    clone.time = { estimate: card.time?.estimate || 0, entries: [] };
+    clone.snoozedUntil = null;
+    clone.createdAt = now;
+    clone.updatedAt = now;
+    list.cards.push(clone);
+    logActivity(board, `You started the next occurrence of “${card.title}”`, 'repeat');
+    logCard(clone, `Generated from recurring card “${card.title}”`, 'repeat');
+    return clone;
+  }
+
   function nextRecurrence(ts, rule) {
     const d = new Date(ts);
     if (rule === 'daily') d.setDate(d.getDate() + 1);
@@ -277,6 +300,7 @@
     at: '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
     heart: '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>',
+    repeat: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
     undo: '<path d="M3 7v6h6"/><path d="M3.5 13a9 9 0 1 0 2.1-6.4L3 9"/>',
     redo: '<path d="M21 7v6h-6"/><path d="M20.5 13a9 9 0 1 1-2.1-6.4L21 9"/>',
     help: '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
@@ -740,6 +764,7 @@
       b.savedFilters ||= [];
       b.savedViews ||= [];
       b.macros ||= [];
+      b.history ||= [];
       b.lists.forEach((l) => {
         l.cards ||= [];
         l.cards.forEach((c) => {
@@ -1068,6 +1093,24 @@
       }
     }
     if (changed) save();
+  }
+
+  function recordSnapshots() {
+    const today = toISODate(Date.now());
+    state.boards.forEach((board) => {
+      board.history ||= [];
+      const doneList = board.lists.find((l) => /done|complete|published/i.test(l.title) && !l.archived);
+      const entry = {
+        date: today,
+        total: boardCardCount(board),
+        done: doneList ? visibleCards(doneList).length : 0,
+      };
+      const existing = board.history.find((h) => h.date === today);
+      if (existing) Object.assign(existing, entry);
+      else board.history.push(entry);
+      if (board.history.length > 90) board.history.shift();
+    });
+    save();
   }
 
   function applyViewFromHash() {

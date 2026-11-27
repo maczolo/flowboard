@@ -218,8 +218,13 @@
             if (card.remind && typeof Notification !== 'undefined' && Notification.permission === 'default') {
               Notification.requestPermission().catch(() => {});
             }
-            // Completing a repeating date rolls it forward instead of clearing it.
-            if (card.dueDone && card.dueRecurrence) {
+            if (card.recurring && card.dueDone) {
+              // Recurring cards stay completed; a fresh occurrence is generated.
+              const list = board.lists.find((l) => l.cards.some((c) => c.id === card.id));
+              const next = spawnRecurring(board, list, card);
+              if (next) toast(`Next occurrence: ${fmtDue(next.due)}`);
+            } else if (card.dueDone && card.dueRecurrence) {
+              // A repeating due date rolls forward instead of clearing.
               card.due = nextRecurrence(card.due, card.dueRecurrence);
               card.dueDone = false;
               toast('Due date rolled forward');
