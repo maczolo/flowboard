@@ -51,6 +51,16 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Storage schema versioning and migrations (`normalizeState`)
 - [x] Progressive rendering for lists over 150 cards
 
+## Step 9 — Deeper workflows
+- [x] Historical analytics snapshots (daily card/done counts, sparkline)
+- [x] Time reports with CSV export
+- [x] Recurring cards that spawn the next occurrence on completion
+- [x] Notification center 2.0 (unread/mentions filters, mark read, watch a card)
+- [x] Trello JSON board import
+- [x].ics calendar import (two-way with existing export)
+- [x] Keyboard drag (`D`, arrows, `D`/`Enter` drop, `Esc` cancel)
+- [x] First-run welcome tour
+
 ## Step 8 — Focus & planning
 - [x] Time tracking (estimate, start/stop timer, logged total, live display)
 - [x] Bidirectional linked cards with chips and picker

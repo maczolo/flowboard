@@ -297,6 +297,10 @@
         render();
         return true;
 
+      case 'import-trello':
+        openTrelloImportDialog();
+        return true;
+
       case 'board-starters':
         openStartersDialog();
         return true;
@@ -666,6 +670,19 @@
       case 'card-links':
         openLinkPicker(el);
         return true;
+
+      case 'toggle-watch': {
+        const ctx = modalContext();
+        if (!ctx) return true;
+        const { board, card } = ctx;
+        card.watching = !card.watching;
+        logActivity(board, card.watching ? `You are watching “${card.title}”` : `You stopped watching “${card.title}”`, 'bell', 'm_you');
+        logCard(card, card.watching ? 'You started watching this card' : 'You stopped watching this card', 'bell');
+        save(card.watching ? 'Watching card' : 'Stopped watching');
+        render();
+        renderModal();
+        return true;
+      }
 
       case 'toggle-recurring': {
         const ctx = modalContext();

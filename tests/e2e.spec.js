@@ -9,6 +9,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto(url);
   await page.evaluate(() => {
     localStorage.clear();
+    localStorage.setItem('flowboard.toured', '1');
     indexedDB.deleteDatabase('flowboard');
   });
   await page.reload();

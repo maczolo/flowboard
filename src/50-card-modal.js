@@ -294,6 +294,7 @@
               <button class="side-btn" data-action="card-links">${icon('link')} Linked cards</button>
               <button class="side-btn" data-action="card-snooze">${icon('clock')} ${card.snoozedUntil ? `Snoozed · ${fmtDue(card.snoozedUntil)}` : 'Snooze'}</button>
               <button class="side-btn ${card.recurring ? 'active' : ''}" data-action="toggle-recurring">${icon('repeat')} ${card.recurring ? `Recurring · ${card.dueRecurrence || 'weekly'}` : 'Make recurring'}</button>
+              <button class="side-btn ${card.watching ? 'active' : ''}" data-action="toggle-watch">${icon('bell')} ${card.watching ? 'Watching' : 'Watch card'}</button>
               <button class="side-btn" data-action="ai-suggest">${icon('activity')} AI suggest</button>
               <button class="side-btn" data-action="card-move">${icon('move')} Move</button>
               <div class="side-title">Actions</div>

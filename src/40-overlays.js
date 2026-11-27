@@ -18,47 +18,72 @@
       return;
     }
     const board = activeBoard();
-    if (board) {
-      board.lastSeen = Date.now();
-      save();
-      render();
-    }
     const items = board
       ? board.activity
       : state.boards
-          .flatMap((b) => b.activity.map((a) => ({ ...a, boardTitle: b.title })))
+          .flatMap((b) => b.activity.map((a) => ({ ...a, boardTitle: b.title, boardId: b.id })))
           .sort((a, b) => b.ts - a.ts)
-          .slice(0, 40);
+          .slice(0, 60);
+    const unread = (a) => !a.read && a.ts > (state.boards.find((b) => b.id === (a.boardId || board?.id))?.lastSeen || 0);
     const panel = document.createElement('div');
     panel.className = 'notif-panel';
     panel.innerHTML = `
       <div class="notif-head"><h3>Notifications</h3><button class="icon-btn small" data-close-notif aria-label="Close">${icon('x')}</button></div>
-      <label class="notif-filter"><input type="checkbox" data-only-mentions /> Only mentions of me</label>
+      <div class="notif-tools">
+        <label class="notif-filter"><input type="checkbox" data-only-unread /> Unread only</label>
+        <label class="notif-filter"><input type="checkbox" data-only-mentions /> Mentions of me</label>
+        <button class="btn ghost sm" data-mark-all>Mark all read</button>
+      </div>
       <div class="notif-list"></div>`;
     document.body.appendChild(panel);
     notifEl = panel;
     const list = $('.notif-list', panel);
+    const row = (a) => `<div class="notif-item ${unread(a) ? 'unread' : ''}">
+      <span class="notif-icon">${icon(a.icon || 'activity')}</span>
+      <div>
+        ${a.boardTitle ? `<div class="notif-board">${esc(a.boardTitle)}</div>` : ''}
+        <div class="notif-text">${esc(a.text)}</div>
+        <div class="notif-time">${timeAgo(a.ts)}</div>
+      </div>
+      <button class="icon-btn small" data-mark-read="${a.id}" title="Mark read" aria-label="Mark read">${icon('check')}</button>
+    </div>`;
     const paint = () => {
+      const onlyUnread = $('[data-only-unread]', panel).checked;
       const onlyMentions = $('[data-only-mentions]', panel).checked;
-      const shown = onlyMentions ? items.filter((a) => a.target === 'm_you') : items;
-      list.innerHTML = shown.length
-        ? shown
-            .map(
-              (a) => `<div class="notif-item">
-          <span class="notif-icon">${icon(a.icon || 'activity')}</span>
-          <div>
-            ${a.boardTitle ? `<div class="notif-board">${esc(a.boardTitle)}</div>` : ''}
-            <div class="notif-text">${esc(a.text)}</div>
-            <div class="notif-time">${timeAgo(a.ts)}</div>
-          </div>
-        </div>`
-            )
-            .join('')
-        : `<div class="notif-empty">${onlyMentions ? 'No mentions of you yet.' : "You're all caught up."}</div>`;
+      let shown = items.filter((a) => (!onlyUnread || unread(a)) && (!onlyMentions || a.target === 'm_you'));
+      if (!shown.length) {
+        list.innerHTML = `<div class="notif-empty">${onlyMentions ? 'No mentions of you yet.' : onlyUnread ? 'Nothing unread.' : "You're all caught up."}</div>`;
+        return;
+      }
+      const unreadItems = shown.filter(unread);
+      const readItems = shown.filter((a) => !unread(a));
+      list.innerHTML =
+        (unreadItems.length ? `<div class="notif-section">Unread <span class="muted-count">${unreadItems.length}</span></div>${unreadItems.map(row).join('')}` : '') +
+        (readItems.length ? `<div class="notif-section">Earlier</div>${readItems.map(row).join('')}` : '');
     };
     paint();
     $('[data-close-notif]', panel).addEventListener('click', closeNotifications);
+    $('[data-only-unread]', panel).addEventListener('change', paint);
     $('[data-only-mentions]', panel).addEventListener('change', paint);
+    $('[data-mark-all]', panel).addEventListener('click', () => {
+      items.forEach((a) => {
+        const b = state.boards.find((x) => x.id === (a.boardId || board?.id));
+        if (b) b.lastSeen = Date.now();
+        a.read = true;
+      });
+      save();
+      render();
+      paint();
+    });
+    list.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-mark-read]');
+      if (!btn) return;
+      const a = items.find((x) => x.id === btn.dataset.markRead);
+      if (!a) return;
+      a.read = true;
+      save();
+      paint();
+    });
   }
 
   /* ------------------------------ board dialogs ------------------------------ */
@@ -194,6 +219,7 @@
       { label: 'Saved views…', icon: 'grid', onSelect: () => openSavedViewsDialog(board) },
       { label: 'Saved filters…', icon: 'filter', onSelect: () => openSavedFilters(board) },
       { label: 'Export calendar (.ics)', icon: 'calendar', onSelect: () => exportCalendar(board) },
+      { label: 'Import calendar (.ics)', icon: 'calendar', onSelect: () => pickCalendarFile(board) },
       { label: 'Card templates…', icon: 'inbox', onSelect: () => openTemplatesDialog(board) },
       { label: 'Custom fields…', icon: 'align', onSelect: () => openFieldsDialog(board) },
       { label: 'Automation rules…', icon: 'activity', onSelect: () => openRulesDialog(board) },
@@ -1159,6 +1185,132 @@
     );
   }
 
+  /* ------------------------------ welcome ------------------------------ */
+  function openWelcomeDialog() {
+    openDialog(
+      `<h2>Welcome to Flowboard</h2>
+       <p>A quick tour of the essentials — everything stays on your device.</p>
+       <div class="welcome-steps">
+         <div>${icon('board')}<span><strong>Boards & lists</strong> — create, rename, drag, and archive your work.</span></div>
+         <div>${icon('plus')}<span><strong>Cards</strong> — add descriptions, due dates, labels, checklists, and comments.</span></div>
+         <div>${icon('help')}<span><strong>Shortcuts</strong> — press <kbd>⌘/Ctrl</kbd>+<kbd>K</kbd> for commands or <kbd>?</kbd> for help.</span></div>
+       </div>
+       <div class="dialog-actions">
+         <button class="btn ghost" data-start-starters>Browse starters</button>
+         <button class="btn primary" data-close>Let's go</button>
+       </div>`,
+      {
+        onMount(dialog) {
+          $('[data-start-starters]', dialog).addEventListener('click', () => {
+            $('[data-close]', dialog)?.click();
+            openStartersDialog();
+          });
+        },
+      }
+    );
+    try {
+      localStorage.setItem('flowboard.toured', '1');
+    } catch (err) {
+      /* ignore */
+    }
+  }
+
+  /* ------------------------------ Trello import ------------------------------ */
+  const TRELLO_COLORS = { green: '#10b981', yellow: '#f59e0b', orange: '#f97316', red: '#ef4444', purple: '#a855f7', blue: '#3b82f6', sky: '#0ea5e9', lime: '#84cc16', pink: '#ec4899', black: '#64748b', gray: '#64748b' };
+
+  function trelloToBoard(data) {
+    const srcLabels = Array.isArray(data.labels) ? data.labels : [];
+    const labels = srcLabels.map((l) => ({ id: uid('lbl'), name: l.name || 'Label', color: TRELLO_COLORS[l.color] || '#64748b' }));
+    const labelMap = new Map(srcLabels.map((l, i) => [l.id, labels[i].id]));
+    const srcMembers = Array.isArray(data.members) ? data.members : [];
+    const members = srcMembers.map((m) => ({ id: uid('m'), name: m.fullName || m.name || 'Member', color: '#6366f1' }));
+    const memberMap = new Map(srcMembers.map((m, i) => [m.id, members[i].id]));
+    const now = Date.now();
+    const lists = (data.lists || [])
+      .filter((l) => !l.closed)
+      .map((l) => ({
+        id: uid('l'),
+        title: l.name || 'List',
+        cards: (l.cards || [])
+          .filter((c) => !c.closed)
+          .map((c) => {
+            const checklist = (c.checklists || []).flatMap((cl) =>
+              (cl.checkItems || []).map((item) => ({ id: uid('chk'), text: `${cl.name ? `${cl.name}: ` : ''}${item.name}`, done: item.state === 'complete' }))
+            );
+            return {
+              id: uid('c'),
+              title: c.name || 'Untitled card',
+              desc: c.desc || '',
+              labels: (c.idLabels || []).map((id) => labelMap.get(id)).filter(Boolean),
+              due: c.due ? new Date(c.due).getTime() : null,
+              dueDone: !!c.dueComplete,
+              members: (c.idMembers || []).map((id) => memberMap.get(id)).filter(Boolean),
+              checklist,
+              comments: [],
+              attachments: [],
+              activity: [],
+              fieldValues: {},
+              time: { estimate: 0, entries: [] },
+              links: [],
+              votes: [],
+              reactions: {},
+              cover: null,
+              snoozedUntil: null,
+              createdAt: now,
+              updatedAt: now,
+            };
+          }),
+      }));
+    return {
+      id: uid('b'), title: data.name || 'Imported board', bg: 'slate', starred: false, createdAt: now,
+      labels, members, lists, activity: [{ id: uid('a'), ts: now, icon: 'folder', text: 'Board imported from Trello' }],
+      lastSeen: now, templates: [], fields: [], rules: [], savedFilters: [], savedViews: [], macros: [], history: [],
+    };
+  }
+
+  function openTrelloImportDialog() {
+    openDialog(
+      `<h2>Import from Trello</h2>
+       <p>Paste a Trello board JSON export, or choose the exported file.</p>
+       <div class="field"><label for="trelloJson">Trello JSON</label><textarea id="trelloJson" data-trello-json rows="6" placeholder='{"name":"Board","lists":[...]}'></textarea></div>
+       <div class="dialog-actions">
+         <button class="btn ghost" data-trello-file>${icon('folder')} Choose file</button>
+         <button class="btn primary" data-trello-import>Import board</button>
+       </div>`,
+      {
+        onMount(dialog) {
+          const input = document.createElement('input');
+          input.type = 'file';
+          input.accept = '.json,application/json';
+          input.style.display = 'none';
+          document.body.appendChild(input);
+          input.addEventListener('change', async () => {
+            const file = input.files?.[0];
+            input.remove();
+            if (file) $('[data-trello-json]', dialog).value = await file.text();
+          });
+          $('[data-trello-file]', dialog).addEventListener('click', () => input.click());
+          $('[data-trello-import]', dialog).addEventListener('click', () => {
+            try {
+              const data = JSON.parse($('[data-trello-json]', dialog).value);
+              if (!Array.isArray(data.lists)) throw new Error('No lists');
+              const board = trelloToBoard(data);
+              state.boards.unshift(board);
+              ui.view = 'board';
+              ui.boardId = board.id;
+              save('Board imported from Trello');
+              render();
+              $('[data-close]', dialog)?.click();
+              toast(`Imported “${board.title}”`);
+            } catch (err) {
+              toast('That does not look like a Trello board export.');
+            }
+          });
+        },
+      }
+    );
+  }
+
   /* ------------------------------ starter packs ------------------------------ */
   function saveAsStarter(board) {
     openDialog(
@@ -1403,6 +1555,47 @@
     );
   }
 
+  function pickCalendarFile(board) {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.ics,text/calendar';
+    input.style.display = 'none';
+    document.body.appendChild(input);
+    input.addEventListener('change', async () => {
+      const file = input.files?.[0];
+      input.remove();
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const list = visibleLists(board)[0];
+        if (!list) return toast('Add a list to the board first.');
+        let added = 0;
+        for (const block of text.split('BEGIN:VEVENT').slice(1)) {
+          const body = block.split('END:VEVENT')[0];
+          const field = (name) => body.match(new RegExp(`^${name}[^:]*:([^\\r\\n]+)`, 'm'))?.[1]?.trim() || '';
+          const title = field('SUMMARY').replace(/\\([n,;\\])/g, (m, c) => (c === 'n' ? '\n' : c)).trim();
+          const date = field('DTSTART;VALUE=DATE') || field('DTSTART').slice(0, 8);
+          if (!title || !/^\d{8}$/.test(date)) continue;
+          const due = new Date(`${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}T12:00:00`).getTime();
+          const now = Date.now();
+          list.cards.push({
+            id: uid('c'), title, desc: field('DESCRIPTION').replace(/\\n/g, '\n'), labels: [], due, dueDone: false, members: [],
+            checklist: [], comments: [], attachments: [], activity: [], fieldValues: {}, time: { estimate: 0, entries: [] },
+            links: [], votes: [], reactions: {}, cover: null, snoozedUntil: null, createdAt: now, updatedAt: now,
+          });
+          added++;
+        }
+        if (!added) throw new Error('No events');
+        save(`${added} event${added === 1 ? '' : 's'} imported`);
+        render();
+        toast(`${added} calendar event${added === 1 ? '' : 's'} imported`);
+      } catch (err) {
+        toast('No events could be read from that calendar.');
+      }
+    });
+    input.click();
+  }
+
   function exportCalendar(board) {
     const stamp = (ts) => {
       const d = new Date(ts);
@@ -1454,6 +1647,7 @@
     const commands = [
       { label: 'Create board', icon: 'plus', run: () => openBoardDialog() },
       { label: 'Create board from starter', icon: 'inbox', run: () => openStartersDialog() },
+      { label: 'Import from Trello', icon: 'folder', run: () => openTrelloImportDialog() },
       ...state.boards.map((b) => ({ label: `Open board: ${b.title}`, icon: 'board', run: () => goBoard(b) })),
       { label: 'Add list', icon: 'plus', run: () => board && startAddList() },
       { label: 'Add card', icon: 'plus', run: () => board && startAddCard(visibleLists(board)[0]?.id) },

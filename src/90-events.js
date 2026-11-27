@@ -4,6 +4,50 @@
 
   /* ------------------------------ event wiring ------------------------------ */
   let lastCursorSent = 0;
+  let keyboardDrag = null;
+
+  function finishKeyboardDrag(commit) {
+    if (!keyboardDrag) return;
+    const { before, cardId } = keyboardDrag;
+    keyboardDrag = null;
+    if (commit) save('Card moved with keyboard');
+    else state = JSON.parse(before);
+    render();
+    $(`.card[data-card-id="${CSS.escape(cardId)}"]`)?.focus();
+    toast(commit ? 'Card dropped' : 'Drag cancelled');
+  }
+
+  function moveKeyboardDrag(key) {
+    if (!keyboardDrag) return;
+    const board = activeBoard();
+    const found = board && getCard(board, keyboardDrag.cardId);
+    if (!found) return;
+    const { card, list } = found;
+    if (key === 'ArrowUp' || key === 'ArrowDown') {
+      const cards = list.cards.filter((c) => !c.archived && !isSnoozed(c));
+      const i = cards.indexOf(card);
+      const j = key === 'ArrowUp' ? i - 1 : i + 1;
+      if (i >= 0 && j >= 0 && j < cards.length) {
+        const hidden = list.cards.filter((c) => !cards.includes(c));
+        const next = [...cards];
+        [next[i], next[j]] = [next[j], next[i]];
+        list.cards = [...next, ...hidden];
+      }
+    } else if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      const lists = visibleLists(board);
+      const i = lists.indexOf(list);
+      const target = lists[i + (key === 'ArrowRight' ? 1 : -1)];
+      if (target && target.id !== list.id) {
+        list.cards = list.cards.filter((c) => c.id !== card.id);
+        target.cards.push(card);
+        logActivity(board, `You moved “${card.title}” from ${list.title} to ${target.title}`, 'move');
+      }
+    }
+    render();
+    const el = $(`.card[data-card-id="${CSS.escape(card.id)}"]`);
+    el?.classList.add('keyboard-dragging');
+    el?.focus();
+  }
 
   document.addEventListener(
     'click',
@@ -129,6 +173,28 @@
   }, 1000);
 
   document.addEventListener('keydown', (e) => {
+    const typing = !!e.target.closest?.('input, textarea, [contenteditable]');
+    const cardEl = e.target.closest?.('.card');
+    if (e.key.toLowerCase() === 'd' && cardEl && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      if (keyboardDrag) finishKeyboardDrag(true);
+      else {
+        keyboardDrag = { cardId: cardEl.dataset.cardId, before: JSON.stringify(state) };
+        cardEl.classList.add('keyboard-dragging');
+        toast('Keyboard drag: arrows to move, D/Enter to drop, Esc to cancel');
+      }
+      return;
+    }
+    if (keyboardDrag && e.key.startsWith('Arrow') && !typing) {
+      e.preventDefault();
+      moveKeyboardDrag(e.key);
+      return;
+    }
+    if (keyboardDrag && (e.key === 'Escape' || e.key === 'Enter') && !typing) {
+      e.preventDefault();
+      finishKeyboardDrag(e.key === 'Enter');
+      return;
+    }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       openCommandPalette();
@@ -258,6 +324,11 @@
   recordSnapshots();
   render();
   hydrateBlobs();
+  try {
+    if (ui.view === 'home' && !localStorage.getItem('flowboard.toured')) openWelcomeDialog();
+  } catch (err) {
+    /* ignore */
+  }
   migrateAttachments().then(() => {
     hydrateBlobs();
   });

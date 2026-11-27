@@ -5,7 +5,7 @@
   /* ------------------------------ render ------------------------------ */
   function renderTopbar() {
     const board = activeBoard();
-    const unread = board ? board.activity.filter((a) => a.ts > (board.lastSeen || 0)).length : 0;
+    const unread = board ? board.activity.filter((a) => !a.read && a.ts > (board.lastSeen || 0)).length : 0;
     const searching = ui.view === 'board';
     return `
       <header class="topbar">
@@ -88,6 +88,7 @@
             <p>${state.boards.length} board${state.boards.length === 1 ? '' : 's'} · changes sync across every open tab</p>
           </div>
           <div class="home-actions">
+            <button class="btn ghost sm" data-action="import-trello" title="Import a Trello JSON export">${icon('folder')} Import Trello</button>
             <button class="btn ghost sm" data-action="board-starters" title="Create a board from a starter">${icon('inbox')} From template</button>
             <button class="btn ghost sm" data-action="export-all" title="Download all boards as JSON">${icon('download')} Export all</button>
             <button class="btn primary" data-action="new-board">${icon('plus')} Create board</button>
