@@ -22,7 +22,7 @@ Everything is stored in your browser's `localStorage`, so your boards are there 
 - **Templates** — define reusable card templates in the board menu, then apply one from the add-card composer.
 - **Backup & restore** — export one board or all boards as JSON, and import exports back into the app.
 - **Search & filters** — `/` focuses search; on the home screen, results from every board are grouped by board, while on a board search filters cards. The Filter menu narrows by label, member, and due state.
-- **Calendar** — toggle the board to a month calendar of due dates; click a card on a day to open it.
+- **Views** — switch a board between kanban, a month **Calendar** of due dates, a compact **Table**, a member/label **Swimlane** layout, and a **Timeline** of card spans.
 - **Notifications** — a bell shows an activity feed with an unread count; actions across the app add entries.
 - **Labels** — create, rename, recolor, and delete board labels from the Labels dialog.
 - **Members** — add/remove board members and assign them to cards.

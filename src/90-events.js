@@ -78,6 +78,8 @@
       }
 
       if (e.button !== undefined && e.button !== 0) return;
+      // Swimlanes duplicate list/card nodes, so DOM-based drops are disabled there.
+      if (ui.swimlane && ui.viewMode === 'board') return;
       const grip = e.target.closest('[data-drag-list]');
       if (grip) {
         beginListDrag(e, grip);
@@ -101,6 +103,12 @@
       return;
     }
     if ((e.key === 'Enter' || e.key === ' ') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const resultRow = e.target.closest?.('tr[data-action="search-result"]');
+      if (resultRow) {
+        e.preventDefault();
+        handleAction('search-result', resultRow, e);
+        return;
+      }
       const cardEl = e.target.closest?.('.card');
       if (cardEl && !e.target.closest('button, a, input, textarea, select, label')) {
         e.preventDefault();

@@ -239,8 +239,12 @@
       }
 
       case 'set-view':
-        ui.viewMode = el.dataset.mode === 'calendar' ? 'calendar' : 'board';
+        ui.viewMode = ['calendar', 'table', 'timeline'].includes(el.dataset.mode) ? el.dataset.mode : 'board';
         render();
+        return true;
+
+      case 'swimlanes':
+        openSwimlanePopover(el);
         return true;
 
       case 'cal-prev': {

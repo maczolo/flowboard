@@ -96,17 +96,18 @@
       </main>`;
   }
 
-  function renderList(board, list) {
+  function renderList(board, list, cardFilter) {
+    const cards = visibleCards(list).filter(cardFilter || (() => true));
     return `
       <section class="list" data-list-id="${list.id}">
         <header class="list-head">
           <button class="list-grip" data-drag-list="${list.id}" title="Drag list" aria-label="Drag list">${icon('grip')}</button>
           <h2 class="list-title" data-action="rename-list" data-list-id="${list.id}" title="Rename list">${esc(list.title)}</h2>
-          <span class="list-count" data-count="${list.id}">${visibleCards(list).length}</span>
+          <span class="list-count" data-count="${list.id}">${cards.length}</span>
           <button class="icon-btn small" data-action="list-menu" data-list-id="${list.id}" aria-label="List actions">${icon('dots')}</button>
         </header>
         <div class="cards" data-cards="${list.id}">
-          ${visibleCards(list).map((card) => renderCard(board, card)).join('')}
+          ${cards.map((card) => renderCard(board, card)).join('')}
         </div>
         <div class="list-foot">
           <button class="add-card-btn" data-action="add-card" data-list-id="${list.id}">${icon('plus')} Add a card</button>
@@ -195,6 +196,91 @@
     </div>`;
   }
 
+  function renderTimeline(board) {
+    const cards = board.lists
+      .flatMap((l) => l.cards)
+      .filter((c) => !c.archived && c.due && cardMatches(board, c))
+      .sort((a, b) => a.due - b.due);
+    if (!cards.length) return '<div class="table-view"><p class="empty-state">No dated cards to show.</p></div>';
+    const min = Math.min(...cards.map((c) => Math.min(c.createdAt || c.due, c.due)));
+    const max = Math.max(...cards.map((c) => c.due));
+    const span = Math.max(1, max - min);
+    const pct = (ts) => Math.max(0, Math.min(100, ((ts - min) / span) * 100));
+    return `<div class="timeline-view">
+      <div class="timeline-head"><strong>${cards.length} dated cards</strong><span>${fmtDue(min)} → ${fmtDue(max)}</span></div>
+      ${cards
+        .map((c) => {
+          const left = pct(Math.min(c.createdAt || c.due, c.due));
+          const width = Math.max(2, pct(c.due) - left);
+          return `<div class="timeline-row">
+            <button class="timeline-name" data-action="search-result" data-board-id="${board.id}" data-card-id="${c.id}">${esc(c.title)}</button>
+            <div class="timeline-track">
+              <button class="timeline-bar due-${dueState(c)}" style="left:${left}%;width:${width}%" data-action="search-result" data-board-id="${board.id}" data-card-id="${c.id}" title="${esc(c.title)} · due ${fmtDue(c.due)}">
+                <span>${fmtDue(c.due)}</span>
+              </button>
+            </div>
+          </div>`;
+        })
+        .join('')}
+    </div>`;
+  }
+
+  function renderSwimlanes(board) {
+    const lane = ui.swimlane;
+    const groups =
+      lane.type === 'member'
+        ? board.members.map((m) => ({ id: m.id, title: m.name, avatar: avatar(m, 22) }))
+        : board.labels.map((l) => ({
+            id: l.id,
+            title: l.name,
+            avatar: `<span class="label-pill" style="background:${l.color};color:${inkFor(l.color)}">${esc(l.name)}</span>`,
+          }));
+    if (!groups.length) return '<div class="table-view"><p class="empty-state">No members or labels to group by.</p></div>';
+    return `<div class="swimlanes">
+      ${groups
+        .map((g) => {
+          const filter = (c) => (lane.type === 'member' ? c.members.includes(g.id) : c.labels.includes(g.id));
+          const count = board.lists.reduce((n, l) => n + l.cards.filter((c) => !c.archived && filter(c)).length, 0);
+          return `<section class="swimlane">
+            <div class="swimlane-title">${g.avatar}<strong>${esc(g.title)}</strong><span class="muted-count">${count}</span></div>
+            <div class="swimlane-lists">${visibleLists(board).map((l) => renderList(board, l, filter)).join('')}</div>
+          </section>`;
+        })
+        .join('')}
+    </div>`;
+  }
+
+  function renderTable(board) {
+    const rows = board.lists.flatMap((list) =>
+      list.cards
+        .filter((c) => !c.archived && cardMatches(board, c))
+        .map((card) => ({ card, list }))
+    );
+    if (!rows.length) return '<div class="table-view"><p class="empty-state">No cards to show.</p></div>';
+    return `<div class="table-view">
+      <table class="card-table">
+        <thead><tr><th>Card</th><th>List</th><th>Labels</th><th>Due</th><th>Members</th><th>Checklist</th></tr></thead>
+        <tbody>
+          ${rows
+            .map(({ card, list }) => {
+              const labels = card.labels.map((id) => board.labels.find((l) => l.id === id)).filter(Boolean);
+              const members = card.members.map((id) => board.members.find((m) => m.id === id)).filter(Boolean);
+              const done = card.checklist.filter((i) => i.done).length;
+              return `<tr data-action="search-result" data-board-id="${board.id}" data-card-id="${card.id}" tabindex="0">
+                <td><strong>${esc(card.title)}</strong>${card.comments.length ? `<span class="muted-count"> ${icon('message')} ${card.comments.length}</span>` : ''}</td>
+                <td>${esc(list.title)}</td>
+                <td>${labels.map((l) => `<span class="label-pill" style="background:${l.color};color:${inkFor(l.color)}">${esc(l.name)}</span>`).join(' ') || '—'}</td>
+                <td>${card.due ? `<span class="badge due-${dueState(card)}">${fmtDue(card.due)}</span>` : '—'}</td>
+                <td>${members.map((m) => avatar(m, 24)).join(' ') || '—'}</td>
+                <td>${card.checklist.length ? `${done}/${card.checklist.length}` : '—'}</td>
+              </tr>`;
+            })
+            .join('')}
+        </tbody>
+      </table>
+    </div>`;
+  }
+
   function renderBoard() {
     const board = activeBoard();
     const total = boardCardCount(board);
@@ -216,20 +302,29 @@
             <div class="view-toggle" role="group" aria-label="Board view">
               <button class="btn glass sm ${ui.viewMode === 'board' ? 'active' : ''}" data-action="set-view" data-mode="board">${icon('board')}<span class="label">Board</span></button>
               <button class="btn glass sm ${ui.viewMode === 'calendar' ? 'active' : ''}" data-action="set-view" data-mode="calendar">${icon('calendar')}<span class="label">Calendar</span></button>
+              <button class="btn glass sm ${ui.viewMode === 'table' ? 'active' : ''}" data-action="set-view" data-mode="table">${icon('align')}<span class="label">Table</span></button>
+              <button class="btn glass sm ${ui.viewMode === 'timeline' ? 'active' : ''}" data-action="set-view" data-mode="timeline">${icon('activity')}<span class="label">Timeline</span></button>
             </div>
             <div class="board-members" data-action="open-members" role="button" tabindex="0" title="Board members">${shownMembers}${extra}</div>
             <button class="btn glass sm" data-action="open-members">${icon('users')}<span class="label">Invite</span></button>
             <button class="btn glass sm" data-action="toggle-filters">${icon('filter')}<span class="label">Filter</span><span class="pill-count" data-filter-count ${count ? '' : 'hidden'}>${count}</span></button>
+            <button class="btn glass sm ${ui.swimlane ? 'active' : ''}" data-action="swimlanes" title="Group cards by member or label">${icon('grid')}<span class="label">Swimlanes</span></button>
             <button class="btn glass sm" data-action="manage-labels" title="Manage board labels">${icon('tag')}<span class="label">Labels</span></button>
             <button class="btn glass sm" data-action="open-archive" title="Archived cards and lists">${icon('archive')}<span class="label">Archive</span><span class="pill-count" ${archivedCount(board) ? '' : 'hidden'}>${archivedCount(board)}</span></button>
           </div>
         </div>
         <div id="filter-bar-slot">${filterChips(board)}</div>
-        <div class="board-canvas ${ui.viewMode === 'calendar' ? 'calendar-canvas' : ''}" id="canvas">
+        <div class="board-canvas ${ui.viewMode === 'calendar' ? 'calendar-canvas' : ''} ${ui.viewMode === 'table' ? 'table-canvas' : ''} ${ui.viewMode === 'timeline' ? 'table-canvas' : ''}" id="canvas">
           ${
             ui.viewMode === 'calendar'
               ? renderCalendar(board)
-              : `${visibleLists(board).map((l) => renderList(board, l)).join('')}
+              : ui.viewMode === 'table'
+                ? renderTable(board)
+                : ui.viewMode === 'timeline'
+                  ? renderTimeline(board)
+                : ui.swimlane
+                  ? renderSwimlanes(board)
+                  : `${visibleLists(board).map((l) => renderList(board, l)).join('')}
                  <div class="add-list-wrap">
                    <button class="add-list-btn" data-action="add-list">${icon('plus')} Add another list</button>
                  </div>`

@@ -1204,7 +1204,7 @@ kbd { display: inline-block; min-width: 22px; padding: 3px 6px; margin-left: 4px
 .search-card:hover { background: var(--accent-soft); border-color: var(--accent); }
 .view-toggle { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: rgba(255, 255, 255, 0.14); }
 .view-toggle .btn.glass { border: none; box-shadow: none; background: transparent; }
-.view-toggle .btn.active { background: rgba(255, 255, 255, 0.28); font-weight: 700; }
+.view-toggle .btn.active, .btn.glass.active { background: rgba(255, 255, 255, 0.28); font-weight: 700; }
 .calendar-canvas { display: block; overflow: auto; padding: 14px 16px 30px; }
 .calendar-view { max-width: 1100px; margin: 0 auto; }
 .cal-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
@@ -1223,6 +1223,36 @@ kbd { display: inline-block; min-width: 22px; padding: 3px 6px; margin-left: 4px
 .cal-card.due-overdue { border-left-color: var(--danger); }
 .cal-card.due-today, .cal-card.due-soon { border-left-color: var(--warn); }
 .cal-card.due-done { border-left-color: var(--ok); text-decoration: line-through; opacity: 0.7; }
+.table-canvas { display: block; overflow: auto; padding: 14px 16px 30px; }
+.table-view { max-width: 1200px; margin: 0 auto; }
+.card-table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; font-size: 13px; }
+.card-table th { text-align: left; padding: 10px 12px; background: var(--surface-2); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid var(--border); }
+.card-table td { padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.card-table tr:last-child td { border-bottom: none; }
+.card-table tbody tr { cursor: pointer; }
+.card-table tbody tr:hover { background: var(--accent-soft); }
+.card-table .label-pill { margin-right: 4px; }
+.card-table .muted-count { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; }
+.card-table .muted-count .icon { width: 12px; height: 12px; }
+.swimlanes { display: grid; gap: 16px; max-width: 100%; }
+.swimlane { background: rgba(255, 255, 255, 0.14); border-radius: 12px; padding: 10px; }
+.swimlane-title { display: flex; align-items: center; gap: 8px; color: #fff; margin-bottom: 8px; font-size: 13px; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.2); }
+.swimlane-title .muted-count { color: rgba(255, 255, 255, 0.8); }
+.swimlane-lists { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 6px; align-items: flex-start; }
+.swimlane-lists .list { width: 272px; flex: 0 0 272px; max-height: 420px; }
+.label-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; flex: none; }
+.menu-item.active { background: var(--accent-soft); }
+.timeline-view { max-width: 1200px; margin: 0 auto; }
+.timeline-head { display: flex; justify-content: space-between; color: #fff; font-size: 13px; margin-bottom: 12px; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.25); }
+.timeline-row { display: grid; grid-template-columns: 240px 1fr; gap: 12px; align-items: center; margin-bottom: 6px; }
+.timeline-name { text-align: right; border: none; background: transparent; color: var(--text); font-size: 12px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 6px 10px; border-radius: 7px; background: var(--surface); }
+.timeline-name:hover { background: var(--accent-soft); }
+.timeline-track { position: relative; height: 26px; border-radius: 6px; background: rgba(255, 255, 255, 0.55); }
+.timeline-bar { position: absolute; top: 3px; height: 20px; border: none; border-radius: 5px; background: var(--accent); color: #fff; font-size: 10px; white-space: nowrap; overflow: hidden; cursor: pointer; padding: 0 6px; }
+.timeline-bar span { opacity: 0.9; }
+.timeline-bar.due-overdue { background: var(--danger); }
+.timeline-bar.due-today, .timeline-bar.due-soon { background: var(--warn); }
+.timeline-bar.due-done { background: var(--ok); }
 
 /* ---------- responsive ---------- */
 @media (max-width: 860px) {

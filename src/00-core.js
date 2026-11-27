@@ -526,6 +526,7 @@
     pendingTemplate: null,
     viewMode: 'board',
     calendarMonth: null,
+    swimlane: null,
   };
 
   try {
@@ -734,7 +735,7 @@
         if (show) visible++;
       });
       const countEl = $('[data-count]', listEl);
-      if (countEl) countEl.textContent = filtering ? `${visible}/${list.cards.length}` : String(list.cards.length);
+      if (countEl) countEl.textContent = filtering ? `${visible}/${list.cards.length}` : String($$('.card', listEl).length);
       listEl.classList.toggle('no-match', filtering && visible === 0 && list.cards.length > 0);
     });
   }

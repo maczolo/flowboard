@@ -582,6 +582,38 @@
     );
   }
 
+  /* ------------------------------ swimlanes ------------------------------ */
+  function openSwimlanePopover(anchor) {
+    const board = activeBoard();
+    if (!board) return;
+    const opt = (type, id, label, swatch = '') =>
+      `<button class="menu-item ${ui.swimlane?.type === type && ui.swimlane?.id === id ? 'active' : ''}" data-swimlane="${type}" data-id="${esc(id)}">${swatch}<span>${esc(label)}</span></button>`;
+    openPopover(
+      anchor,
+      `<div class="popover-title">Swimlanes</div>
+       <div class="menu">
+         ${opt('', '', 'None', ui.swimlane ? '' : icon('check'))}
+         <div class="popover-title" style="padding:6px 12px 2px">By member</div>
+         ${board.members.map((m) => opt('member', m.id, m.name, avatar(m, 22))).join('')}
+         <div class="popover-title" style="padding:6px 12px 2px">By label</div>
+         ${board.labels.map((l) => opt('label', l.id, l.name, `<span class="label-dot" style="background:${l.color}"></span>`)).join('')}
+       </div>`,
+      {
+        onMount(pop) {
+          $$('[data-swimlane]', pop).forEach((btn) =>
+            btn.addEventListener('click', () => {
+              const type = btn.dataset.swimlane;
+              ui.swimlane = type ? { type, id: btn.dataset.id } : null;
+              ui.viewMode = 'board';
+              closePopover();
+              render();
+            })
+          );
+        },
+      }
+    );
+  }
+
   /* ------------------------------ card templates ------------------------------ */
   function openTemplatesDialog(targetBoard) {
     const board = targetBoard || activeBoard();

@@ -31,9 +31,9 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 ## Step 3 — Discovery & views
 - [x] Cross-board search grouped by board
 - [x] Calendar view of due dates (board/calendar toggle, month navigation)
-- [ ] Compact/table view
-- [ ] Swimlanes by member or label
-- [ ] Timeline / Gantt view
+- [x] Compact/table view
+- [x] Swimlanes by member or label
+- [x] Timeline / Gantt view
 
 ## Step 4 — Collaboration prep (still local)
 - [ ] Custom fields per board, filterable
