@@ -28,7 +28,7 @@
           ${deferredInstallPrompt ? `<button class="icon-btn" data-action="install-app" title="Install app" aria-label="Install app">${icon('download')}</button>` : ''}
           <button class="icon-btn" data-action="shortcuts" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">${icon('help')}</button>
           <button class="icon-btn" data-action="toggle-theme" title="Toggle theme" aria-label="Toggle theme">${ui.theme === 'light' ? icon('moon') : icon('sun')}</button>
-          <button class="icon-btn notif" data-action="toggle-notifs" title="Notifications" aria-label="Notifications">${icon('bell')}${unread ? `<span class="notif-dot">${unread > 9 ? '9+' : unread}</span>` : ''}</button>
+          <button class="icon-btn notif" data-action="toggle-notifs" title="Notifications" aria-label="Notifications${unread ? `, ${unread} unread` : ''}">${icon('bell')}${unread ? `<span class="notif-dot">${unread > 9 ? '9+' : unread}</span>` : ''}</button>
           <button class="avatar-btn" data-action="open-members" title="Members" aria-label="Members">Y</button>
         </div>
       </header>`;
@@ -125,7 +125,7 @@
     const labels = card.labels.map((id) => board.labels.find((l) => l.id === id)).filter(Boolean);
     const labelHtml = labels.length
       ? `<div class="card-labels">${labels
-          .map((l) => `<span class="label-pill" style="background:${l.color};color:${inkFor(l.color)}">${esc(l.name)}</span>`)
+          .map((l) => `<span class="label-pill" style="${labelPillStyle(l.color)}">${esc(l.name)}</span>`)
           .join('')}</div>`
       : '';
     const done = card.checklist.filter((i) => i.done).length;
@@ -241,7 +241,7 @@
         : board.labels.map((l) => ({
             id: l.id,
             title: l.name,
-            avatar: `<span class="label-pill" style="background:${l.color};color:${inkFor(l.color)}">${esc(l.name)}</span>`,
+            avatar: `<span class="label-pill" style="${labelPillStyle(l.color)}">${esc(l.name)}</span>`,
           }));
     if (!groups.length) return '<div class="table-view"><p class="empty-state">No members or labels to group by.</p></div>';
     return `<div class="swimlanes">
@@ -277,7 +277,7 @@
               return `<tr data-action="search-result" data-board-id="${board.id}" data-card-id="${card.id}" tabindex="0">
                 <td><strong>${esc(card.title)}</strong>${card.comments.length ? `<span class="muted-count"> ${icon('message')} ${card.comments.length}</span>` : ''}</td>
                 <td>${esc(list.title)}</td>
-                <td>${labels.map((l) => `<span class="label-pill" style="background:${l.color};color:${inkFor(l.color)}">${esc(l.name)}</span>`).join(' ') || '—'}</td>
+                <td>${labels.map((l) => `<span class="label-pill" style="${labelPillStyle(l.color)}">${esc(l.name)}</span>`).join(' ') || '—'}</td>
                 <td>${card.due ? `<span class="badge due-${dueState(card)}">${fmtDue(card.due)}</span>` : '—'}</td>
                 <td>${members.map((m) => avatar(m, 24)).join(' ') || '—'}</td>
                 <td>${card.checklist.length ? `${done}/${card.checklist.length}` : '—'}</td>

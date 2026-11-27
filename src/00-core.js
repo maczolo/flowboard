@@ -79,10 +79,12 @@
   function inkFor(hex) {
     const h = String(hex || '').replace('#', '');
     const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
-    const r = parseInt(full.slice(0, 2), 16) || 0;
-    const g = parseInt(full.slice(2, 4), 16) || 0;
-    const b = parseInt(full.slice(4, 6), 16) || 0;
-    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62 ? '#172b4d' : '#ffffff';
+    const channels = [0, 2, 4].map((i) => (parseInt(full.slice(i, i + 2), 16) || 0) / 255);
+    const linear = channels.map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+    const luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+    const onWhite = 1.05 / (luminance + 0.05);
+    const onDark = (luminance + 0.05) / 0.05;
+    return onWhite >= onDark ? '#ffffff' : '#172b4d';
   }
 
   const startOfDay = (ts) => {
@@ -151,6 +153,27 @@
     el.style.height = `${Math.min(el.scrollHeight, max)}px`;
   }
 
+  // Darken a label colour until white text reaches WCAG AA (4.5:1).
+  function readableColor(hex) {
+    const h = String(hex || '#64748b').replace('#', '');
+    const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+    let rgb = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) || 0);
+    const luminance = (c) => {
+      const linear = c.map((v) => {
+        const n = v / 255;
+        return n <= 0.03928 ? n / 12.92 : Math.pow((n + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+    };
+    for (let i = 0; i < 24 && 1.05 / (luminance(rgb) + 0.05) < 4.5; i++) {
+      rgb = rgb.map((v) => Math.max(0, Math.round(v * 0.92)));
+    }
+    return `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+  }
+
+  const labelPillStyle = (color) => `background:${readableColor(color)};color:#ffffff`;
+  const labelPillHtml = (label) => `<span class="label-pill" style="${labelPillStyle(label.color)}">${esc(label.name)}</span>`;
+
   /* ------------------------------ icons ------------------------------ */
   const ICONS = {
     plus: '<path d="M12 5v14M5 12h14"/>',
@@ -203,7 +226,7 @@
   const LOGO = '<span class="logo-mark" aria-hidden="true"><i></i><i></i><i></i></span>';
 
   function avatar(member, size = 28, extraClass = '') {
-    return `<span class="avatar ${extraClass}" style="--av:${member.color};width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px" title="${esc(member.name)}">${esc(initials(member.name))}</span>`;
+    return `<span class="avatar ${extraClass}" style="--av:${member.color};color:${inkFor(member.color)};width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px" title="${esc(member.name)}">${esc(initials(member.name))}</span>`;
   }
 
   /* ------------------------------ seed ------------------------------ */

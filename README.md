@@ -55,7 +55,7 @@ npm install       # only if you want browser tests
 npm run test:e2e  # Playwright smoke tests (installs browsers on first use)
 ```
 
-A Lighthouse audit of the home screen scores 100 for accessibility and best practices.
+Lighthouse audits of both the home screen and an open board score 100 for accessibility and best practices.
 
 ## Notes
 

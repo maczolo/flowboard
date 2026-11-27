@@ -636,7 +636,8 @@ main { flex: 1; min-height: 0; }
   white-space: nowrap;
 }
 .badge .icon { width: 13px; height: 13px; }
-.due-overdue { color: var(--danger); background: var(--danger-soft); }
+.due-overdue { color: #a4262c; background: var(--danger-soft); }
+[data-theme="dark"] .due-overdue { color: #ff9b9b; }
 .due-today, .due-soon { color: var(--warn); background: var(--warn-soft); }
 .due-done { color: var(--ok); background: var(--ok-soft); }
 .due-later { color: var(--muted); }

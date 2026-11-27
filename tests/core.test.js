@@ -30,7 +30,7 @@ function loadCore() {
     'DAY', 'startOfDay', 'todayStart', 'fmtDue', 'dueState', 'nextRecurrence',
     'markdownToHtml', 'highlightMentions', 'mentionAliases', 'cardMatches',
     'runRules', 'visibleLists', 'visibleCards', 'boardCardCount', 'normalizeState', 'mergeStates',
-    'uid', 'esc', 'toISODate',
+    'uid', 'esc', 'toISODate', 'readableColor', 'inkFor',
   ];
   vm.runInContext(`${source}\n;globalThis.__api = { ${names.join(', ')} };`, ctx);
   return { api: sandbox.__api, store, ctx };
@@ -77,6 +77,15 @@ test('nextRecurrence advances by the chosen rule', () => {
   assert.equal(api.toISODate(api.nextRecurrence(d, 'weekly')), '2026-01-22');
   assert.equal(api.toISODate(api.nextRecurrence(d, 'monthly')), '2026-02-15');
   assert.equal(api.nextRecurrence(d, ''), d);
+});
+
+test('label colours are darkened until white text is AA-contrast', () => {
+  for (const color of ['#a855f7', '#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#14b8a6']) {
+    const rgb = [1, 3, 5].map((i) => parseInt(api.readableColor(color).slice(i, i + 2), 16) / 255);
+    const linear = rgb.map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+    const luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+    assert.ok(1.05 / (luminance + 0.05) >= 4.5, `${color} should pass contrast`);
+  }
 });
 
 test('markdown is sanitized and supports common formatting', () => {

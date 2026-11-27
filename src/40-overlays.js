@@ -414,7 +414,7 @@
          board.labels.length
            ? board.labels
                .map(
-                 (l) => `<label class="check-row"><input type="checkbox" data-filter-label="${l.id}" ${f.labels.includes(l.id) ? 'checked' : ''} /><span class="label-pill" style="background:${l.color};color:${inkFor(l.color)}">${esc(l.name)}</span></label>`
+                 (l) => `<label class="check-row"><input type="checkbox" data-filter-label="${l.id}" ${f.labels.includes(l.id) ? 'checked' : ''} /><span class="label-pill" style="${labelPillStyle(l.color)}">${esc(l.name)}</span></label>`
                )
                .join('')
            : '<div class="empty-note" style="padding:0 6px 6px">No labels yet.</div>'

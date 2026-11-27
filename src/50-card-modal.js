@@ -31,7 +31,7 @@
     const labels = card.labels.map((id) => board.labels.find((l) => l.id === id)).filter(Boolean);
     return labels.length
       ? labels
-          .map((l) => `<span class="label-pill" style="background:${l.color};color:${inkFor(l.color)}">${esc(l.name)}</span>`)
+          .map((l) => `<span class="label-pill" style="${labelPillStyle(l.color)}">${esc(l.name)}</span>`)
           .join('')
       : '<span class="empty-note">No labels yet</span>';
   }
