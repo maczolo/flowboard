@@ -59,6 +59,8 @@ When served over HTTP the app is also installable as a PWA and caches itself for
 npm test          # pure logic (Node's built-in test runner, no install needed)
 npm install       # only if you want browser tests
 npm run test:e2e  # Playwright smoke tests (installs browsers on first use)
+npm run test:visual -- --update-snapshots  # create visual baselines
+npm run test:visual  # compare against baselines
 ```
 
 Lighthouse audits of both the home screen and an open board score 100 for accessibility and best practices.

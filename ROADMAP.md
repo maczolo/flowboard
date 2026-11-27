@@ -51,6 +51,15 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Storage schema versioning and migrations (`normalizeState`)
 - [x] Progressive rendering for lists over 150 cards
 
+## Step 11 — Production quality
+- [x] Incremental list rendering (150-card pages loaded on demand)
+- [x] Full-text search index rebuilt on render
+- [x] 30-day trash with restore/purge
+- [x] Server audit log + owner-only audit endpoint
+- [x] Deployment guide (`docs/DEPLOY.md`)
+- [x] Playwright visual regression baselines (`npm run test:visual`)
+- [x] Accessibility keyboard map (`docs/ACCESSIBILITY.md`)
+
 ## Step 10 — Platforms & workspaces
 - [x] Workspaces created before boards; boards belong to a workspace; switch/create/rename/delete
 - [x] Optional AI endpoint settings + offline fallback

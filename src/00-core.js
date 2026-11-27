@@ -757,6 +757,7 @@
     if (!data || !Array.isArray(data.boards)) return null;
     data.version = STATE_VERSION;
     data.starters ||= [];
+    data.trash ||= [];
     if (!Array.isArray(data.workspaces) || !data.workspaces.length) {
       data.workspaces = [{ id: uid('ws'), title: 'My Workspace', createdAt: Date.now() }];
     }
@@ -879,6 +880,7 @@
     swimlane: null,
     descPreview: false,
     expandedLists: new Set(),
+    listPages: {},
     presentation: false,
     online: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
     publicShare: false,
@@ -1161,6 +1163,16 @@
     }
   }
 
+  function trashItem(type, data) {
+    state.trash ||= [];
+    state.trash.push({ id: uid('trash'), type, data, deletedAt: Date.now() });
+    if (state.trash.length > 200) state.trash.shift();
+  }
+
+  function purgeExpiredTrash() {
+    state.trash = (state.trash || []).filter((t) => Date.now() - t.deletedAt < 30 * DAY);
+  }
+
   function recordSnapshots() {
     const today = toISODate(Date.now());
     state.boards.forEach((board) => {
@@ -1286,10 +1298,31 @@
     return f.labels.length + f.members.length + (f.due ? 1 : 0) + Object.values(f.fields || {}).filter((v) => String(v ?? '').trim()).length;
   }
 
+  let searchIndex = new Map();
+
+  function rebuildSearchIndex() {
+    searchIndex = new Map();
+    state.boards.forEach((board) => {
+      board.lists.forEach((list) => {
+        list.cards.forEach((card) => {
+          const text = [
+            card.title, card.desc,
+            ...(card.checklist || []).map((i) => i.text),
+            ...(card.comments || []).map((c) => c.text),
+            ...(card.labels || []).map((id) => board.labels.find((l) => l.id === id)?.name || ''),
+            ...(card.members || []).map((id) => board.members.find((m) => m.id === id)?.name || ''),
+          ].join(' ').toLowerCase();
+          searchIndex.set(card.id, text);
+        });
+      });
+    });
+  }
+
   function cardMatches(board, card) {
     if (card.archived || isSnoozed(card)) return false;
     const q = ui.q.trim().toLowerCase();
     if (q) {
+      if (!(searchIndex.get(card.id) || '').includes(q)) return false;
       const labelNames = card.labels.map((id) => board.labels.find((l) => l.id === id)?.name || '');
       const memberNames = card.members.map((id) => board.members.find((m) => m.id === id)?.name || '');
       const haystack = [

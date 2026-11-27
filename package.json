@@ -5,7 +5,8 @@
   "description": "Local-first Trello-style kanban app — open index.html directly, no build step.",
   "scripts": {
     "test": "node --test tests/core.test.js",
-    "test:e2e": "playwright test tests/e2e.spec.js"
+    "test:e2e": "playwright test tests/e2e.spec.js",
+    "test:visual": "playwright test tests/visual.spec.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.55.0"

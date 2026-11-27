@@ -6,3 +6,4 @@ test-results/
 *.log
 server-data.json
 server-users.json
+server-audit.log

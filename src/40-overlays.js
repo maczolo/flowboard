@@ -228,6 +228,7 @@
       { label: 'Share read-only link', icon: 'link', onSelect: () => openShareDialog(board) },
       { label: 'Export board (JSON)', icon: 'download', onSelect: () => exportBoard(board).catch(() => toast('Could not export this board.')) },
       { label: 'Import board (JSON)', icon: 'folder', onSelect: () => pickBoardFile() },
+      { label: 'Trash (30 days)', icon: 'trash', onSelect: () => openTrashDialog() },
       { sep: true },
       {
         label: 'Delete board',
@@ -240,6 +241,7 @@
             confirmText: 'Delete board',
           });
           if (!ok) return;
+          trashItem('board', JSON.parse(JSON.stringify(board)));
           state.boards = state.boards.filter((b) => b.id !== board.id);
           if (ui.boardId === board.id) {
             ui.view = 'home';
@@ -601,8 +603,13 @@
                 confirmText: 'Delete permanently',
               });
               if (!ok) return;
-              if (kind === 'card') list.cards = list.cards.filter((c) => c.id !== card.id);
-              else board.lists = board.lists.filter((l) => l.id !== list.id);
+              if (kind === 'card') {
+                trashItem('card', { boardId: board.id, listId: list.id, card: JSON.parse(JSON.stringify(card)) });
+                list.cards = list.cards.filter((c) => c.id !== card.id);
+              } else {
+                trashItem('list', { boardId: board.id, list: JSON.parse(JSON.stringify(list)) });
+                board.lists = board.lists.filter((l) => l.id !== list.id);
+              }
               save(`${kind === 'card' ? 'Card' : 'List'} deleted permanently`);
             } else {
               delete list.archived;
@@ -1199,6 +1206,73 @@
             } catch (err) {
               toast('Clipboard unavailable — use the address bar to copy a view link.');
             }
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ audit log ------------------------------ */
+  async function openAuditDialog() {
+    if (!ui.server.connected || ui.server.user?.role !== 'owner') return toast('Owner access to a server is required.');
+    try {
+      const res = await fetch(`${ui.server.url}/api/audit?token=${encodeURIComponent(ui.server.token)}`);
+      if (!res.ok) throw new Error('denied');
+      const data = await res.json();
+      openDialog(
+        `<h2>Server audit log</h2>
+         <p>Last ${data.entries.length} administrative and sync events.</p>
+         <div class="template-list">${data.entries.length ? data.entries.slice().reverse().map((e) => `<div class="template-row">${icon('activity')}<span class="grow"><strong>${esc(e.action)}</strong><small>${esc(e.user)} · ${esc(e.detail || '')} · ${timeAgo(e.ts)}</small></span></div>`).join('') : '<p class="empty-note">No events yet.</p>'}</div>
+         <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`
+      );
+    } catch (err) {
+      toast('Could not load the audit log.');
+    }
+  }
+
+  /* ------------------------------ trash ------------------------------ */
+  function openTrashDialog() {
+    purgeExpiredTrash();
+    const titleOf = (item) => item.type === 'card' ? item.data.card.title : item.type === 'list' ? item.data.list.title : item.data.title;
+    openDialog(
+      `<h2>Trash</h2>
+       <p>Deleted items stay here for 30 days, then are removed automatically.</p>
+       <div class="template-list" data-trash-list>
+         ${state.trash.length ? state.trash.map((t) => `<div class="template-row">${icon('trash')}<span class="grow"><strong>${esc(titleOf(t))}</strong><small>${esc(t.type)} · deleted ${timeAgo(t.deletedAt)}</small></span>
+           <button class="btn sm" data-restore-trash="${t.id}">Restore</button>
+           <button class="btn danger sm" data-purge-trash="${t.id}" aria-label="Delete ${esc(titleOf(t))} forever">${icon('x')}</button></div>`).join('') : '<p class="empty-note">Trash is empty.</p>'}
+       </div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog, close) {
+          const host = $('[data-trash-list]', dialog);
+          const refresh = () => {
+            close();
+            openTrashDialog();
+          };
+          host.addEventListener('click', (e) => {
+            const restore = e.target.closest('[data-restore-trash]');
+            const purge = e.target.closest('[data-purge-trash]');
+            const item = state.trash.find((t) => t.id === (restore || purge)?.dataset[restore ? 'restoreTrash' : 'purgeTrash']);
+            if (!item) return;
+            if (purge) {
+              state.trash = state.trash.filter((t) => t.id !== item.id);
+              save('Item purged permanently');
+            } else {
+              if (item.type === 'board') state.boards.push(item.data);
+              if (item.type === 'list') {
+                const board = state.boards.find((b) => b.id === item.data.boardId);
+                board?.lists.push(item.data.list);
+              }
+              if (item.type === 'card') {
+                const board = state.boards.find((b) => b.id === item.data.boardId);
+                board?.lists.find((l) => l.id === item.data.listId)?.cards.push(item.data.card);
+              }
+              state.trash = state.trash.filter((t) => t.id !== item.id);
+              save('Item restored from trash');
+              render();
+            }
+            refresh();
           });
         },
       }
@@ -1935,6 +2009,7 @@
       { label: 'Share read-only link', icon: 'link', run: () => board && openShareDialog(board) },
       { label: 'Export all boards', icon: 'download', run: () => exportAllBoards().catch(() => toast('Export failed.')) },
       { label: 'Shared workspace', icon: 'users', run: () => openConnectDialog() },
+      { label: 'Server audit log', icon: 'activity', run: () => openAuditDialog() },
       { label: 'Review sync conflicts', icon: 'alert', run: () => openConflictsDialog() },
       { label: 'Settings', icon: 'settings', run: () => openSettingsDialog() },
       { label: 'Keyboard shortcuts', icon: 'help', run: () => openShortcutsDialog() },

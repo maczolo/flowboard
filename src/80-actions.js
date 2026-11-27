@@ -355,10 +355,14 @@
         openShortcutsDialog();
         return true;
 
-      case 'expand-list':
-        ui.expandedLists.add(el.dataset.listId);
+      case 'expand-list': {
+        const id = el.dataset.listId;
+        ui.listPages[id] = (ui.listPages[id] || 1) + 1;
         render();
+        const cardsEl = $(`.list[data-list-id="${CSS.escape(id)}"] .cards`);
+        if (cardsEl) cardsEl.scrollTop = cardsEl.scrollHeight;
         return true;
+      }
 
       case 'bulk-clear':
         ui.selection.clear();

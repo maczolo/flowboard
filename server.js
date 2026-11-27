@@ -10,6 +10,15 @@ const ROOT = __dirname;
 const PORT = Number(process.env.PORT || 3000);
 const DATA_FILE = path.join(ROOT, 'server-data.json');
 const USERS_FILE = path.join(ROOT, 'server-users.json');
+const AUDIT_FILE = path.join(ROOT, 'server-audit.log');
+
+function audit(user, action, detail = '') {
+  try {
+    fs.appendFileSync(AUDIT_FILE, `${JSON.stringify({ ts: Date.now(), user: user?.name || 'anon', action, detail })}\n`);
+  } catch (err) {
+    /* ignore audit failures */
+  }
+}
 
 let state = null;
 try {
@@ -114,6 +123,7 @@ const server = http.createServer(async (req, res) => {
     const user = { id: `u_${crypto.randomBytes(5).toString('hex')}`, name: clean, role: users.size === 0 ? 'owner' : 'member' };
     users.set(token, user);
     saveUsers();
+    audit(user, 'login', clean);
     return send(res, 200, { token, user, state });
   }
 
@@ -133,6 +143,7 @@ const server = http.createServer(async (req, res) => {
     };
     users.set(newToken, user);
     saveUsers();
+    audit(actor, 'invite', `${user.name} as ${chosen}`);
     return send(res, 200, { token: newToken, user });
   }
 
@@ -154,8 +165,21 @@ const server = http.createServer(async (req, res) => {
     state = body.state;
     if (!state.boardRoles) state.boardRoles = roles;
     saveData();
+    audit(user, 'state-update', `${body.state.boards.length} boards`);
     broadcast('state', state, token);
     return send(res, 200, { ok: true });
+  }
+
+  if (url.pathname === '/api/audit' && req.method === 'GET') {
+    const { user } = auth(req);
+    if (!user || user.role !== 'owner') return send(res, 403, { error: 'Owner only' });
+    let lines = [];
+    try {
+      lines = fs.readFileSync(AUDIT_FILE, 'utf8').trim().split('\n').filter(Boolean).slice(-100).map((l) => JSON.parse(l));
+    } catch (err) {
+      lines = [];
+    }
+    return send(res, 200, { entries: lines });
   }
 
   if (url.pathname === '/api/backup' && req.method === 'GET') {
@@ -187,6 +211,7 @@ const server = http.createServer(async (req, res) => {
     state.boardRoles ||= {};
     state.boardRoles[body.boardId] ||= {};
     state.boardRoles[body.boardId][body.userId] = body.role === 'viewer' ? 'viewer' : 'member';
+    audit(user, 'permissions', `${body.boardId} / ${body.userId} → ${body.role}`);
     saveData();
     broadcast('state', state);
     return send(res, 200, { ok: true });

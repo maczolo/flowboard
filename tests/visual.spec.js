@@ -1,0 +1,28 @@
+/* Visual regression smoke tests. Run `npm run test:visual` to compare.
+   Baseline images are created with: npm run test:visual -- --update-snapshots */
+const { test, expect } = require('@playwright/test');
+const path = require('node:path');
+
+const url = 'file://' + path.resolve(__dirname, '..', 'index.html');
+
+test.beforeEach(async ({ page }) => {
+  await page.goto(url);
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('flowboard.toured', '1');
+    localStorage.setItem('flowboard.workspaceSetup', '1');
+    indexedDB.deleteDatabase('flowboard');
+  });
+  await page.reload();
+});
+
+test('home view matches baseline', async ({ page }) => {
+  await expect(page.locator('.board-grid')).toBeVisible();
+  await expect(page).toHaveScreenshot('home.png', { fullPage: false });
+});
+
+test('board view matches baseline', async ({ page }) => {
+  await page.locator('.board-tile[data-id="b_launch"]').click();
+  await expect(page.locator('#canvas')).toBeVisible();
+  await expect(page).toHaveScreenshot('board.png', { fullPage: false });
+});

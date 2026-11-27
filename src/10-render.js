@@ -106,8 +106,10 @@
 
   function renderList(board, list, cardFilter) {
     const cards = visibleCards(list).filter(cardFilter || (() => true));
-    const collapsed = cards.length > 150 && !ui.expandedLists.has(list.id);
-    const shown = collapsed ? cards.slice(0, 150) : cards;
+    const page = ui.listPages[list.id] || 1;
+    const limit = page * 150;
+    const collapsed = cards.length > limit;
+    const shown = collapsed ? cards.slice(0, limit) : cards;
     return `
       <section class="list" data-list-id="${list.id}">
         <header class="list-head">
@@ -118,7 +120,7 @@
         </header>
         <div class="cards" data-cards="${list.id}">
           ${shown.map((card) => renderCard(board, card)).join('')}
-          ${collapsed ? `<button class="add-card-btn" data-action="expand-list" data-list-id="${list.id}">${icon('chevron')} Show ${cards.length - 150} more cards</button>` : ''}
+          ${collapsed ? `<button class="load-sentinel" data-action="expand-list" data-list-id="${list.id}">${icon('chevron')} Load ${Math.min(150, cards.length - limit)} more cards</button>` : ''}
         </div>
         <div class="list-foot">
           <button class="add-card-btn" data-action="add-card" data-list-id="${list.id}">${icon('plus')} Add a card</button>
@@ -354,6 +356,7 @@
   }
 
   function render() {
+    rebuildSearchIndex();
     const canvas = $('#canvas');
     const scrollLeft = canvas ? canvas.scrollLeft : 0;
     const listScrolls = $$('.cards').map((el) => [el.dataset.cards, el.scrollTop]);

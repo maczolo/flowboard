@@ -321,6 +321,7 @@
 
   /* ------------------------------ init ------------------------------ */
   applyThemeSettings();
+  purgeExpiredTrash();
   const shareId = new URLSearchParams(location.search).get('share');
   if (shareId) {
     const origin = location.protocol === 'file:' ? 'http://localhost:3000' : location.origin;
