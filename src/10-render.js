@@ -149,6 +149,7 @@
       card.links?.length ? `<span class="badge" title="Linked cards">${icon('link')}${card.links.length}</span>` : '',
       card.votes?.length ? `<span class="badge" title="Votes">${icon('heart')}${card.votes.length}</span>` : '',
       subcardStats(board, card).subs.length ? `<span class="badge" title="Subcards">${icon('check-square')}${subcardStats(board, card).done}/${subcardStats(board, card).steps}</span>` : '',
+      cardRisk(board, card).score >= 50 ? `<span class="badge due-overdue" title="At risk: ${esc(cardRisk(board, card).reasons.join(', '))}">${icon('alert')}</span>` : '',
     ]
       .filter(Boolean)
       .join('');

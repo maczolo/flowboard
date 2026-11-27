@@ -226,6 +226,9 @@
       { label: 'Goals…', icon: 'star', onSelect: () => openGoalsDialog(board) },
       { label: 'Sprints…', icon: 'activity', onSelect: () => openSprintsDialog(board) },
       { label: 'Epics', icon: 'check-square', onSelect: () => openEpicsDialog(board) },
+      { label: 'Ask your board', icon: 'help', onSelect: () => openBoardQueryDialog(board) },
+      { label: 'Weekly report', icon: 'activity', onSelect: () => openWeeklyReportDialog(board) },
+      { label: 'Risk report', icon: 'alert', onSelect: () => openRiskReportDialog(board) },
       { label: 'Workload', icon: 'users', onSelect: () => openWorkloadDialog(board) },
       { label: 'Command macros…', icon: 'activity', onSelect: () => openMacrosDialog(board) },
       { label: 'Saved views…', icon: 'grid', onSelect: () => openSavedViewsDialog(board) },
@@ -2092,6 +2095,9 @@
       { label: 'Saved views', icon: 'grid', run: () => board && openSavedViewsDialog(board) },
       { label: 'Saved filters', icon: 'filter', run: () => board && openSavedFilters(board) },
       { label: 'Board analytics', icon: 'activity', run: () => board && openAnalyticsDialog() },
+      { label: 'Ask your board', icon: 'help', run: () => board && openBoardQueryDialog(board) },
+      { label: 'Weekly report', icon: 'activity', run: () => board && openWeeklyReportDialog(board) },
+      { label: 'Risk report', icon: 'alert', run: () => board && openRiskReportDialog(board) },
       { label: 'Workload', icon: 'users', run: () => board && openWorkloadDialog(board) },
       { label: 'Board chat', icon: 'message', run: () => board && openBoardChat(board) },
       { label: 'Daily digest', icon: 'activity', run: () => board && openDigestDialog() },
@@ -2512,6 +2518,102 @@
     );
   }
 
+  /* ------------------------------ risk & intelligence ------------------------------ */
+  function openRiskReportDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    const rows = board.lists.flatMap((l) => l.cards).filter((c) => !c.archived).map((c) => ({ card: c, risk: cardRisk(board, c) })).filter((r) => r.risk.score > 0).sort((a, b) => b.risk.score - a.risk.score);
+    openDialog(
+      `<h2>Risk report</h2>
+       <p>Heuristic score from due dates, stale activity, blockers, approvals, and checklists.</p>
+       <div class="template-list">
+         ${rows.length ? rows.map((r) => `<div class="template-row">${icon('alert')}<span class="grow"><strong>${esc(r.card.title)}</strong><small>${esc(r.risk.reasons.join(', '))}</small></span><span class="muted-count">${r.risk.score}</span></div>`).join('') : '<p class="empty-note">No risks detected.</p>'}
+       </div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`
+    );
+  }
+
+  function queryBoard(board, text) {
+    const q = String(text || '').toLowerCase();
+    let cards = board.lists.flatMap((l) => l.cards).filter((c) => !c.archived);
+    if (/overdue/.test(q)) cards = cards.filter((c) => dueState(c) === 'overdue');
+    if (/due (this week|soon|within)/.test(q)) cards = cards.filter((c) => c.due && dueState(c) !== 'later' && !c.dueDone);
+    if (/blocked/.test(q)) cards = cards.filter((c) => isCardBlocked(board, c).length);
+    if (/at risk|risky/.test(q)) cards = cards.filter((c) => cardRisk(board, c).score >= 40);
+    if (/unassigned/.test(q)) cards = cards.filter((c) => !c.assignee);
+    const member = board.members.find((m) => q.includes(m.name.toLowerCase()));
+    if (member) cards = cards.filter((c) => c.assignee === member.id || c.members.includes(member.id));
+    const label = board.labels.find((l) => q.includes(l.name.toLowerCase()));
+    if (label) cards = cards.filter((c) => c.labels.includes(label.id));
+    const list = board.lists.find((l) => q.includes(l.title.toLowerCase()));
+    if (list) cards = cards.filter((c) => l0(c, list));
+    const words = q.split(/\s+/).filter((w) => w.length > 3 && !['show', 'cards', 'with', 'that', 'are', 'the'].includes(w));
+    if (words.length && cards.length > 5) cards = cards.filter((c) => words.some((w) => `${c.title} ${c.desc}`.toLowerCase().includes(w)));
+    return cards;
+    function l0(card, target) { return board.lists.find((l) => l.cards.includes(card))?.id === target.id; }
+  }
+
+  async function openBoardQueryDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    openDialog(
+      `<h2>Ask your board</h2>
+       <p>Try “overdue cards assigned to Ava”, “blocked cards”, or “Design cards in Review”.</p>
+       <div class="field"><input data-query-input placeholder="Ask a question…" autocomplete="off" /></div>
+       <div class="template-list" data-query-results><p class="empty-note">Type a query to see matching cards.</p></div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          const input = $('[data-query-input]', dialog);
+          const results = $('[data-query-results]', dialog);
+          const paint = () => {
+            const cards = queryBoard(board, input.value);
+            results.innerHTML = cards.length
+              ? cards.map((c) => `<button class="search-card" data-action="search-result" data-board-id="${board.id}" data-card-id="${c.id}">${esc(c.title)}</button>`).join('')
+              : '<p class="empty-note">No matching cards.</p>';
+          };
+          input.addEventListener('input', paint);
+          input.focus();
+        },
+      }
+    );
+  }
+
+  function openWeeklyReportDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    const since = Date.now() - 7 * DAY;
+    const recent = board.activity.filter((a) => a.ts >= since);
+    const cards = board.lists.flatMap((l) => l.cards).filter((c) => !c.archived);
+    const done = recent.filter((a) => /complet|done|finish/i.test(a.text)).length;
+    const report = `${board.title} — weekly report\n\n${cards.length} active cards, ${board.health ?? boardHealth(board)}/100 health. ${done} cards completed this week.\n\nHighlights:\n${recent.slice(0, 8).map((a) => `- ${a.text}`).join('\n') || '- No activity this week.'}\n\nRisks:\n${cards.filter((c) => cardRisk(board, c).score >= 40).slice(0, 5).map((c) => `- ${c.title} (${cardRisk(board, c).reasons.join(', ')})`).join('\n') || '- None detected.'}`;
+    openDialog(
+      `<h2>Weekly report</h2>
+       <textarea data-report rows="12" readonly>${esc(report)}</textarea>
+       <div class="dialog-actions">
+         <button class="btn ghost" data-ai-report>${icon('activity')} Enhance with AI</button>
+         <button class="btn ghost" data-copy-report>Copy</button>
+         <button class="btn primary" data-close>Done</button>
+       </div>`,
+      {
+        onMount(dialog) {
+          $('[data-copy-report]', dialog).addEventListener('click', async () => {
+            try {
+              await navigator.clipboard.writeText($('[data-report]', dialog).value);
+              toast('Report copied');
+            } catch (err) { toast('Select the text to copy it.'); }
+          });
+          $('[data-ai-report]', dialog).addEventListener('click', async () => {
+            toast('Asking AI…');
+            const result = await aiComplete(`Turn this raw board report into a concise weekly status update for a team:\n${report}`);
+            if (result) $('[data-report]', dialog).value = result;
+            else toast('No AI endpoint configured.');
+          });
+        },
+      }
+    );
+  }
+
   /* ------------------------------ epics ------------------------------ */
   function openEpicsDialog(targetBoard) {
     const board = targetBoard || activeBoard();
@@ -2634,6 +2736,7 @@
          <div><strong>${overdue}</strong><span>Overdue</span></div>
          <div><strong>${withDue ? Math.round(((withDue - overdue) / withDue) * 100) : 100}%</strong><span>On track</span></div>
          <div><strong>${cycleCount ? (cycleTotal / cycleCount).toFixed(1) : '—'}</strong><span>Avg cycle (days)</span></div>
+         <div><strong>${boardHealth(board)}</strong><span>Health score</span></div>
        </div>
        <div class="popover-title" style="padding:12px 0 6px">Card count over time</div>
        <div class="sparkline">${history.length ? history.map((h) => `<i style="height:${Math.max(4, (h.total / maxHistory) * 100)}%" title="${esc(h.date)}: ${h.total} cards"></i>`).join('') : '<span class="empty-note">Snapshots start on first load.</span>'}</div>

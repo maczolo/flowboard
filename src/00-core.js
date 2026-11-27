@@ -1174,6 +1174,27 @@
     }
   }
 
+  function cardRisk(board, card) {
+    let score = 0;
+    const reasons = [];
+    if (card.due && dueState(card) === 'overdue') { score += 40; reasons.push('overdue'); }
+    else if (card.due && ['today', 'soon'].includes(dueState(card))) { score += 15; reasons.push('due soon'); }
+    if (!card.due) { score += 10; reasons.push('no due date'); }
+    const last = card.activity?.[0]?.ts || card.updatedAt || 0;
+    if (Date.now() - last > 7 * DAY) { score += 20; reasons.push('stale'); }
+    if (isCardBlocked(board, card).length) { score += 25; reasons.push('blocked'); }
+    if (board.approvalRequired && !(card.approvals || []).length) { score += 10; reasons.push('unapproved'); }
+    if ((card.checklist || []).some((i) => !i.done)) { score += 10; reasons.push('open checklist'); }
+    return { score: Math.min(100, score), reasons };
+  }
+
+  function boardHealth(board) {
+    const cards = board.lists.flatMap((l) => l.cards).filter((c) => !c.archived);
+    if (!cards.length) return 100;
+    const avg = cards.reduce((n, c) => n + cardRisk(board, c).score, 0) / cards.length;
+    return Math.max(0, Math.min(100, Math.round(100 - avg * 0.6)));
+  }
+
   function findCardById(stateObj, id) {
     for (const board of stateObj.boards) {
       for (const list of board.lists) {
