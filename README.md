@@ -33,6 +33,8 @@ Everything is stored in your browser's `localStorage`, so your boards are there 
 - **Planning** — time estimates and a start/stop timer, bidirectional card links, snooze-until-a-date, presentation mode (`P`), and a daily digest.
 - **Starters & mobile** — create boards from built-in templates; on touch screens swipe a card right for actions or left to archive, popovers become bottom sheets, and an offline badge appears when disconnected.
 - **Workflow extras** — historical board snapshots with sparkline, time reports, recurring cards, Trello/`.ics` import, a richer notification center, keyboard drag (`D` + arrows), and a first-run tour.
+- **Workspaces** — create a workspace first, then boards inside it; switch, rename, or delete workspaces from the home screen.
+- **Platform** — settings for accent/radius, language (EN/ES/FR), and an optional OpenAI-compatible AI endpoint; public read-only board links; sync conflict review.
 - **Members** — add/remove board members and assign them to cards.
 - **Theme** — light/dark toggle, persisted across reloads.
 - **Multi-tab sync** — changes propagate to other open tabs via `BroadcastChannel` and `storage` events.

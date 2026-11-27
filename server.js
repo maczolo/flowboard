@@ -9,6 +9,7 @@ const crypto = require('node:crypto');
 const ROOT = __dirname;
 const PORT = Number(process.env.PORT || 3000);
 const DATA_FILE = path.join(ROOT, 'server-data.json');
+const USERS_FILE = path.join(ROOT, 'server-users.json');
 
 let state = null;
 try {
@@ -17,12 +18,25 @@ try {
   state = null;
 }
 
-/* token -> { id, name, role } */
-const users = new Map();
+/* token -> { id, name, role, expires? } */
+let persistedUsers = {};
+try {
+  persistedUsers = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
+} catch (err) {
+  persistedUsers = {};
+}
+const users = new Map(Object.entries(persistedUsers));
+const loginAttempts = new Map();
+
+function saveUsers() {
+  fs.writeFileSync(USERS_FILE, JSON.stringify(Object.fromEntries(users), null, 2));
+}
 /* token -> ServerResponse[] */
 const listeners = new Map();
 /* token -> { name, role, boardId, cardId, x, y, ts } */
 const cursors = new Map();
+/* token -> { focus: Map, typing: Map } */
+const focusState = { focus: new Map(), typing: new Map() };
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -76,18 +90,30 @@ async function readBody(req) {
 function auth(req) {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const token = url.searchParams.get('token') || (req.headers.authorization || '').replace(/^Bearer /, '');
-  return { token, user: users.get(token) };
+  let user = users.get(token);
+  if (user?.expires && user.expires < Date.now()) {
+    users.delete(token);
+    saveUsers();
+    user = null;
+  }
+  return { token, user };
 }
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
 
   if (url.pathname === '/api/login' && req.method === 'POST') {
+    const ip = req.socket.remoteAddress || 'unknown';
+    const recent = (loginAttempts.get(ip) || []).filter((t) => Date.now() - t < 60000);
+    if (recent.length >= 10) return send(res, 429, { error: 'Too many attempts' });
+    recent.push(Date.now());
+    loginAttempts.set(ip, recent);
     const { name } = await readBody(req);
     const clean = String(name || 'Guest').trim().slice(0, 40) || 'Guest';
     const token = crypto.randomBytes(16).toString('hex');
     const user = { id: `u_${crypto.randomBytes(5).toString('hex')}`, name: clean, role: users.size === 0 ? 'owner' : 'member' };
     users.set(token, user);
+    saveUsers();
     return send(res, 200, { token, user, state });
   }
 
@@ -99,8 +125,14 @@ const server = http.createServer(async (req, res) => {
     const { name, role } = await readBody(req);
     const chosen = role === 'viewer' ? 'viewer' : 'member';
     const newToken = crypto.randomBytes(16).toString('hex');
-    const user = { id: `u_${crypto.randomBytes(5).toString('hex')}`, name: String(name || 'Guest').slice(0, 40), role: chosen };
+    const user = {
+      id: `u_${crypto.randomBytes(5).toString('hex')}`,
+      name: String(name || 'Guest').slice(0, 40),
+      role: chosen,
+      expires: Date.now() + 7 * 24 * 60 * 60 * 1000,
+    };
     users.set(newToken, user);
+    saveUsers();
     return send(res, 200, { token: newToken, user });
   }
 
@@ -116,9 +148,76 @@ const server = http.createServer(async (req, res) => {
     if (user.role === 'viewer') return send(res, 403, { error: 'Viewers cannot edit' });
     const body = await readBody(req);
     if (!body.state || !Array.isArray(body.state.boards)) return send(res, 400, { error: 'Invalid state' });
+    const roles = state?.boardRoles || {};
+    const restricted = body.state.boards.find((b) => roles[b.id]?.[user.id] === 'viewer');
+    if (restricted) return send(res, 403, { error: `You have view-only access to ${restricted.title}` });
     state = body.state;
+    if (!state.boardRoles) state.boardRoles = roles;
     saveData();
     broadcast('state', state, token);
+    return send(res, 200, { ok: true });
+  }
+
+  if (url.pathname === '/api/backup' && req.method === 'GET') {
+    const { user } = auth(req);
+    if (!user || user.role !== 'owner') return send(res, 403, { error: 'Owner only' });
+    return send(res, 200, { state, users: Object.fromEntries(users) });
+  }
+
+  if (url.pathname === '/api/restore' && req.method === 'POST') {
+    const { user } = auth(req);
+    if (!user || user.role !== 'owner') return send(res, 403, { error: 'Owner only' });
+    const body = await readBody(req);
+    if (!body.state || !Array.isArray(body.state.boards)) return send(res, 400, { error: 'Invalid backup' });
+    state = body.state;
+    if (body.users && typeof body.users === 'object') {
+      users.clear();
+      Object.entries(body.users).forEach(([token, u]) => users.set(token, u));
+      saveUsers();
+    }
+    saveData();
+    broadcast('state', state);
+    return send(res, 200, { ok: true });
+  }
+
+  if (url.pathname === '/api/permissions' && req.method === 'POST') {
+    const { user } = auth(req);
+    if (!user || user.role !== 'owner') return send(res, 403, { error: 'Owner only' });
+    const body = await readBody(req);
+    state.boardRoles ||= {};
+    state.boardRoles[body.boardId] ||= {};
+    state.boardRoles[body.boardId][body.userId] = body.role === 'viewer' ? 'viewer' : 'member';
+    saveData();
+    broadcast('state', state);
+    return send(res, 200, { ok: true });
+  }
+
+  const publicMatch = url.pathname.match(/^\/api\/public\/boards\/([^/]+)$/);
+  if (publicMatch && req.method === 'GET') {
+    const board = state?.boards?.find((b) => b.id === publicMatch[1]);
+    if (!board) return send(res, 404, { error: 'Board not found' });
+    return send(res, 200, { board });
+  }
+
+  if ((url.pathname === '/api/focus' || url.pathname === '/api/typing') && req.method === 'POST') {
+    const { token, user } = auth(req);
+    if (!user) return send(res, 401, { error: 'Login required' });
+    const body = await readBody(req);
+    const key = url.pathname === '/api/focus' ? 'focus' : 'typing';
+    if (!focusState[key]) focusState[key] = new Map();
+    focusState[key].set(token, {
+      name: user.name,
+      boardId: body.boardId || '',
+      cardId: body.cardId || '',
+      ts: Date.now(),
+    });
+    if (key === 'typing') {
+      setTimeout(() => {
+        focusState.typing.delete(token);
+        broadcast('focus', { focus: focusState.focus || {}, typing: focusState.typing }, token);
+      }, 4000);
+    }
+    broadcast('focus', { focus: focusState.focus || {}, typing: focusState.typing }, token);
     return send(res, 200, { ok: true });
   }
 
@@ -151,6 +250,7 @@ const server = http.createServer(async (req, res) => {
     res.write(`event: state\ndata: ${JSON.stringify(state)}\n\n`);
     res.write(`event: presence\ndata: ${JSON.stringify(presence())}\n\n`);
     res.write(`event: cursor\ndata: ${JSON.stringify([...cursors.entries()].map(([t, c]) => ({ token: t, ...c })))}\n\n`);
+    res.write(`event: focus\ndata: ${JSON.stringify({ focus: Object.fromEntries(focusState.focus), typing: Object.fromEntries(focusState.typing) })}\n\n`);
     if (!listeners.has(token)) listeners.set(token, []);
     listeners.get(token).push(res);
     broadcastPresence();

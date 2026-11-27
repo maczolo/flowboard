@@ -1,0 +1,13 @@
+{
+  "appId": "com.flowboard.app",
+  "appName": "Flowboard",
+  "webDir": ".",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": ["badge", "sound", "alert"]
+    }
+  }
+}

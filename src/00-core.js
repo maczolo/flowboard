@@ -301,6 +301,7 @@
     link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
     heart: '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>',
     repeat: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.55-1.1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.1a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
     undo: '<path d="M3 7v6h6"/><path d="M3.5 13a9 9 0 1 0 2.1-6.4L3 9"/>',
     redo: '<path d="M21 7v6h-6"/><path d="M20.5 13a9 9 0 1 1-2.1-6.4L21 9"/>',
     help: '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
@@ -383,6 +384,7 @@
     });
     return {
       id: uid('b'),
+      workspaceId: ui.workspaceId,
       title: starter.title,
       bg: starter.bg,
       starred: false,
@@ -740,7 +742,9 @@
       lastSeen: t,
     };
 
-    return { version: STATE_VERSION, boards: [launch, website, personal], starters: [], activeBoardId: null };
+    const workspace = { id: 'ws_default', title: 'My Workspace', createdAt: Date.now() };
+    [launch, website, personal].forEach((b) => (b.workspaceId = workspace.id));
+    return { version: STATE_VERSION, workspaces: [workspace], boards: [launch, website, personal], starters: [], activeBoardId: null };
   }
 
   /* ------------------------------ store ------------------------------ */
@@ -753,6 +757,12 @@
     if (!data || !Array.isArray(data.boards)) return null;
     data.version = STATE_VERSION;
     data.starters ||= [];
+    if (!Array.isArray(data.workspaces) || !data.workspaces.length) {
+      data.workspaces = [{ id: uid('ws'), title: 'My Workspace', createdAt: Date.now() }];
+    }
+    data.boards.forEach((b) => {
+      if (!b.workspaceId || !data.workspaces.some((w) => w.id === b.workspaceId)) b.workspaceId = data.workspaces[0].id;
+    });
     data.boards.forEach((b) => {
       b.labels ||= [];
       b.members ||= [];
@@ -830,6 +840,9 @@
           else if ((rc.updatedAt || 0) > (lc.updatedAt || 0)) {
             ll.cards[ll.cards.indexOf(lc)] = rc;
           }
+          if (lc && (lc.updatedAt || 0) !== (rc.updatedAt || 0) && !ui.conflicts.some((c) => c.cardId === rc.id)) {
+            ui.conflicts.push({ cardId: rc.id, boardId: rb.id, title: rc.title, local: lc, remote: rc });
+          }
         });
       });
       const acts = new Map([...(lb.activity || []), ...(rb.activity || [])].map((a) => [a.id, a]));
@@ -852,6 +865,7 @@
   let state = loadState() || makeSeed();
 
   const ui = {
+    workspaceId: state.workspaces?.[0]?.id || null,
     view: 'home',
     boardId: null,
     q: '',
@@ -867,8 +881,12 @@
     expandedLists: new Set(),
     presentation: false,
     online: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
+    publicShare: false,
+    conflicts: [],
     server: { url: '', token: '', user: null, connected: false, source: null, presence: [] },
     remoteCursors: new Map(),
+    remoteFocus: {},
+    remoteTyping: {},
   };
 
   try {
@@ -1095,6 +1113,54 @@
     if (changed) save();
   }
 
+  function loadSettings() {
+    try {
+      return {
+        theme: JSON.parse(localStorage.getItem('flowboard.settings') || '{}'),
+        ai: JSON.parse(localStorage.getItem('flowboard.ai') || '{}'),
+      };
+    } catch (err) {
+      return { theme: {}, ai: {} };
+    }
+  }
+
+  function postCollab(kind, cardId) {
+    if (!ui.server.connected || !ui.server.token) return;
+    fetch(`${ui.server.url}/api/${kind}?token=${encodeURIComponent(ui.server.token)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ boardId: ui.boardId, cardId }),
+    }).catch(() => {});
+  }
+
+  function applyThemeSettings() {
+    const s = loadSettings().theme;
+    const root = document.documentElement;
+    root.style.setProperty('--accent', s.accent || '');
+    root.style.setProperty('--radius', s.radius ? `${s.radius}px` : '');
+  }
+
+  async function aiComplete(prompt) {
+    const { ai } = loadSettings();
+    if (!ai.key || !ai.endpoint) return null;
+    try {
+      const res = await fetch(`${ai.endpoint.replace(/\/$/, '')}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ai.key}` },
+        body: JSON.stringify({
+          model: ai.model || 'gpt-4o-mini',
+          messages: [{ role: 'user', content: prompt }],
+          temperature: 0.4,
+        }),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data.choices?.[0]?.message?.content?.trim() || null;
+    } catch (err) {
+      return null;
+    }
+  }
+
   function recordSnapshots() {
     const today = toISODate(Date.now());
     state.boards.forEach((board) => {
@@ -1140,11 +1206,15 @@
           if (!card.remind || !card.due || card.dueDone || card.archived || card.remindedOn === today) return;
           if (startOfDay(card.due) > todayStart() + DAY) return;
           card.remindedOn = today;
+          const payload = {
+            type: 'notify',
+            title: 'Flowboard reminder',
+            body: `${card.title} is ${dueState(card) === 'overdue' ? 'overdue' : `due ${fmtDue(card.due).toLowerCase()}`} · ${board.title}`,
+            tag: card.id,
+          };
           try {
-            new Notification('Flowboard reminder', {
-              body: `${card.title} is ${dueState(card) === 'overdue' ? 'overdue' : `due ${fmtDue(card.due).toLowerCase()}`} · ${board.title}`,
-              tag: card.id,
-            });
+            if (navigator.serviceWorker?.controller) navigator.serviceWorker.controller.postMessage(payload);
+            else new Notification(payload.title, { body: payload.body, tag: payload.tag });
           } catch (err) {
             /* notifications can be blocked by the browser */
           }
@@ -1202,6 +1272,7 @@
   }
 
   /* ------------------------------ filters ------------------------------ */
+  const visibleBoards = () => state.boards.filter((b) => !ui.workspaceId || b.workspaceId === ui.workspaceId);
   const visibleLists = (board) => board.lists.filter((l) => !l.archived);
   const isSnoozed = (card) => !!card.snoozedUntil && card.snoozedUntil > Date.now();
   const visibleCards = (list) => list.cards.filter((c) => !c.archived && !isSnoozed(c));

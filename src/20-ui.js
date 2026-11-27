@@ -51,6 +51,22 @@
     $('[data-sel-count]', bar).textContent = ui.selection.size;
   }
 
+  /* ------------------------------ collaboration indicators ------------------------------ */
+  function renderCollabIndicators() {
+    $$('.collab-indicator').forEach((el) => el.remove());
+    if (!ui.modal) return;
+    const id = ui.modal.cardId;
+    const notes = [
+      ...Object.values(ui.remoteFocus || {}).filter((f) => f.cardId === id).map((f) => `${f.name} is viewing`),
+      ...Object.values(ui.remoteTyping || {}).filter((t) => t.cardId === id).map((t) => `${t.name} is typing…`),
+    ];
+    if (!notes.length) return;
+    const el = document.createElement('div');
+    el.className = 'collab-indicator';
+    el.textContent = notes.join(' · ');
+    $('.modal-head')?.appendChild(el);
+  }
+
   /* ------------------------------ live cursors ------------------------------ */
   function renderCursors() {
     let layer = $('#cursor-layer');

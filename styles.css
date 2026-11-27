@@ -1346,6 +1346,9 @@ body.presentation .board-head { justify-content: center; }
 .welcome-steps { display: grid; gap: 10px; margin-bottom: 14px; }
 .welcome-steps > div { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border-radius: 10px; background: var(--surface-2); font-size: 13px; }
 .welcome-steps .icon { width: 18px; height: 18px; flex: none; color: var(--accent); }
+.collab-indicator { margin-left: auto; padding: 4px 9px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.workspace-chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--surface); color: var(--text); cursor: pointer; font-size: 13px; font-weight: 700; }
+.workspace-chip .icon { width: 15px; height: 15px; color: var(--accent); }
 
 /* ---------- responsive ---------- */
 @media (max-width: 860px) {

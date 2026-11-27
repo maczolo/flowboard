@@ -207,7 +207,7 @@
 
   function handleAction(action, el, e) {
     const board = activeBoard();
-    if (ui.server.connected && ui.server.user?.role === 'viewer' && !READ_ONLY_ACTIONS.has(action)) {
+    if ((ui.publicShare || (ui.server.connected && ui.server.user?.role === 'viewer')) && !READ_ONLY_ACTIONS.has(action)) {
       toast('Viewers cannot edit this board.');
       return true;
     }
@@ -301,6 +301,14 @@
         openTrelloImportDialog();
         return true;
 
+      case 'new-workspace':
+        openWorkspaceDialog();
+        return true;
+
+      case 'workspace-menu':
+        openWorkspaceMenu(el);
+        return true;
+
       case 'board-starters':
         openStartersDialog();
         return true;
@@ -337,6 +345,10 @@
         deferredInstallPrompt?.prompt?.();
         deferredInstallPrompt = null;
         render();
+        return true;
+
+      case 'settings':
+        openSettingsDialog();
         return true;
 
       case 'shortcuts':

@@ -26,7 +26,9 @@ Treat the load order in `index.html` as the dependency graph. A file may use any
 
 ```js
 state = {
+  workspaces: [{ id, title, createdAt }],
   boards: [{
+    workspaceId,
     id, title, bg, starred, createdAt,
     labels: [{ id, name, color }],
     members: [{ id, name, color }],

@@ -17,6 +17,7 @@
     if (!board) return;
     ui.modal = { boardId: board.id, cardId };
     ui.descPreview = false;
+    postCollab('focus', cardId);
     renderModal();
   }
 
@@ -312,6 +313,7 @@
     const body = $('.modal-body', root);
     if (body) body.scrollTop = prevScroll;
     hydrateBlobs(root);
+    renderCollabIndicators();
 
     const titleEl = $('.modal-title', root);
     if (titleEl) {
@@ -451,7 +453,12 @@
           commentForm.requestSubmit();
         }
       });
+      let lastTyping = 0;
       ta.addEventListener('input', () => {
+        if (Date.now() - lastTyping > 1200) {
+          lastTyping = Date.now();
+          postCollab('typing', card.id);
+        }
         const match = ta.value.slice(0, ta.selectionStart).match(/@([^\s@]*)$/);
         if (!match) {
           if (activePopover?.classList.contains('mention-pop')) closePopover();

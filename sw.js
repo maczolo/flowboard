@@ -29,6 +29,13 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('message', (event) => {
+  const data = event.data;
+  if (data?.type === 'notify') {
+    self.registration.showNotification(data.title || 'Flowboard', { body: data.body || '', tag: data.tag || 'flowboard', icon: './icon.svg' });
+  }
+});
+
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(

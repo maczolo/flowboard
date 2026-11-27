@@ -16,7 +16,7 @@
         <div class="topbar-center">
           <div class="search-box">
             ${icon('search')}
-            <input data-role="search" type="text" placeholder="${searching ? 'Search cards…' : 'Search boards…'}" value="${esc(ui.q)}" aria-label="Search" autocomplete="off" />
+            <input data-role="search" type="text" data-i18n="${searching ? 'search.cards' : 'search.boards'}" placeholder="${searching ? 'Search cards…' : 'Search boards…'}" value="${esc(ui.q)}" aria-label="Search" autocomplete="off" />
             <button class="search-clear" data-action="clear-search" aria-label="Clear search" ${ui.q ? '' : 'hidden'}>${icon('x')}</button>
           </div>
         </div>
@@ -49,7 +49,7 @@
   }
 
   function renderSearchResults() {
-    const groups = state.boards
+    const groups = visibleBoards()
       .map((board) => ({
         board,
         cards: board.lists.flatMap((l) => l.cards).filter((c) => !c.archived && cardMatches(board, c)),
@@ -84,10 +84,12 @@
         <div id="search-results-slot">${q ? renderSearchResults() : ''}</div>
         <div class="home-head">
           <div>
-            <h1>Your boards</h1>
-            <p>${state.boards.length} board${state.boards.length === 1 ? '' : 's'} · changes sync across every open tab</p>
+            <h1 data-i18n="home.title">Your boards</h1>
+            <p>${visibleBoards().length} board${visibleBoards().length === 1 ? '' : 's'} · ${esc(state.workspaces.find((w) => w.id === ui.workspaceId)?.title || 'Workspace')}</p>
           </div>
           <div class="home-actions">
+            <button class="workspace-chip" data-action="workspace-menu" title="Switch workspace">${icon('folder')}<span>${esc(state.workspaces.find((w) => w.id === ui.workspaceId)?.title || 'Workspace')}</span>${icon('chevron')}</button>
+            <button class="btn ghost sm" data-action="new-workspace">${icon('plus')} Workspace</button>
             <button class="btn ghost sm" data-action="import-trello" title="Import a Trello JSON export">${icon('folder')} Import Trello</button>
             <button class="btn ghost sm" data-action="board-starters" title="Create a board from a starter">${icon('inbox')} From template</button>
             <button class="btn ghost sm" data-action="export-all" title="Download all boards as JSON">${icon('download')} Export all</button>
@@ -95,7 +97,7 @@
           </div>
         </div>
         <div class="board-grid">
-          ${state.boards.map(boardTile).join('')}
+          ${visibleBoards().map(boardTile).join('')}
           <button class="board-tile new" data-action="new-board">${icon('plus')}<span>Create board</span></button>
         </div>
         <p class="empty-state" id="homeEmpty" hidden>No boards match your search.</p>
@@ -376,4 +378,5 @@
     renderSelectionBar();
     hydrateBlobs();
     renderCursors();
+    applyI18n();
   }

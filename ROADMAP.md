@@ -51,6 +51,16 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Storage schema versioning and migrations (`normalizeState`)
 - [x] Progressive rendering for lists over 150 cards
 
+## Step 10 — Platforms & workspaces
+- [x] Workspaces created before boards; boards belong to a workspace; switch/create/rename/delete
+- [x] Optional AI endpoint settings + offline fallback
+- [x] Custom accent/radius themes and minimal i18n (EN/ES/FR)
+- [x] Server hardening: persisted users, expiring invites, rate limits, board roles, backup/restore
+- [x] Public read-only board links
+- [x] System notifications via service worker; focus/typing presence indicators
+- [x] Offline conflict review UI (keep mine / use theirs)
+- [x] Capacitor config and native integration guide
+
 ## Step 9 — Deeper workflows
 - [x] Historical analytics snapshots (daily card/done counts, sparkline)
 - [x] Time reports with CSV export

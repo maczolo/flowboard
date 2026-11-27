@@ -126,7 +126,7 @@
       if (e.button !== undefined && e.button !== 0) return;
       // Swimlanes duplicate list/card nodes, so DOM-based drops are disabled there.
       if (ui.swimlane && ui.viewMode === 'board') return;
-      if (ui.server.connected && ui.server.user?.role === 'viewer') return;
+      if (ui.publicShare || (ui.server.connected && ui.server.user?.role === 'viewer')) return;
       const grip = e.target.closest('[data-drag-list]');
       if (grip) {
         beginListDrag(e, grip);
@@ -320,12 +320,32 @@
   });
 
   /* ------------------------------ init ------------------------------ */
+  applyThemeSettings();
+  const shareId = new URLSearchParams(location.search).get('share');
+  if (shareId) {
+    const origin = location.protocol === 'file:' ? 'http://localhost:3000' : location.origin;
+    fetch(`${origin}/api/public/boards/${encodeURIComponent(shareId)}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('not found'))))
+      .then((data) => {
+        state = normalizeState({ version: 2, boards: [data.board] });
+        ui.publicShare = true;
+        ui.view = 'board';
+        ui.boardId = data.board.id;
+        render();
+        toast('Viewing a shared board (read-only)');
+      })
+      .catch(() => toast('Shared board is unavailable — is the server running?'));
+  }
   applyViewFromHash();
   recordSnapshots();
   render();
   hydrateBlobs();
   try {
-    if (ui.view === 'home' && !localStorage.getItem('flowboard.toured')) openWelcomeDialog();
+    if (!localStorage.getItem('flowboard.workspaceSetup')) {
+      openWorkspaceSetup();
+    } else if (ui.view === 'home' && !localStorage.getItem('flowboard.toured')) {
+      openWelcomeDialog();
+    }
   } catch (err) {
     /* ignore */
   }

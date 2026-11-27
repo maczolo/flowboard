@@ -156,6 +156,7 @@
               const now = Date.now();
               const newBoard = {
                 id: uid('b'),
+                workspaceId: ui.workspaceId,
                 title,
                 bg: chosen.bg,
                 bgColor: chosen.bgColor,
@@ -224,6 +225,7 @@
       { label: 'Custom fields…', icon: 'align', onSelect: () => openFieldsDialog(board) },
       { label: 'Automation rules…', icon: 'activity', onSelect: () => openRulesDialog(board) },
       { label: 'AI board summary', icon: 'activity', onSelect: () => openAISummary(board) },
+      { label: 'Share read-only link', icon: 'link', onSelect: () => openShareDialog(board) },
       { label: 'Export board (JSON)', icon: 'download', onSelect: () => exportBoard(board).catch(() => toast('Could not export this board.')) },
       { label: 'Import board (JSON)', icon: 'folder', onSelect: () => pickBoardFile() },
       { sep: true },
@@ -315,6 +317,7 @@
       if (!raw || !Array.isArray(raw.lists)) continue;
       const board = JSON.parse(JSON.stringify(raw));
       board.id = uid('b');
+      board.workspaceId = ui.workspaceId;
       board.title = String(board.title || 'Imported board');
       board.labels = Array.isArray(board.labels) ? board.labels : [];
       board.members = Array.isArray(board.members) ? board.members : [];
@@ -919,6 +922,7 @@
        <div class="menu">
          <button class="menu-item" data-ai-desc>${icon('align')}<span>Use suggested description</span></button>
          <button class="menu-item" data-ai-check>${icon('check-square')}<span>Add ${suggestion.steps.length} checklist items</span></button>
+         <button class="menu-item" data-ai-ask>${icon('settings')}<span>Ask configured AI</span></button>
        </div>
        <div class="popover-title" style="padding:8px 12px 2px">Preview</div>
        <pre class="ai-preview">${esc(suggestion.desc)}\n\n${suggestion.steps.map((s) => `• ${s}`).join('\n')}</pre>`,
@@ -935,6 +939,22 @@
             render();
             renderModal();
             toast('Description updated');
+          });
+          $('[data-ai-ask]', pop).addEventListener('click', async () => {
+            const c = modalContext();
+            if (!c) return;
+            toast('Asking AI…');
+            const result = await aiComplete(`Card: ${c.card.title}\nCurrent description: ${c.card.desc || '(none)'}\nWrite a concise description followed by a checklist (one item per line, prefixed with -).`);
+            if (!result) {
+              toast('No AI endpoint configured — using offline suggestions.');
+              return;
+            }
+            c.card.desc = result;
+            logCard(c.card, 'AI rewrote the description', 'activity');
+            closePopover();
+            save('AI description applied');
+            render();
+            renderModal();
           });
           $('[data-ai-check]', pop).addEventListener('click', () => {
             const c = modalContext();
@@ -1185,6 +1205,253 @@
     );
   }
 
+  /* ------------------------------ sync conflicts ------------------------------ */
+  function openConflictsDialog() {
+    const paint = () => {
+      if (!ui.conflicts.length) return toast('No sync conflicts to review.');
+      openDialog(
+        `<h2>Sync conflicts</h2>
+         <p>These cards changed in two places. Choose which version to keep.</p>
+         <div class="template-list">
+           ${ui.conflicts.map((c) => `<div class="template-row">${icon('alert')}<span class="grow"><strong>${esc(c.title)}</strong><small>Mine: ${timeAgo(c.local.updatedAt)} · Theirs: ${timeAgo(c.remote.updatedAt)}</small></span>
+             <button class="btn sm" data-keep-mine="${c.cardId}">Keep mine</button>
+             <button class="btn sm" data-use-theirs="${c.cardId}">Use theirs</button></div>`).join('')}
+         </div>
+         <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+        {
+          onMount(dialog) {
+            const resolve = (id, chooseRemote) => {
+              const conflict = ui.conflicts.find((c) => c.cardId === id);
+              if (!conflict) return;
+              const board = state.boards.find((b) => b.id === conflict.boardId);
+              const list = board?.lists.find((l) => l.cards.some((c) => c.id === id));
+              if (list) {
+                const index = list.cards.findIndex((c) => c.id === id);
+                const version = JSON.parse(JSON.stringify(chooseRemote ? conflict.remote : conflict.local));
+                version.updatedAt = Date.now();
+                list.cards[index] = version;
+              }
+              ui.conflicts = ui.conflicts.filter((c) => c.cardId !== id);
+              save('Conflict resolved');
+              render();
+              dialog.remove();
+              if (ui.conflicts.length) openConflictsDialog();
+            };
+            $$('[data-keep-mine]', dialog).forEach((b) => b.addEventListener('click', () => resolve(b.dataset.keepMine, false)));
+            $$('[data-use-theirs]', dialog).forEach((b) => b.addEventListener('click', () => resolve(b.dataset.useTheirs, true)));
+          },
+        }
+      );
+    };
+    paint();
+  }
+
+  /* ------------------------------ public share ------------------------------ */
+  function openShareDialog(board) {
+    const origin = location.protocol === 'file:' ? 'http://localhost:3000' : location.origin;
+    const link = `${origin}/?share=${encodeURIComponent(board.id)}`;
+    openDialog(
+      `<h2>Share board</h2>
+       <p>Anyone with this link can view the board in read-only mode (requires the collaboration server).</p>
+       <div class="field"><label for="shareLink">Read-only link</label><input id="shareLink" data-share-link readonly value="${esc(link)}" /></div>
+       <div class="dialog-actions"><button class="btn ghost" data-copy-share>Copy link</button><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          $('[data-copy-share]', dialog).addEventListener('click', async () => {
+            try {
+              await navigator.clipboard.writeText($('[data-share-link]', dialog).value);
+              toast('Share link copied');
+            } catch (err) {
+              $('[data-share-link]', dialog).select();
+              toast('Select the link to copy it.');
+            }
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ settings ------------------------------ */
+  function openSettingsDialog() {
+    const { theme, ai } = loadSettings();
+    openDialog(
+      `<h2>Settings</h2>
+       <p>Appearance and AI are stored only in this browser.</p>
+       <div class="field"><label for="langSelect">Language</label><select id="langSelect" data-language>
+         <option value="en" ${currentLang === 'en' ? 'selected' : ''}>English</option>
+         <option value="es" ${currentLang === 'es' ? 'selected' : ''}>Español</option>
+         <option value="fr" ${currentLang === 'fr' ? 'selected' : ''}>Français</option>
+       </select></div>
+       <div class="popover-title" style="padding:8px 0 6px">Appearance</div>
+       <div class="field"><label for="accentColor">Accent colour</label><input id="accentColor" type="color" data-setting-accent value="${esc(theme.accent || '#5b5bd6')}" /></div>
+       <div class="field"><label for="radiusRange">Corner radius: <span data-radius-label>${esc(theme.radius || 12)}px</span></label><input id="radiusRange" type="range" min="0" max="24" value="${esc(theme.radius || 12)}" data-setting-radius /></div>
+       <div class="popover-title" style="padding:8px 0 6px">AI assistant (OpenAI-compatible endpoint)</div>
+       <div class="field"><label for="aiEndpoint">Endpoint</label><input id="aiEndpoint" data-ai-endpoint value="${esc(ai.endpoint || '')}" placeholder="https://api.openai.com/v1" /></div>
+       <div class="field"><label for="aiModel">Model</label><input id="aiModel" data-ai-model value="${esc(ai.model || 'gpt-4o-mini')}" /></div>
+       <div class="field"><label for="aiKey">API key</label><input id="aiKey" type="password" data-ai-key value="${esc(ai.key || '')}" placeholder="sk-..." /></div>
+       <p class="empty-note">Leave the key empty to use the built-in offline suggestions.</p>
+       <div class="dialog-actions"><button class="btn ghost" data-reset-settings>Reset</button><button class="btn primary" data-save-settings>Save</button></div>`,
+      {
+        onMount(dialog, close) {
+          $('[data-language]', dialog).addEventListener('change', (e) => setLanguage(e.target.value));
+          $('[data-setting-radius]', dialog).addEventListener('input', (e) => {
+            $('[data-radius-label]', dialog).textContent = `${e.target.value}px`;
+          });
+          $('[data-save-settings]', dialog).addEventListener('click', () => {
+            try {
+              localStorage.setItem('flowboard.settings', JSON.stringify({
+                accent: $('[data-setting-accent]', dialog).value,
+                radius: Number($('[data-setting-radius]', dialog).value),
+              }));
+              localStorage.setItem('flowboard.ai', JSON.stringify({
+                endpoint: $('[data-ai-endpoint]', dialog).value.trim(),
+                model: $('[data-ai-model]', dialog).value.trim() || 'gpt-4o-mini',
+                key: $('[data-ai-key]', dialog).value.trim(),
+              }));
+            } catch (err) {
+              /* storage optional */
+            }
+            applyThemeSettings();
+            close();
+            toast('Settings saved');
+          });
+          $('[data-reset-settings]', dialog).addEventListener('click', () => {
+            try {
+              localStorage.removeItem('flowboard.settings');
+              localStorage.removeItem('flowboard.ai');
+            } catch (err) { /* ignore */ }
+            applyThemeSettings();
+            close();
+            toast('Settings reset');
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ workspaces ------------------------------ */
+  function activeWorkspace() {
+    return state.workspaces.find((w) => w.id === ui.workspaceId) || state.workspaces[0];
+  }
+
+  function createWorkspace(title) {
+    const clean = String(title || '').trim();
+    if (!clean) return null;
+    const ws = { id: uid('ws'), title: clean, createdAt: Date.now() };
+    state.workspaces.push(ws);
+    ui.workspaceId = ws.id;
+    save('Workspace created');
+    render();
+    toast(`Workspace “${clean}” created`);
+    return ws;
+  }
+
+  function openWorkspaceDialog(workspace = null) {
+    openDialog(
+      `<h2>${workspace ? 'Rename workspace' : 'New workspace'}</h2>
+       <p>Workspaces keep separate boards together. Boards belong to one workspace.</p>
+       <div class="field"><label for="workspaceTitle">Name</label><input id="workspaceTitle" data-workspace-title value="${esc(workspace?.title || '')}" placeholder="e.g. Product team" maxlength="50" /></div>
+       <div class="dialog-actions"><button class="btn ghost" data-close>Cancel</button><button class="btn primary" data-save-workspace>${workspace ? 'Save' : 'Create workspace'}</button></div>`,
+      {
+        onMount(dialog, close) {
+          const input = $('[data-workspace-title]', dialog);
+          input.focus();
+          input.select();
+          const submit = () => {
+            const title = input.value.trim();
+            if (!title) return input.focus();
+            if (workspace) {
+              workspace.title = title;
+              save('Workspace renamed');
+              close();
+              render();
+            } else {
+              createWorkspace(title);
+              close();
+            }
+          };
+          $('[data-save-workspace]', dialog).addEventListener('click', submit);
+          input.addEventListener('keydown', (e) => e.key === 'Enter' && submit());
+        },
+      }
+    );
+  }
+
+  function openWorkspaceMenu(anchor) {
+    const current = activeWorkspace();
+    openMenu(anchor, [
+      ...state.workspaces.map((w) => ({
+        label: `${w.id === current?.id ? '✓ ' : ''}${w.title}`,
+        icon: 'folder',
+        onSelect: () => {
+          ui.workspaceId = w.id;
+          ui.view = 'home';
+          ui.selection.clear();
+          render();
+        },
+      })),
+      { sep: true },
+      { label: 'New workspace', icon: 'plus', onSelect: () => openWorkspaceDialog() },
+      { label: 'Rename this workspace', icon: 'edit', onSelect: () => current && openWorkspaceDialog(current) },
+      {
+        label: 'Delete this workspace',
+        icon: 'trash',
+        danger: true,
+        onSelect: async () => {
+          if (state.workspaces.length <= 1) return toast('Keep at least one workspace.');
+          const ok = await confirmDialog({
+            title: `Delete “${current.title}”?`,
+            message: 'Its boards will move to the first other workspace.',
+            confirmText: 'Delete workspace',
+          });
+          if (!ok) return;
+          const target = state.workspaces.find((w) => w.id !== current.id);
+          state.boards.forEach((b) => {
+            if (b.workspaceId === current.id) b.workspaceId = target.id;
+          });
+          state.workspaces = state.workspaces.filter((w) => w.id !== current.id);
+          ui.workspaceId = target.id;
+          save('Workspace deleted');
+          render();
+        },
+      },
+    ]);
+  }
+
+  function openWorkspaceSetup() {
+    const ws = activeWorkspace();
+    openDialog(
+      `<h2>Create your workspace</h2>
+       <p>Give your boards a home. You can add more workspaces later.</p>
+       <div class="field"><label for="setupWorkspace">Workspace name</label><input id="setupWorkspace" data-setup-workspace value="My Workspace" maxlength="50" /></div>
+       <div class="dialog-actions"><button class="btn primary" data-setup-save>Create workspace</button></div>`,
+      {
+        onMount(dialog, close) {
+          const input = $('[data-setup-workspace]', dialog);
+          input.focus();
+          input.select();
+          $('[data-setup-save]', dialog).addEventListener('click', () => {
+            const title = input.value.trim() || 'My Workspace';
+            if (ws) ws.title = title;
+            else createWorkspace(title);
+            try {
+              localStorage.setItem('flowboard.workspaceSetup', '1');
+            } catch (err) { /* ignore */ }
+            save('Workspace ready');
+            close();
+            render();
+            toast(`Welcome to ${title}`);
+            try {
+              if (!localStorage.getItem('flowboard.toured')) openWelcomeDialog();
+            } catch (err) {
+              /* ignore */
+            }
+          });
+        },
+      }
+    );
+  }
+
   /* ------------------------------ welcome ------------------------------ */
   function openWelcomeDialog() {
     openDialog(
@@ -1262,7 +1529,7 @@
           }),
       }));
     return {
-      id: uid('b'), title: data.name || 'Imported board', bg: 'slate', starred: false, createdAt: now,
+      id: uid('b'), workspaceId: ui.workspaceId, title: data.name || 'Imported board', bg: 'slate', starred: false, createdAt: now,
       labels, members, lists, activity: [{ id: uid('a'), ts: now, icon: 'folder', text: 'Board imported from Trello' }],
       lastSeen: now, templates: [], fields: [], rules: [], savedFilters: [], savedViews: [], macros: [], history: [],
     };
@@ -1665,8 +1932,11 @@
       { label: 'Snoozed cards', icon: 'clock', run: () => board && openSnoozedDialog() },
       { label: 'Toggle presentation mode', icon: 'image', run: () => board && handleAction('presentation', document.body) },
       { label: 'Export calendar (.ics)', icon: 'calendar', run: () => board && exportCalendar(board) },
+      { label: 'Share read-only link', icon: 'link', run: () => board && openShareDialog(board) },
       { label: 'Export all boards', icon: 'download', run: () => exportAllBoards().catch(() => toast('Export failed.')) },
       { label: 'Shared workspace', icon: 'users', run: () => openConnectDialog() },
+      { label: 'Review sync conflicts', icon: 'alert', run: () => openConflictsDialog() },
+      { label: 'Settings', icon: 'settings', run: () => openSettingsDialog() },
       { label: 'Keyboard shortcuts', icon: 'help', run: () => openShortcutsDialog() },
       ...(ui.modal && board?.macros ? board.macros.map((m) => ({
         label: `Run macro: ${m.name}`,
@@ -1756,6 +2026,16 @@
       try {
         ui.server.presence = JSON.parse(e.data);
         render();
+      } catch (err) {
+        /* ignore */
+      }
+    });
+    source.addEventListener('focus', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        ui.remoteFocus = data.focus || {};
+        ui.remoteTyping = data.typing || {};
+        renderCollabIndicators();
       } catch (err) {
         /* ignore */
       }
