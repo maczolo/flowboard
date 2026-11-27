@@ -166,6 +166,18 @@
                 <button class="btn ghost sm" data-action="card-links" style="margin-top:6px">${icon('plus')} Link a card</button>
               </section>
 
+              ${
+                board.approvalRequired
+                  ? `<section>
+                      <div class="section-title">${icon('check')} Approvals</div>
+                      <div class="approval-list">
+                        ${board.members.map((m) => `<button class="approval ${(card.approvals || []).includes(m.id) ? 'approved' : ''}" data-action="toggle-approval" data-member-id="${m.id}">${avatar(m, 22)}<span>${esc(m.name)}</span>${(card.approvals || []).includes(m.id) ? icon('check') : ''}</button>`).join('')}
+                      </div>
+                      ${!(card.approvals || []).length ? '<p class="empty-note">This board requires approval before a card is considered done.</p>' : ''}
+                    </section>`
+                  : ''
+              }
+
               <section>
                 <div class="section-title">${icon('heart')} Votes & reactions</div>
                 <div class="vote-row">
@@ -236,22 +248,27 @@
                 <div class="comments">
                   ${
                     card.comments.length
-                      ? card.comments
-                          .map(
-                            (c) => `<div class="comment">
-                        ${authorAvatar(board, c.author)}
-                        <div class="comment-body">
-                          <div class="comment-head">
-                            <span class="comment-author">${esc(c.author)}</span>
-                            <span class="comment-time">${timeAgo(c.ts)}</span>
-                            <button class="icon-btn small remove-item" data-action="remove-comment" data-comment-id="${c.id}" aria-label="Delete comment" style="margin-left:auto">${icon('x')}</button>
-                          </div>
-                          <div class="comment-text markdown">${markdownToHtml(c.text, board)}</div>
-                          ${reactionsHtml(c.reactions, 'comment', c.id)}
-                        </div>
-                      </div>`
-                          )
-                          .join('')
+                      ? (() => {
+                          const renderComment = (c, depth = 0) => {
+                            const replies = card.comments.filter((r) => r.parentId === c.id);
+                            return `<div class="comment ${c.resolved ? 'resolved' : ''}" style="margin-left:${depth * 22}px">
+                              ${authorAvatar(board, c.author)}
+                              <div class="comment-body">
+                                <div class="comment-head">
+                                  <span class="comment-author">${esc(c.author)}</span>
+                                  <span class="comment-time">${timeAgo(c.ts)}</span>
+                                  ${c.resolved ? '<span class="resolved-tag">resolved</span>' : ''}
+                                  <button class="icon-btn small" data-action="reply-comment" data-comment-id="${c.id}" title="Reply" aria-label="Reply">${icon('message')}</button>
+                                  <button class="icon-btn small" data-action="resolve-comment" data-comment-id="${c.id}" title="Resolve" aria-label="Resolve">${icon('check')}</button>
+                                  <button class="icon-btn small remove-item" data-action="remove-comment" data-comment-id="${c.id}" aria-label="Delete comment" style="margin-left:auto">${icon('x')}</button>
+                                </div>
+                                <div class="comment-text markdown">${markdownToHtml(c.text, board)}</div>
+                                ${reactionsHtml(c.reactions, 'comment', c.id)}
+                              </div>
+                            </div>${replies.map((r) => renderComment(r, depth + 1)).join('')}`;
+                          };
+                          return card.comments.filter((c) => !c.parentId).map((c) => renderComment(c)).join('');
+                        })()
                       : '<div class="empty-note">No comments yet. Start the conversation.</div>'
                   }
                 </div>
@@ -259,8 +276,8 @@
                   ${authorAvatar(board, 'You')}
                   <div class="composer">
                     ${markdownToolbarHtml()}
-                    <textarea data-role="comment-input" placeholder="Write a comment…" rows="2" aria-label="Comment"></textarea>
-                    <div class="composer-actions"><button class="btn primary sm" type="submit">Comment</button></div>
+                    <textarea data-role="comment-input" placeholder="${ui.commentReply ? 'Write a reply…' : 'Write a comment…'}" rows="2" aria-label="Comment"></textarea>
+                    <div class="composer-actions">${ui.commentReply ? `<button class="btn ghost sm" type="button" data-action="cancel-reply">Cancel reply</button>` : ''}<button class="btn primary sm" type="submit">Comment</button></div>
                   </div>
                 </form>
               </section>
@@ -283,6 +300,7 @@
 
             <aside class="modal-side">
               <div class="side-title">Add to card</div>
+              <button class="side-btn" data-action="card-assignee">${icon('user')} ${card.assignee ? `Assignee · ${esc(board.members.find((m) => m.id === card.assignee)?.name || 'Unknown')}` : 'Assign'}</button>
               <button class="side-btn" data-action="card-members">${icon('users')} Members</button>
               <button class="side-btn" data-action="card-labels">${icon('tag')} Labels</button>
               <button class="side-btn" data-action="card-due" ${card.due ? `style="color:${card.dueDone ? 'var(--ok)' : dueState(card) === 'overdue' ? 'var(--danger)' : 'var(--text)'}"` : ''}>
@@ -431,7 +449,8 @@
           }
         }
         const mentions = [...mentionIds];
-        card.comments.push({ id: uid('cm'), author: 'You', text, ts: Date.now(), mentions });
+        card.comments.push({ id: uid('cm'), author: 'You', text, ts: Date.now(), mentions, parentId: ui.commentReply || null, resolved: false });
+        ui.commentReply = null;
         card.updatedAt = Date.now();
         logCard(card, 'You added a comment', 'message');
         logActivity(board, `You commented on “${card.title}”`, 'message');

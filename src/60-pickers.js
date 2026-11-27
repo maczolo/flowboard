@@ -253,6 +253,36 @@
     );
   }
 
+  function openAssigneePicker(anchor) {
+    const ctx = modalContext();
+    if (!ctx) return;
+    const { board, card } = ctx;
+    openPopover(
+      anchor,
+      `<div class="popover-title">Assignee</div>
+       <div class="menu">
+         <button class="menu-item" data-assignee="">${icon('user')}<span>Unassigned</span>${!card.assignee ? icon('check') : ''}</button>
+         ${board.members.map((m) => `<button class="menu-item" data-assignee="${m.id}">${avatar(m, 22)}<span>${esc(m.name)}</span>${card.assignee === m.id ? icon('check') : ''}</button>`).join('')}
+       </div>`,
+      {
+        onMount(pop) {
+          $$('[data-assignee]', pop).forEach((btn) =>
+            btn.addEventListener('click', () => {
+              const id = btn.dataset.assignee || null;
+              card.assignee = id;
+              if (id && !card.members.includes(id)) card.members.push(id);
+              logCard(card, id ? `You assigned this card to ${board.members.find((m) => m.id === id)?.name || 'a member'}` : 'You removed the assignee', 'user');
+              closePopover();
+              save('Assignee updated');
+              render();
+              renderModal();
+            })
+          );
+        },
+      }
+    );
+  }
+
   function openSnoozePicker(anchor) {
     const ctx = modalContext();
     if (!ctx) return;

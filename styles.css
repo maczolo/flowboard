@@ -1351,6 +1351,19 @@ body.presentation .board-head { justify-content: center; }
 .workspace-chip .icon { width: 15px; height: 15px; color: var(--accent); }
 .load-sentinel { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 9px; margin: 4px 0; border: 1px dashed var(--border-strong); border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; font-size: 12px; }
 .load-sentinel:hover { border-color: var(--accent); color: var(--accent); }
+.comment.resolved { opacity: 0.62; }
+.comment.resolved .comment-text { text-decoration: line-through; }
+.resolved-tag { padding: 1px 6px; border-radius: 8px; background: var(--ok-soft); color: var(--ok); font-size: 10px; font-weight: 700; }
+.workload-bar { display: block; height: 6px; margin-top: 4px; border-radius: 4px; background: var(--surface-3); }
+.workload-bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.approval-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.approval { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-2); cursor: pointer; font-size: 12px; }
+.approval.approved { border-color: var(--ok); background: var(--ok-soft); }
+.approval .icon { width: 12px; height: 12px; color: var(--ok); }
+.chat-list { max-height: 45vh; overflow-y: auto; display: grid; gap: 6px; margin-bottom: 10px; }
+.chat-message { padding: 8px 10px; border-radius: 9px; background: var(--surface-2); font-size: 13px; }
+.chat-message strong { color: var(--accent); margin-right: 6px; }
+.chat-message .comment-time { font-size: 10px; color: var(--muted); }
 
 /* ---------- responsive ---------- */
 @media (max-width: 860px) {

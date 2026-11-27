@@ -776,6 +776,8 @@
       b.savedViews ||= [];
       b.macros ||= [];
       b.history ||= [];
+      b.chat ||= [];
+      b.approvalRequired ||= false;
       b.lists.forEach((l) => {
         l.cards ||= [];
         l.cards.forEach((c) => {
@@ -792,6 +794,10 @@
           c.linkTypes ||= {};
           c.reactions ||= {};
           c.votes ||= [];
+          c.parentId ||= null;
+          c.resolved ||= false;
+          c.assignee ||= null;
+          c.approvals ||= [];
         });
       });
     });
@@ -885,6 +891,7 @@
     online: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
     publicShare: false,
     conflicts: [],
+    commentReply: null,
     server: { url: '', token: '', user: null, connected: false, source: null, presence: [] },
     remoteCursors: new Map(),
     remoteFocus: {},

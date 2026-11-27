@@ -610,6 +610,44 @@
         return true;
       }
 
+      case 'toggle-approval': {
+        const ctx = modalContext();
+        if (!ctx) return true;
+        const { card } = ctx;
+        const id = el.dataset.memberId;
+        card.approvals ||= [];
+        const had = card.approvals.includes(id);
+        card.approvals = had ? card.approvals.filter((x) => x !== id) : [...card.approvals, id];
+        logCard(card, had ? 'An approval was withdrawn' : 'A member approved this card', 'check');
+        save(had ? 'Approval withdrawn' : 'Card approved');
+        render();
+        renderModal();
+        return true;
+      }
+
+      case 'reply-comment':
+        ui.commentReply = el.dataset.commentId;
+        renderModal();
+        $('[data-role="comment-input"]')?.focus();
+        return true;
+
+      case 'cancel-reply':
+        ui.commentReply = null;
+        renderModal();
+        return true;
+
+      case 'resolve-comment': {
+        const ctx = modalContext();
+        if (!ctx) return true;
+        const comment = ctx.card.comments.find((c) => c.id === el.dataset.commentId);
+        if (!comment) return true;
+        comment.resolved = !comment.resolved;
+        logCard(ctx.card, comment.resolved ? 'You resolved a comment' : 'You reopened a comment', 'check');
+        save();
+        renderModal();
+        return true;
+      }
+
       case 'toggle-vote': {
         const ctx = modalContext();
         if (!ctx) return true;
@@ -682,6 +720,10 @@
         renderModal();
         return true;
       }
+
+      case 'card-assignee':
+        openAssigneePicker(el);
+        return true;
 
       case 'card-links':
         openLinkPicker(el);

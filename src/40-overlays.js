@@ -100,6 +100,7 @@
     const chosen = {
       bg: board?.bg || BG_KEYS[state.boards.length % BG_KEYS.length],
       bgColor: board?.bgColor || '#6366f1',
+      approvalRequired: !!board?.approvalRequired,
     };
     openDialog(
       `<h2>${editing ? 'Edit board' : 'Create board'}</h2>
@@ -114,6 +115,7 @@
            ${BG_KEYS.map((k) => `<button class="swatch bg-${k}" data-bg="${k}" style="background-image:var(--board-grad)" aria-label="${k}"></button>`).join('')}
          </div>
          <div class="field" style="margin-top:8px"><label for="customBg">Custom colour</label><input id="customBg" type="color" data-bg-color value="${esc(chosen.bgColor)}" /></div>
+         <label class="check-row" style="margin-top:8px"><input type="checkbox" data-approval-required ${chosen.approvalRequired ? 'checked' : ''} /> Require approval before Done</label>
        </div>
        <div class="dialog-actions">
          <button class="btn ghost" data-close>Cancel</button>
@@ -148,6 +150,7 @@
               board.title = title;
               board.bg = chosen.bg;
               board.bgColor = chosen.bgColor;
+              board.approvalRequired = $('[data-approval-required]', dialog).checked;
               logActivity(board, `You updated the board`, 'edit');
               save();
               close();
@@ -160,6 +163,7 @@
                 title,
                 bg: chosen.bg,
                 bgColor: chosen.bgColor,
+                approvalRequired: chosen.approvalRequired,
                 starred: false,
                 createdAt: now,
                 labels: defaultLabels(),
@@ -213,9 +217,11 @@
       },
       { label: 'Duplicate board', icon: 'copy', onSelect: () => duplicateBoard(board) },
       { label: 'Save as starter', icon: 'inbox', onSelect: () => saveAsStarter(board) },
+      { label: 'Board chat', icon: 'message', onSelect: () => openBoardChat(board) },
       { label: 'Daily digest', icon: 'activity', onSelect: () => openDigestDialog(board) },
       { label: 'Board analytics', icon: 'activity', onSelect: () => openAnalyticsDialog(board) },
       { label: 'Time report', icon: 'clock', onSelect: () => openTimeReportDialog(board) },
+      { label: 'Workload', icon: 'users', onSelect: () => openWorkloadDialog(board) },
       { label: 'Command macros…', icon: 'activity', onSelect: () => openMacrosDialog(board) },
       { label: 'Saved views…', icon: 'grid', onSelect: () => openSavedViewsDialog(board) },
       { label: 'Saved filters…', icon: 'filter', onSelect: () => openSavedFilters(board) },
@@ -1403,6 +1409,42 @@
     );
   }
 
+  /* ------------------------------ board chat ------------------------------ */
+  function openBoardChat(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    if (!Array.isArray(board.chat)) board.chat = [];
+    openDialog(
+      `<h2>${esc(board.title)} chat</h2>
+       <p>A quick place for board-level conversation.</p>
+       <div class="chat-list" data-chat-list>
+         ${board.chat.length ? board.chat.map((m) => `<div class="chat-message"><strong>${esc(m.author)}</strong><span class="comment-time">${timeAgo(m.ts)}</span><div>${markdownToHtml(m.text, board)}</div></div>`).join('') : '<p class="empty-note">No messages yet.</p>'}
+       </div>
+       <form class="inline-form" data-chat-form>
+         <input type="text" data-chat-input placeholder="Write a message…" maxlength="500" aria-label="Chat message" />
+         <button class="btn primary sm" type="submit">Send</button>
+       </form>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          const form = $('[data-chat-form]', dialog);
+          const input = $('[data-chat-input]', dialog);
+          form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const text = input.value.trim();
+            if (!text) return;
+            board.chat.push({ id: uid('chat'), author: ui.server.user?.name || 'You', text, ts: Date.now() });
+            input.value = '';
+            save('Chat message sent');
+            $('[data-chat-list]', dialog).innerHTML = board.chat.map((m) => `<div class="chat-message"><strong>${esc(m.author)}</strong><span class="comment-time">${timeAgo(m.ts)}</span><div>${markdownToHtml(m.text, board)}</div></div>`).join('');
+            $('[data-chat-list]', dialog).scrollTop = 99999;
+          });
+          input.focus();
+        },
+      }
+    );
+  }
+
   /* ------------------------------ workspaces ------------------------------ */
   function activeWorkspace() {
     return state.workspaces.find((w) => w.id === ui.workspaceId) || state.workspaces[0];
@@ -2002,6 +2044,8 @@
       { label: 'Saved views', icon: 'grid', run: () => board && openSavedViewsDialog(board) },
       { label: 'Saved filters', icon: 'filter', run: () => board && openSavedFilters(board) },
       { label: 'Board analytics', icon: 'activity', run: () => board && openAnalyticsDialog() },
+      { label: 'Workload', icon: 'users', run: () => board && openWorkloadDialog(board) },
+      { label: 'Board chat', icon: 'message', run: () => board && openBoardChat(board) },
       { label: 'Daily digest', icon: 'activity', run: () => board && openDigestDialog() },
       { label: 'Snoozed cards', icon: 'clock', run: () => board && openSnoozedDialog() },
       { label: 'Toggle presentation mode', icon: 'image', run: () => board && handleAction('presentation', document.body) },
@@ -2225,6 +2269,33 @@
           });
         },
       }
+    );
+  }
+
+  /* ------------------------------ workload ------------------------------ */
+  function openWorkloadDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    const cards = board.lists.flatMap((l) => l.cards).filter((c) => !c.archived);
+    const rows = board.members.map((m) => {
+      const mine = cards.filter((c) => c.assignee === m.id || c.members.includes(m.id));
+      return {
+        member: m,
+        assigned: cards.filter((c) => c.assignee === m.id).length,
+        cards: mine.length,
+        estimate: mine.reduce((n, c) => n + (c.time?.estimate || 0), 0),
+        logged: mine.reduce((n, c) => n + cardTimeTotal(c), 0),
+      };
+    });
+    const max = Math.max(1, ...rows.map((r) => r.cards));
+    openDialog(
+      `<h2>Workload</h2>
+       <p>Assigned and involved cards per member. Bars show relative card load.</p>
+       <div class="template-list">
+         ${rows.map((r) => `<div class="template-row">${avatar(r.member, 28)}<span class="grow"><strong>${esc(r.member.name)}</strong><small>${r.assigned} assigned · ${r.estimate}h est · ${fmtDuration(r.logged)} logged</small>
+           <span class="workload-bar"><i style="width:${(r.cards / max) * 100}%"></i></span></span><span class="muted-count">${r.cards}</span></div>`).join('')}
+       </div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`
     );
   }
 
