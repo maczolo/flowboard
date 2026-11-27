@@ -1,0 +1,259 @@
+/* Flowboard — 60-pickers.js
+   Loaded as a classic script (works over file://). See index.html for order. */
+'use strict';
+
+  /* ------------------------------ card pickers ------------------------------ */
+  function openLabelPicker(anchor) {
+    const ctx = modalContext();
+    if (!ctx) return;
+    const { board, card } = ctx;
+    openPopover(
+      anchor,
+      `<div class="popover-title">Labels</div>
+       <div data-label-list>
+         ${
+           board.labels.length
+             ? board.labels
+                 .map(
+                   (l) => `<label class="check-row"><input type="checkbox" data-pick-label="${l.id}" ${card.labels.includes(l.id) ? 'checked' : ''} /><span class="label-pill" style="background:${l.color};color:${inkFor(l.color)}">${esc(l.name)}</span></label>`
+                 )
+                 .join('')
+             : '<div class="empty-note" style="padding:0 6px 6px">No labels yet — create one below.</div>'
+         }
+       </div>
+       <div class="menu-sep"></div>
+       <div class="popover-title">Create label</div>
+       <div class="field"><input type="text" data-new-label placeholder="Label name" maxlength="24" autocomplete="off" /></div>
+       <div class="swatches" data-new-label-colors>
+         ${LABEL_COLORS.map((c, i) => `<button class="swatch ${i === 0 ? 'selected' : ''}" data-label-color="${c}" style="background:${c}" aria-label="Color ${i + 1}"></button>`).join('')}
+       </div>
+       <div class="popover-actions"><button class="btn primary sm" data-create-label>Create label</button></div>`,
+      {
+        onMount(pop) {
+          let color = LABEL_COLORS[0];
+          $$('[data-pick-label]', pop).forEach((cb) =>
+            cb.addEventListener('change', () => {
+              const id = cb.dataset.pickLabel;
+              card.labels = cb.checked ? [...new Set([...card.labels, id])] : card.labels.filter((x) => x !== id);
+              card.updatedAt = Date.now();
+              save();
+              render();
+              const el = $('#modal-labels');
+              if (el) el.innerHTML = `${labelChipsHtml(board, card)}<button class="chip-add" data-action="card-labels">${icon('plus')} Add</button>`;
+            })
+          );
+          $$('[data-label-color]', pop).forEach((btn) =>
+            btn.addEventListener('click', () => {
+              color = btn.dataset.labelColor;
+              $$('[data-label-color]', pop).forEach((b) => b.classList.toggle('selected', b === btn));
+            })
+          );
+          const nameInput = $('[data-new-label]', pop);
+          const create = () => {
+            const name = nameInput.value.trim();
+            if (!name) {
+              nameInput.focus();
+              return;
+            }
+            const label = { id: uid('lb'), name, color };
+            board.labels.push(label);
+            card.labels.push(label.id);
+            card.updatedAt = Date.now();
+            logActivity(board, `You created label “${name}”`, 'tag');
+            save();
+            closePopover();
+            render();
+            renderModal();
+            toast(`Label “${name}” created`);
+          };
+          $('[data-create-label]', pop).addEventListener('click', create);
+          nameInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') create();
+          });
+        },
+      }
+    );
+  }
+
+  function openMembersPicker(anchor) {
+    const ctx = modalContext();
+    if (!ctx) return;
+    const { board, card } = ctx;
+    openPopover(
+      anchor,
+      `<div class="popover-title">Members</div>
+       ${
+         board.members.length
+           ? board.members
+               .map(
+                 (m) => `<label class="check-row"><input type="checkbox" data-pick-member="${m.id}" ${card.members.includes(m.id) ? 'checked' : ''} />${avatar(m, 24)}<span class="grow">${esc(m.name)}</span></label>`
+               )
+               .join('')
+           : '<div class="empty-note" style="padding:0 6px 6px">No members yet.</div>'
+       }
+       <div class="popover-actions"><button class="btn ghost sm" data-manage-members>${icon('users')} Manage board members</button></div>`,
+      {
+        onMount(pop) {
+          $$('[data-pick-member]', pop).forEach((cb) =>
+            cb.addEventListener('change', () => {
+              const id = cb.dataset.pickMember;
+              card.members = cb.checked ? [...new Set([...card.members, id])] : card.members.filter((x) => x !== id);
+              card.updatedAt = Date.now();
+              save();
+              render();
+              const el = $('#modal-members');
+              if (el) el.innerHTML = `${memberChipsHtml(board, card)}<button class="chip-add" data-action="card-members">${icon('plus')} Add</button>`;
+            })
+          );
+          $('[data-manage-members]', pop).addEventListener('click', () => {
+            closePopover();
+            openMembersDialog();
+          });
+        },
+      }
+    );
+  }
+
+  function openDuePicker(anchor) {
+    const ctx = modalContext();
+    if (!ctx) return;
+    const { board, card } = ctx;
+    openPopover(
+      anchor,
+      `<div class="popover-title">Due date</div>
+       <div class="field"><input type="date" data-due-input value="${card.due ? toISODate(card.due) : ''}" /></div>
+       <label class="check-row"><input type="checkbox" data-due-done ${card.dueDone ? 'checked' : ''} ${card.due ? '' : 'disabled'} /> Mark complete</label>
+       <div class="popover-actions">
+         <button class="btn primary sm" data-due-save>Save</button>
+         <button class="btn ghost sm" data-due-remove>Remove</button>
+       </div>`,
+      {
+        onMount(pop) {
+          const input = $('[data-due-input]', pop);
+          const done = $('[data-due-done]', pop);
+          input.addEventListener('change', () => {
+            done.disabled = !input.value;
+          });
+          $('[data-due-save]', pop).addEventListener('click', () => {
+            if (!input.value) {
+              toast('Pick a date first.');
+              return;
+            }
+            card.due = new Date(`${input.value}T12:00:00`).getTime();
+            card.dueDone = done.checked;
+            card.updatedAt = Date.now();
+            logActivity(board, `You set a due date on “${card.title}”`, 'calendar');
+            save();
+            closePopover();
+            render();
+            renderModal();
+          });
+          $('[data-due-remove]', pop).addEventListener('click', () => {
+            card.due = null;
+            card.dueDone = false;
+            card.updatedAt = Date.now();
+            save();
+            closePopover();
+            render();
+            renderModal();
+          });
+        },
+      }
+    );
+  }
+
+  function openCoverPicker(anchor) {
+    const ctx = modalContext();
+    if (!ctx) return;
+    const { board, card } = ctx;
+    const images = card.attachments.filter((a) => a.type.startsWith('image/'));
+    openPopover(
+      anchor,
+      `<div class="popover-title">Cover</div>
+       <div class="cover-options">
+         ${COVER_COLORS.map((c) => `<button class="cover-option" data-cover-color="${c}" style="background:${c}" aria-label="Cover color"></button>`).join('')}
+       </div>
+       ${
+         images.length
+           ? `<div class="popover-title" style="padding-top:8px">From attachments</div>
+              <div class="cover-options">
+                ${images.map((a) => `<button class="cover-thumb" data-cover-att="${a.id}" style="background-image:url('${a.data}')" aria-label="${esc(a.name)}"></button>`).join('')}
+              </div>`
+           : ''
+       }
+       <div class="popover-actions"><button class="btn ghost sm" data-cover-remove>Remove cover</button></div>`,
+      {
+        onMount(pop) {
+          $$('[data-cover-color]', pop).forEach((btn) =>
+            btn.addEventListener('click', () => {
+              card.cover = { type: 'color', value: btn.dataset.coverColor };
+              card.updatedAt = Date.now();
+              save();
+              closePopover();
+              render();
+              renderModal();
+            })
+          );
+          $$('[data-cover-att]', pop).forEach((btn) =>
+            btn.addEventListener('click', () => {
+              const att = card.attachments.find((a) => a.id === btn.dataset.coverAtt);
+              if (!att) return;
+              card.cover = { type: 'image', value: att.data };
+              card.updatedAt = Date.now();
+              save();
+              closePopover();
+              render();
+              renderModal();
+            })
+          );
+          $('[data-cover-remove]', pop).addEventListener('click', () => {
+            card.cover = null;
+            card.updatedAt = Date.now();
+            save();
+            closePopover();
+            render();
+            renderModal();
+          });
+        },
+      }
+    );
+  }
+
+  function openMovePicker(anchor) {
+    const ctx = modalContext();
+    if (!ctx) return;
+    const { board, card, list } = ctx;
+    openPopover(
+      anchor,
+      `<div class="popover-title">Move card</div>
+       ${board.lists
+         .map(
+           (l) => `<button class="menu-item" data-move-to="${l.id}" ${l.id === list.id ? 'style="opacity:.55"' : ''}>${icon('board')}<span>${esc(l.title)}</span>${l.id === list.id ? '<span class="muted" style="margin-left:auto;font-size:11px">current</span>' : ''}</button>`
+         )
+         .join('')}`,
+      {
+        onMount(pop) {
+          $$('[data-move-to]', pop).forEach((btn) =>
+            btn.addEventListener('click', () => {
+              const targetId = btn.dataset.moveTo;
+              if (targetId === list.id) {
+                closePopover();
+                return;
+              }
+              const to = board.lists.find((l) => l.id === targetId);
+              if (!to) return;
+              list.cards = list.cards.filter((c) => c.id !== card.id);
+              to.cards.push(card);
+              card.updatedAt = Date.now();
+              logActivity(board, `You moved “${card.title}” from ${list.title} to ${to.title}`, 'move');
+              save();
+              closePopover();
+              render();
+              renderModal();
+              toast(`Moved to ${to.title}`);
+            })
+          );
+        },
+      }
+    );
+  }

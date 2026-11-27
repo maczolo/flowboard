@@ -9,9 +9,10 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ## Step 0 — Workspace foundation
 - [x] Roadmap with all follow-ups tracked here
-- [ ] Decide code layout (file://-safe classic scripts vs ES modules + dev server)
+- [x] Decide code layout: file://-safe classic scripts in `src/`, batched steps
 - [x] Git repository + `.gitignore`
-- [ ] `docs/ARCHITECTURE.md` (data model, render flow, drag flow, sync flow)
+- [x] `docs/ARCHITECTURE.md` (data model, render flow, drag flow, sync flow)
+- [x] Split `app.js` into 10 ordered classic scripts; browser smoke test passed
 
 ## Step 1 — Data safety
 - [ ] Undo/redo (toast action + `Cmd/Ctrl+Z`)

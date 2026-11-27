@@ -1,0 +1,163 @@
+/* Flowboard — 90-events.js
+   Loaded as a classic script (works over file://). See index.html for order. */
+'use strict';
+
+  /* ------------------------------ event wiring ------------------------------ */
+  document.addEventListener(
+    'click',
+    (e) => {
+      if (suppressClick) {
+        suppressClick = false;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+
+      if (e.target.matches('[data-modal-backdrop]')) {
+        closeCard();
+        return;
+      }
+
+      const actionEl = e.target.closest('[data-action]');
+      if (actionEl && handleAction(actionEl.dataset.action, actionEl, e)) {
+        return;
+      }
+
+      const cardEl = e.target.closest('.card');
+      if (cardEl && !e.target.closest('button, a, input, textarea, label, select')) {
+        openCard(cardEl.dataset.cardId);
+      }
+    },
+    true
+  );
+
+  document.addEventListener('input', (e) => {
+    if (e.target.matches('[data-role="search"]')) {
+      ui.q = e.target.value;
+      const clear = $('.search-clear');
+      if (clear) clear.hidden = !ui.q;
+      if (ui.view === 'board') applyBoardFilter();
+      else applyHomeFilter();
+    }
+  });
+
+  document.addEventListener('change', (e) => {
+    const cb = e.target.closest('[data-check-item]');
+    if (!cb) return;
+    const ctx = modalContext();
+    if (!ctx) return;
+    const item = ctx.card.checklist.find((i) => i.id === cb.dataset.checkItem);
+    if (!item) return;
+    item.done = cb.checked;
+    cb.closest('.check-item')?.classList.toggle('done', item.done);
+    ctx.card.updatedAt = Date.now();
+    updateChecklistProgress(ctx.card);
+    save();
+    render();
+  });
+
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (notifEl && !notifEl.contains(e.target) && !e.target.closest('[data-action="toggle-notifs"]')) {
+        closeNotifications();
+      }
+      if (activePopover && !activePopover.contains(e.target)) {
+        closePopover();
+      }
+
+      if (e.button !== undefined && e.button !== 0) return;
+      const grip = e.target.closest('[data-drag-list]');
+      if (grip) {
+        beginListDrag(e, grip);
+        return;
+      }
+      const cardEl = e.target.closest('.card');
+      if (!cardEl) return;
+      if (e.target.closest('button, a, input, textarea, select, label')) return;
+      beginCardDrag(e, cardEl);
+    },
+    true
+  );
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const cardEl = e.target.closest?.('.card');
+      if (cardEl && !e.target.closest('button, a, input, textarea, select, label')) {
+        e.preventDefault();
+        openCard(cardEl.dataset.cardId);
+        return;
+      }
+    }
+    if (e.key === 'Escape') {
+      if (activePopover) {
+        closePopover();
+        return;
+      }
+      if (notifEl) {
+        closeNotifications();
+        return;
+      }
+      // While typing in the card modal, Escape should leave the field first,
+      // not close the whole card.
+      const active = document.activeElement;
+      if (ui.modal && active?.matches('input, textarea, [contenteditable]') && active.closest('.modal')) {
+        active.blur();
+        return;
+      }
+      if (ui.modal) {
+        closeCard();
+        return;
+      }
+      if (active?.matches('[data-role="search"]')) {
+        if (ui.q) {
+          ui.q = '';
+          active.value = '';
+          const clear = $('.search-clear');
+          if (clear) clear.hidden = true;
+          if (ui.view === 'board') applyBoardFilter();
+          else applyHomeFilter();
+        } else {
+          active.blur();
+        }
+        return;
+      }
+      if (active?.matches('input, textarea')) active.blur();
+      return;
+    }
+    if (e.key === '/' && !e.target.closest('input, textarea, [contenteditable]')) {
+      e.preventDefault();
+      $('[data-role="search"]')?.focus();
+    }
+  });
+
+  window.addEventListener('resize', () => closePopover());
+
+  /* ------------------------------ multi-tab sync ------------------------------ */
+  function applyExternalState(next) {
+    if (!next || !Array.isArray(next.boards)) return;
+    if (dragState) return;
+    state = next;
+    if (ui.boardId && !state.boards.some((b) => b.id === ui.boardId)) {
+      ui.view = 'home';
+      ui.boardId = null;
+    }
+    render();
+    if (ui.modal) renderModal();
+  }
+
+  if (channel) {
+    channel.onmessage = () => applyExternalState(loadState());
+  }
+
+  window.addEventListener('storage', (e) => {
+    if (e.key !== STORAGE_KEY || !e.newValue) return;
+    try {
+      applyExternalState(JSON.parse(e.newValue));
+    } catch (err) {
+      /* ignore malformed payloads */
+    }
+  });
+
+  /* ------------------------------ init ------------------------------ */
+  render();

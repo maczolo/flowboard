@@ -1,0 +1,286 @@
+/* Flowboard — 20-ui.js
+   Loaded as a classic script (works over file://). See index.html for order. */
+'use strict';
+
+  /* ------------------------------ toast ------------------------------ */
+  function toast(message, opts = {}) {
+    const root = $('#toast-root');
+    if (!root) return;
+    const el = document.createElement('div');
+    el.className = 'toast';
+    const text = document.createElement('span');
+    text.textContent = message;
+    el.appendChild(text);
+    if (opts.action) {
+      const btn = document.createElement('button');
+      btn.textContent = opts.action;
+      btn.addEventListener('click', () => {
+        opts.onAction?.();
+        el.remove();
+      });
+      el.appendChild(btn);
+    }
+    root.appendChild(el);
+    const ttl = opts.duration ?? 4200;
+    setTimeout(() => {
+      el.style.transition = 'opacity .2s, transform .2s';
+      el.style.opacity = '0';
+      el.style.transform = 'translateY(8px)';
+      setTimeout(() => el.remove(), 220);
+    }, ttl);
+  }
+
+  /* ------------------------------ popovers ------------------------------ */
+  let activePopover = null;
+
+  function closePopover() {
+    if (activePopover) {
+      activePopover.remove();
+      activePopover = null;
+    }
+  }
+
+  function openPopover(anchor, html, opts = {}) {
+    closePopover();
+    const pop = document.createElement('div');
+    pop.className = `popover ${opts.className || ''}`;
+    pop.innerHTML = html;
+    document.body.appendChild(pop);
+    const r = anchor.getBoundingClientRect();
+    const pr = pop.getBoundingClientRect();
+    let left = r.left;
+    let top = r.bottom + 6;
+    if (left + pr.width > innerWidth - 10) left = innerWidth - pr.width - 10;
+    if (left < 10) left = 10;
+    if (top + pr.height > innerHeight - 10) {
+      const above = r.top - pr.height - 6;
+      top = above >= 10 ? above : Math.max(10, innerHeight - pr.height - 10);
+    }
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+    activePopover = pop;
+    opts.onMount?.(pop);
+    return pop;
+  }
+
+  function openMenu(anchor, items) {
+    const html = `<div class="menu">${items
+      .map((item, i) =>
+        item.sep
+          ? '<div class="menu-sep"></div>'
+          : `<button class="menu-item ${item.danger ? 'danger' : ''}" data-menu-index="${i}">${item.icon ? icon(item.icon) : ''}<span>${esc(item.label)}</span></button>`
+      )
+      .join('')}</div>`;
+    const pop = openPopover(anchor, html, { className: 'menu-pop' });
+    pop.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-menu-index]');
+      if (!btn) return;
+      const item = items[Number(btn.dataset.menuIndex)];
+      closePopover();
+      item?.onSelect?.();
+    });
+    return pop;
+  }
+
+  /* ------------------------------ dialogs ------------------------------ */
+  function openDialog(html, opts = {}) {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop';
+    backdrop.innerHTML = `<div class="dialog ${opts.className || ''}" role="dialog" aria-modal="true">${html}</div>`;
+    document.body.appendChild(backdrop);
+    const dialog = $('.dialog', backdrop);
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        close(null);
+      }
+    };
+    const close = (value) => {
+      document.removeEventListener('keydown', onKey);
+      backdrop.remove();
+      opts.onClose?.(value);
+    };
+    document.addEventListener('keydown', onKey);
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) close(null);
+    });
+    $$('[data-close]', dialog).forEach((btn) => btn.addEventListener('click', () => close(null)));
+    opts.onMount?.(dialog, close);
+    return { dialog, close, backdrop };
+  }
+
+  function confirmDialog({ title, message, confirmText = 'Delete' }) {
+    return new Promise((resolve) => {
+      const backdrop = document.createElement('div');
+      backdrop.className = 'modal-backdrop';
+      backdrop.innerHTML = `<div class="dialog" role="alertdialog" aria-modal="true">
+          <h2>${esc(title)}</h2>
+          <p>${esc(message)}</p>
+          <div class="dialog-actions">
+            <button class="btn ghost" data-cancel>Cancel</button>
+            <button class="btn danger" data-confirm>${esc(confirmText)}</button>
+          </div>
+        </div>`;
+      document.body.appendChild(backdrop);
+      const done = (value) => {
+        backdrop.remove();
+        document.removeEventListener('keydown', onKey);
+        resolve(value);
+      };
+      const onKey = (e) => {
+        if (e.key === 'Escape') done(false);
+      };
+      document.addEventListener('keydown', onKey);
+      $('[data-cancel]', backdrop).addEventListener('click', () => done(false));
+      $('[data-confirm]', backdrop).addEventListener('click', () => done(true));
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) done(false);
+      });
+      $('[data-confirm]', backdrop).focus();
+    });
+  }
+
+  /* ------------------------------ inline edit ------------------------------ */
+  function editInline(el, value, onSave) {
+    if (el.dataset.editing) return;
+    el.dataset.editing = '1';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'inline-edit';
+    input.value = value;
+    input.setAttribute('aria-label', 'Edit title');
+    el.style.display = 'none';
+    el.parentElement.insertBefore(input, el.nextSibling);
+    input.focus();
+    input.select();
+    let finished = false;
+    const finish = (commit) => {
+      if (finished) return;
+      finished = true;
+      const next = input.value.trim();
+      input.remove();
+      el.style.display = '';
+      delete el.dataset.editing;
+      if (commit && next && next !== value) {
+        onSave(next);
+        render();
+      }
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        finish(true);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        finish(false);
+      }
+    });
+    input.addEventListener('blur', () => finish(true));
+  }
+
+  /* ------------------------------ composers ------------------------------ */
+  function startAddCard(listId) {
+    const listEl = $(`.list[data-list-id="${listId}"]`);
+    if (!listEl) return;
+    const foot = $('.list-foot', listEl);
+    if ($('.composer', foot)) {
+      $('textarea', foot)?.focus();
+      return;
+    }
+    foot.innerHTML = `<div class="composer">
+        <textarea placeholder="Enter a title…" rows="1" aria-label="Card title"></textarea>
+        <div class="composer-actions">
+          <button class="btn primary sm" data-action="commit-card" data-list-id="${listId}">Add card</button>
+          <button class="icon-btn small" data-action="cancel-composer" aria-label="Cancel">${icon('x')}</button>
+        </div>
+      </div>`;
+    const ta = $('textarea', foot);
+    ta.focus();
+    autosize(ta, 200);
+    ta.addEventListener('input', () => autosize(ta, 200));
+    ta.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        commitCard(listId, ta.value);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        cancelComposer(ta.closest('.composer'));
+      }
+    });
+    foot.scrollIntoView({ block: 'nearest' });
+  }
+
+  function commitCard(listId, title) {
+    const board = activeBoard();
+    if (!board) return;
+    const list = board.lists.find((l) => l.id === listId);
+    if (!list) return;
+    const clean = title.trim();
+    if (!clean) return;
+    const now = Date.now();
+    list.cards.push({
+      id: uid('c'),
+      title: clean,
+      desc: '',
+      labels: [],
+      due: null,
+      dueDone: false,
+      members: [],
+      checklist: [],
+      comments: [],
+      attachments: [],
+      cover: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+    logActivity(board, `You added “${clean}” to ${list.title}`, 'plus');
+    save();
+    render();
+    startAddCard(listId);
+    const cardsEl = $(`.list[data-list-id="${listId}"] .cards`);
+    if (cardsEl) cardsEl.scrollTop = cardsEl.scrollHeight;
+  }
+
+  function cancelComposer(composer) {
+    if (!composer) return;
+    const foot = composer.closest('.list-foot');
+    const listEl = composer.closest('.list');
+    if (foot && listEl) {
+      foot.innerHTML = `<button class="add-card-btn" data-action="add-card" data-list-id="${listEl.dataset.listId}">${icon('plus')} Add a card</button>`;
+    } else {
+      render();
+    }
+  }
+
+  function startAddList() {
+    const wrap = $('.add-list-wrap');
+    if (!wrap) return;
+    wrap.innerHTML = `<div class="list new-list">
+        <div class="composer">
+          <input type="text" placeholder="Enter list title…" aria-label="List title" maxlength="60" />
+          <div class="composer-actions">
+            <button class="btn primary sm" data-action="commit-list">Add list</button>
+            <button class="icon-btn small" data-action="cancel-list" aria-label="Cancel">${icon('x')}</button>
+          </div>
+        </div>
+      </div>`;
+    const input = $('input', wrap);
+    input.focus();
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') commitList(input.value);
+      else if (e.key === 'Escape') render();
+    });
+    wrap.scrollIntoView({ block: 'nearest', inline: 'end' });
+  }
+
+  function commitList(title) {
+    const board = activeBoard();
+    if (!board) return;
+    const clean = title.trim();
+    if (!clean) return;
+    board.lists.push({ id: uid('l'), title: clean, cards: [] });
+    logActivity(board, `You added list “${clean}”`, 'plus');
+    save();
+    render();
+    startAddList();
+  }

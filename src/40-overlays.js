@@ -1,0 +1,347 @@
+/* Flowboard — 40-overlays.js
+   Loaded as a classic script (works over file://). See index.html for order. */
+'use strict';
+
+  /* ------------------------------ notifications ------------------------------ */
+  let notifEl = null;
+
+  function closeNotifications() {
+    if (notifEl) {
+      notifEl.remove();
+      notifEl = null;
+    }
+  }
+
+  function toggleNotifications() {
+    if (notifEl) {
+      closeNotifications();
+      return;
+    }
+    const board = activeBoard();
+    if (board) {
+      board.lastSeen = Date.now();
+      save();
+      render();
+    }
+    const items = board
+      ? board.activity
+      : state.boards
+          .flatMap((b) => b.activity.map((a) => ({ ...a, boardTitle: b.title })))
+          .sort((a, b) => b.ts - a.ts)
+          .slice(0, 40);
+    const panel = document.createElement('div');
+    panel.className = 'notif-panel';
+    panel.innerHTML = `
+      <div class="notif-head"><h3>Notifications</h3><button class="icon-btn small" data-close-notif aria-label="Close">${icon('x')}</button></div>
+      <div class="notif-list">
+        ${
+          items.length
+            ? items
+                .map(
+                  (a) => `<div class="notif-item">
+            <span class="notif-icon">${icon(a.icon || 'activity')}</span>
+            <div>
+              ${a.boardTitle ? `<div class="notif-board">${esc(a.boardTitle)}</div>` : ''}
+              <div class="notif-text">${esc(a.text)}</div>
+              <div class="notif-time">${timeAgo(a.ts)}</div>
+            </div>
+          </div>`
+                )
+                .join('')
+            : `<div class="notif-empty">You're all caught up.</div>`
+        }
+      </div>`;
+    document.body.appendChild(panel);
+    notifEl = panel;
+    $('[data-close-notif]', panel).addEventListener('click', closeNotifications);
+  }
+
+  /* ------------------------------ board dialogs ------------------------------ */
+  function defaultLabels() {
+    return [
+      { id: uid('lb'), name: 'Design', color: '#a855f7' },
+      { id: uid('lb'), name: 'Dev', color: '#3b82f6' },
+      { id: uid('lb'), name: 'Bug', color: '#ef4444' },
+    ];
+  }
+
+  function openBoardDialog(board = null) {
+    const editing = !!board;
+    const chosen = { bg: board?.bg || BG_KEYS[state.boards.length % BG_KEYS.length] };
+    openDialog(
+      `<h2>${editing ? 'Edit board' : 'Create board'}</h2>
+       <p>${editing ? 'Rename your board or give it a fresh look.' : 'Boards hold lists, and lists hold cards.'}</p>
+       <div class="field">
+         <label for="boardName">Board title</label>
+         <input id="boardName" type="text" maxlength="60" value="${esc(board?.title || '')}" placeholder="e.g. Product launch" autocomplete="off" />
+       </div>
+       <div class="field">
+         <label>Background</label>
+         <div class="swatches" data-bg-swatches>
+           ${BG_KEYS.map((k) => `<button class="swatch bg-${k}" data-bg="${k}" style="background-image:var(--board-grad)" aria-label="${k}"></button>`).join('')}
+         </div>
+       </div>
+       <div class="dialog-actions">
+         <button class="btn ghost" data-close>Cancel</button>
+         <button class="btn primary" data-save>${editing ? 'Save' : 'Create board'}</button>
+       </div>`,
+      {
+        onMount(dialog, close) {
+          const input = $('#boardName', dialog);
+          const swatches = $$('[data-bg]', dialog);
+          const sync = () => swatches.forEach((s) => s.classList.toggle('selected', s.dataset.bg === chosen.bg));
+          sync();
+          swatches.forEach((s) =>
+            s.addEventListener('click', () => {
+              chosen.bg = s.dataset.bg;
+              sync();
+            })
+          );
+          input.focus();
+          input.select();
+          const submit = () => {
+            const title = input.value.trim();
+            if (!title) {
+              input.focus();
+              return;
+            }
+            if (editing) {
+              board.title = title;
+              board.bg = chosen.bg;
+              logActivity(board, `You updated the board`, 'edit');
+              save();
+              close();
+              render();
+            } else {
+              const now = Date.now();
+              const newBoard = {
+                id: uid('b'),
+                title,
+                bg: chosen.bg,
+                starred: false,
+                createdAt: now,
+                labels: defaultLabels(),
+                members: [{ id: uid('m'), name: 'You', color: '#10b981' }],
+                lists: [
+                  { id: uid('l'), title: 'To do', cards: [] },
+                  { id: uid('l'), title: 'In progress', cards: [] },
+                  { id: uid('l'), title: 'Done', cards: [] },
+                ],
+                activity: [{ id: uid('a'), ts: now, icon: 'plus', text: `You created “${title}”` }],
+                lastSeen: now,
+              };
+              state.boards.unshift(newBoard);
+              ui.view = 'board';
+              ui.boardId = newBoard.id;
+              ui.q = '';
+              resetFilters();
+              try {
+                localStorage.setItem(LAST_BOARD_KEY, newBoard.id);
+              } catch (err) {
+                /* ignore */
+              }
+              save();
+              close();
+              render();
+              toast(`Board “${title}” created`);
+            }
+          };
+          $('[data-save]', dialog).addEventListener('click', submit);
+          input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') submit();
+          });
+        },
+      }
+    );
+  }
+
+  function openBoardMenu(boardId, anchor) {
+    const board = state.boards.find((b) => b.id === boardId);
+    if (!board) return;
+    openMenu(anchor, [
+      { label: 'Rename & background', icon: 'edit', onSelect: () => openBoardDialog(board) },
+      {
+        label: board.starred ? 'Remove star' : 'Star board',
+        icon: 'star',
+        onSelect: () => {
+          board.starred = !board.starred;
+          save();
+          render();
+        },
+      },
+      { label: 'Duplicate board', icon: 'copy', onSelect: () => duplicateBoard(board) },
+      { sep: true },
+      {
+        label: 'Delete board',
+        icon: 'trash',
+        danger: true,
+        onSelect: async () => {
+          const ok = await confirmDialog({
+            title: `Delete “${board.title}”?`,
+            message: 'The board, its lists, and every card will be removed. This cannot be undone.',
+            confirmText: 'Delete board',
+          });
+          if (!ok) return;
+          state.boards = state.boards.filter((b) => b.id !== board.id);
+          if (ui.boardId === board.id) {
+            ui.view = 'home';
+            ui.boardId = null;
+          }
+          save();
+          render();
+          toast('Board deleted');
+        },
+      },
+    ]);
+  }
+
+  function openMembersDialog() {
+    const board = activeBoard();
+    if (!board) {
+      toast('Open a board to manage its members.');
+      return;
+    }
+    openDialog(
+      `<h2>Board members</h2>
+       <p>Members can be assigned to cards and appear on the board.</p>
+       <div class="member-list" data-member-list></div>
+       <div class="field">
+         <label for="memberName">Add a member</label>
+         <div style="display:flex;gap:8px">
+           <input id="memberName" type="text" placeholder="Full name" maxlength="40" autocomplete="off" />
+           <button class="btn primary" data-add-member>Add</button>
+         </div>
+       </div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          const list = $('[data-member-list]', dialog);
+          const paint = () => {
+            list.innerHTML = board.members
+              .map(
+                (m) => `<div class="member-row">
+                  ${avatar(m, 30)}
+                  <span class="name">${esc(m.name)}</span>
+                  ${m.name === 'You' ? '<span class="role">Owner</span>' : `<button class="icon-btn small" data-remove-member="${m.id}" aria-label="Remove ${esc(m.name)}">${icon('x')}</button>`}
+                </div>`
+              )
+              .join('');
+            $$('[data-remove-member]', list).forEach((btn) =>
+              btn.addEventListener('click', () => {
+                const id = btn.dataset.removeMember;
+                const member = board.members.find((m) => m.id === id);
+                board.members = board.members.filter((m) => m.id !== id);
+                board.lists.forEach((l) => l.cards.forEach((c) => (c.members = c.members.filter((x) => x !== id))));
+                if (member) logActivity(board, `You removed ${member.name} from the board`, 'user');
+                save();
+                paint();
+                render();
+              })
+            );
+          };
+          paint();
+          const input = $('#memberName', dialog);
+          const add = () => {
+            const name = input.value.trim();
+            if (!name) {
+              input.focus();
+              return;
+            }
+            const colors = ['#6366f1', '#ec4899', '#14b8a6', '#f59e0b', '#8b5cf6', '#0ea5e9'];
+            board.members.push({ id: uid('m'), name, color: colors[board.members.length % colors.length] });
+            logActivity(board, `You added ${name} to the board`, 'user');
+            save();
+            input.value = '';
+            paint();
+            render();
+            toast(`${name} added to the board`);
+          };
+          $('[data-add-member]', dialog).addEventListener('click', add);
+          input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') add();
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ filters UI ------------------------------ */
+  function resetFilters() {
+    ui.filters = { labels: [], members: [], due: '' };
+  }
+
+  function refreshFilterUI() {
+    const board = activeBoard();
+    if (!board) return;
+    const slot = $('#filter-bar-slot');
+    if (slot) slot.innerHTML = filterChips(board);
+    const badge = $('[data-filter-count]');
+    if (badge) {
+      const count = activeFilterCount();
+      badge.textContent = String(count);
+      badge.hidden = count === 0;
+    }
+    applyBoardFilter();
+  }
+
+  function openFilterPopover(anchor) {
+    const board = activeBoard();
+    if (!board) return;
+    const f = ui.filters;
+    openPopover(
+      anchor,
+      `<div class="popover-title">Filter cards</div>
+       <div class="popover-title" style="padding-top:0">Labels</div>
+       ${
+         board.labels.length
+           ? board.labels
+               .map(
+                 (l) => `<label class="check-row"><input type="checkbox" data-filter-label="${l.id}" ${f.labels.includes(l.id) ? 'checked' : ''} /><span class="label-pill" style="background:${l.color};color:${inkFor(l.color)}">${esc(l.name)}</span></label>`
+               )
+               .join('')
+           : '<div class="empty-note" style="padding:0 6px 6px">No labels yet.</div>'
+       }
+       <div class="popover-title" style="padding-top:8px">Members</div>
+       ${board.members
+         .map(
+           (m) => `<label class="check-row"><input type="checkbox" data-filter-member="${m.id}" ${f.members.includes(m.id) ? 'checked' : ''} />${avatar(m, 24)}<span class="grow">${esc(m.name)}</span></label>`
+         )
+         .join('')}
+       <div class="popover-title" style="padding-top:8px">Due date</div>
+       <div class="field">
+         <select data-filter-due>
+           <option value="">Any due date</option>
+           <option value="overdue" ${f.due === 'overdue' ? 'selected' : ''}>Overdue</option>
+           <option value="week" ${f.due === 'week' ? 'selected' : ''}>Due within 7 days</option>
+         </select>
+       </div>
+       <div class="popover-actions"><button class="btn ghost sm" data-filter-clear>Clear filters</button></div>`,
+      {
+        onMount(pop) {
+          $$('[data-filter-label]', pop).forEach((cb) =>
+            cb.addEventListener('change', () => {
+              const id = cb.dataset.filterLabel;
+              f.labels = cb.checked ? [...new Set([...f.labels, id])] : f.labels.filter((x) => x !== id);
+              refreshFilterUI();
+            })
+          );
+          $$('[data-filter-member]', pop).forEach((cb) =>
+            cb.addEventListener('change', () => {
+              const id = cb.dataset.filterMember;
+              f.members = cb.checked ? [...new Set([...f.members, id])] : f.members.filter((x) => x !== id);
+              refreshFilterUI();
+            })
+          );
+          $('[data-filter-due]', pop).addEventListener('change', (e) => {
+            f.due = e.target.value;
+            refreshFilterUI();
+          });
+          $('[data-filter-clear]', pop).addEventListener('click', () => {
+            resetFilters();
+            closePopover();
+            refreshFilterUI();
+          });
+        },
+      }
+    );
+  }

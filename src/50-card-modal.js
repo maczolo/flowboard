@@ -1,0 +1,303 @@
+/* Flowboard — 50-card-modal.js
+   Loaded as a classic script (works over file://). See index.html for order. */
+'use strict';
+
+  /* ------------------------------ card modal ------------------------------ */
+  function modalContext() {
+    if (!ui.modal) return null;
+    const board = state.boards.find((b) => b.id === ui.modal.boardId);
+    if (!board) return null;
+    const found = getCard(board, ui.modal.cardId);
+    if (!found) return null;
+    return { board, card: found.card, list: found.list };
+  }
+
+  function openCard(cardId) {
+    const board = activeBoard();
+    if (!board) return;
+    ui.modal = { boardId: board.id, cardId };
+    renderModal();
+  }
+
+  function closeCard() {
+    if (!ui.modal) return;
+    ui.modal = null;
+    renderModal();
+    render();
+  }
+
+  function labelChipsHtml(board, card) {
+    const labels = card.labels.map((id) => board.labels.find((l) => l.id === id)).filter(Boolean);
+    return labels.length
+      ? labels
+          .map((l) => `<span class="label-pill" style="background:${l.color};color:${inkFor(l.color)}">${esc(l.name)}</span>`)
+          .join('')
+      : '<span class="empty-note">No labels yet</span>';
+  }
+
+  function memberChipsHtml(board, card) {
+    const members = card.members.map((id) => board.members.find((m) => m.id === id)).filter(Boolean);
+    return members.length
+      ? members.map((m) => avatar(m, 26)).join('')
+      : '<span class="empty-note">Unassigned</span>';
+  }
+
+  function authorAvatar(board, name) {
+    const member = board.members.find((m) => m.name === name);
+    const color = member?.color || '#6366f1';
+    return `<span class="avatar" style="--av:${color};width:28px;height:28px;font-size:10px">${esc(initials(name))}</span>`;
+  }
+
+  function checklistStats(card) {
+    const total = card.checklist.length;
+    const done = card.checklist.filter((i) => i.done).length;
+    return { total, done, pct: total ? Math.round((done / total) * 100) : 0 };
+  }
+
+  function updateChecklistProgress(card) {
+    const { total, done, pct } = checklistStats(card);
+    const count = $('#modal-check-count');
+    if (count) count.textContent = `${done}/${total}`;
+    const bar = $('#modal-check-bar > i');
+    if (bar) bar.style.width = `${pct}%`;
+  }
+
+  function renderModal() {
+    const root = $('#modal-root');
+    if (!ui.modal) {
+      root.innerHTML = '';
+      return;
+    }
+    const ctx = modalContext();
+    if (!ctx) {
+      ui.modal = null;
+      root.innerHTML = '';
+      return;
+    }
+    const { board, card, list } = ctx;
+    const prevScroll = $('.modal-body', root)?.scrollTop || 0;
+    const stats = checklistStats(card);
+    const dueTxt = card.due ? fmtDue(card.due) : 'Due date';
+
+    root.innerHTML = `
+      <div class="modal-backdrop" data-modal-backdrop>
+        <div class="modal card-modal" role="dialog" aria-modal="true" aria-label="${esc(card.title)}">
+          <header class="modal-head">
+            <div class="modal-head-text">
+              <div class="crumb">${icon('board')}<span>${esc(board.title)}</span><span>/</span><span>${esc(list.title)}</span></div>
+              <textarea class="modal-title" rows="1" aria-label="Card title">${esc(card.title)}</textarea>
+            </div>
+            <button class="icon-btn" data-action="close-modal" aria-label="Close">${icon('x')}</button>
+          </header>
+          <div class="modal-body">
+            <div class="modal-main">
+              <section>
+                <div class="section-title">${icon('tag')} Labels</div>
+                <div class="chips" id="modal-labels">
+                  ${labelChipsHtml(board, card)}
+                  <button class="chip-add" data-action="card-labels">${icon('plus')} Add</button>
+                </div>
+              </section>
+
+              <section>
+                <div class="section-title">${icon('users')} Members</div>
+                <div class="chips" id="modal-members">
+                  ${memberChipsHtml(board, card)}
+                  <button class="chip-add" data-action="card-members">${icon('plus')} Add</button>
+                </div>
+              </section>
+
+              <section class="desc-wrap">
+                <div class="section-title">${icon('align')} Description</div>
+                <textarea data-role="card-desc" placeholder="Add a more detailed description…">${esc(card.desc)}</textarea>
+              </section>
+
+              <section>
+                <div class="section-title">
+                  ${icon('check-square')} Checklist
+                  <span class="muted-count" id="modal-check-count">${stats.done}/${stats.total}</span>
+                </div>
+                <div class="progress" id="modal-check-bar"><i style="width:${stats.pct}%"></i></div>
+                <div class="checklist">
+                  ${
+                    card.checklist.length
+                      ? card.checklist
+                          .map(
+                            (item) => `<div class="check-item ${item.done ? 'done' : ''}">
+                        <input type="checkbox" id="chk_${item.id}" data-check-item="${item.id}" ${item.done ? 'checked' : ''} />
+                        <label class="check-text" for="chk_${item.id}">${esc(item.text)}</label>
+                        <button class="icon-btn small remove-item" data-action="remove-check" data-item-id="${item.id}" aria-label="Remove item">${icon('x')}</button>
+                      </div>`
+                          )
+                          .join('')
+                      : '<div class="empty-note">No checklist items yet.</div>'
+                  }
+                </div>
+                <form class="inline-form" data-role="checklist-form">
+                  <input type="text" data-role="checklist-input" placeholder="Add an item…" maxlength="140" autocomplete="off" />
+                  <button class="btn sm" type="submit">Add</button>
+                </form>
+              </section>
+
+              <section>
+                <div class="section-title">${icon('paperclip')} Attachments <span class="muted-count">${card.attachments.length || ''}</span></div>
+                <div class="attachments">
+                  ${
+                    card.attachments.length
+                      ? card.attachments
+                          .map((att) => {
+                            const isImg = att.type.startsWith('image/');
+                            return `<div class="attachment">
+                        <span class="att-thumb" ${isImg ? `style="background-image:url('${att.data}')"` : ''}>${isImg ? '' : icon('folder')}</span>
+                        <div class="att-info">
+                          <div class="att-name">${esc(att.name)}</div>
+                          <div class="att-size">${formatBytes(att.size)}${isImg ? ' · image' : ''}</div>
+                        </div>
+                        <div class="att-actions">
+                          <a class="icon-btn small" href="${att.data}" download="${esc(att.name)}" title="Download" aria-label="Download ${esc(att.name)}">${icon('download')}</a>
+                          <button class="icon-btn small" data-action="attachment-menu" data-att-id="${att.id}" title="More" aria-label="Attachment actions">${icon('dots')}</button>
+                        </div>
+                      </div>`;
+                          })
+                          .join('')
+                      : '<div class="empty-note">No attachments yet.</div>'
+                  }
+                </div>
+                <button class="btn ghost sm" data-action="card-attachment" style="margin-top:6px">${icon('plus')} Add attachment</button>
+              </section>
+
+              <section>
+                <div class="section-title">${icon('message')} Comments <span class="muted-count">${card.comments.length || ''}</span></div>
+                <div class="comments">
+                  ${
+                    card.comments.length
+                      ? card.comments
+                          .map(
+                            (c) => `<div class="comment">
+                        ${authorAvatar(board, c.author)}
+                        <div class="comment-body">
+                          <div class="comment-head">
+                            <span class="comment-author">${esc(c.author)}</span>
+                            <span class="comment-time">${timeAgo(c.ts)}</span>
+                            <button class="icon-btn small remove-item" data-action="remove-comment" data-comment-id="${c.id}" aria-label="Delete comment" style="margin-left:auto">${icon('x')}</button>
+                          </div>
+                          <div class="comment-text">${esc(c.text)}</div>
+                        </div>
+                      </div>`
+                          )
+                          .join('')
+                      : '<div class="empty-note">No comments yet. Start the conversation.</div>'
+                  }
+                </div>
+                <form class="comment-form" data-role="comment-form">
+                  ${authorAvatar(board, 'You')}
+                  <div class="composer">
+                    <textarea data-role="comment-input" placeholder="Write a comment…" rows="2" aria-label="Comment"></textarea>
+                    <div class="composer-actions"><button class="btn primary sm" type="submit">Comment</button></div>
+                  </div>
+                </form>
+              </section>
+            </div>
+
+            <aside class="modal-side">
+              <div class="side-title">Add to card</div>
+              <button class="side-btn" data-action="card-members">${icon('users')} Members</button>
+              <button class="side-btn" data-action="card-labels">${icon('tag')} Labels</button>
+              <button class="side-btn" data-action="card-due" ${card.due ? `style="color:${card.dueDone ? 'var(--ok)' : dueState(card) === 'overdue' ? 'var(--danger)' : 'var(--text)'}"` : ''}>
+                ${icon(card.dueDone ? 'check' : 'clock')} ${esc(dueTxt)}${card.dueDone ? ' · done' : ''}
+              </button>
+              <button class="side-btn" data-action="card-cover">${icon('image')} Cover</button>
+              <button class="side-btn" data-action="card-attachment">${icon('paperclip')} Attachment</button>
+              <button class="side-btn" data-action="focus-checklist">${icon('check-square')} Checklist</button>
+              <button class="side-btn" data-action="card-move">${icon('move')} Move</button>
+              <div class="side-title">Actions</div>
+              <button class="side-btn" data-action="duplicate-card">${icon('copy')} Duplicate</button>
+              <button class="side-btn" data-action="delete-card" style="color:var(--danger)">${icon('trash')} Delete</button>
+              <div class="empty-note" style="margin-top:10px;line-height:1.5">
+                Created ${new Date(card.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}<br />
+                Updated ${timeAgo(card.updatedAt)}
+              </div>
+            </aside>
+          </div>
+        </div>
+      </div>`;
+
+    const body = $('.modal-body', root);
+    if (body) body.scrollTop = prevScroll;
+
+    const titleEl = $('.modal-title', root);
+    if (titleEl) {
+      autosize(titleEl, 160);
+      titleEl.addEventListener('input', () => {
+        card.title = titleEl.value;
+        autosize(titleEl, 160);
+        save();
+        const cardEl = $(`.card[data-card-id="${card.id}"]`);
+        if (cardEl) {
+          const t = $('.card-title', cardEl);
+          if (t) t.textContent = card.title;
+          cardEl.setAttribute('aria-label', card.title);
+        }
+      });
+      titleEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          titleEl.blur();
+        }
+      });
+    }
+
+    const descEl = $('[data-role="card-desc"]', root);
+    if (descEl) {
+      descEl.addEventListener('input', () => {
+        card.desc = descEl.value;
+        card.updatedAt = Date.now();
+        save();
+      });
+      descEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation(); // blur only — don't let the global handler close the card
+          descEl.blur();
+        }
+      });
+    }
+
+    const checkForm = $('[data-role="checklist-form"]', root);
+    checkForm?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = $('[data-role="checklist-input"]', checkForm);
+      const text = input.value.trim();
+      if (!text) return;
+      card.checklist.push({ id: uid('chk'), text, done: false });
+      card.updatedAt = Date.now();
+      save();
+      render();
+      renderModal();
+      $('[data-role="checklist-input"]', $('#modal-root'))?.focus();
+    });
+
+    const commentForm = $('[data-role="comment-form"]', root);
+    if (commentForm) {
+      const ta = $('[data-role="comment-input"]', commentForm);
+      commentForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const text = ta.value.trim();
+        if (!text) return;
+        card.comments.push({ id: uid('cm'), author: 'You', text, ts: Date.now() });
+        card.updatedAt = Date.now();
+        logActivity(board, `You commented on “${card.title}”`, 'message');
+        save();
+        render();
+        renderModal();
+        const next = $('[data-role="comment-input"]', $('#modal-root'));
+        next?.focus();
+        next?.scrollIntoView({ block: 'nearest' });
+      });
+      ta.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+          e.preventDefault();
+          commentForm.requestSubmit();
+        }
+      });
+    }
+  }

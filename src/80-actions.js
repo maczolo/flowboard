@@ -1,0 +1,438 @@
+/* Flowboard — 80-actions.js
+   Loaded as a classic script (works over file://). See index.html for order. */
+'use strict';
+
+  /* ------------------------------ card actions ------------------------------ */
+  function duplicateCard() {
+    const ctx = modalContext();
+    if (!ctx) return;
+    const { board, card, list } = ctx;
+    const clone = JSON.parse(JSON.stringify(card));
+    clone.id = uid('c');
+    clone.title = `${card.title} (copy)`;
+    clone.createdAt = Date.now();
+    clone.updatedAt = Date.now();
+    clone.comments = [];
+    clone.checklist = clone.checklist.map((i) => ({ ...i, id: uid('chk') }));
+    clone.attachments = clone.attachments.map((a) => ({ ...a, id: uid('att') }));
+    list.cards.push(clone);
+    logActivity(board, `You duplicated “${card.title}”`, 'copy');
+    save();
+    ui.modal = { boardId: board.id, cardId: clone.id };
+    render();
+    renderModal();
+    toast('Card duplicated');
+  }
+
+  async function deleteCard() {
+    const ctx = modalContext();
+    if (!ctx) return;
+    const { board, card, list } = ctx;
+    const ok = await confirmDialog({
+      title: `Delete “${card.title}”?`,
+      message: 'The card, its checklist, comments, and attachments will be removed.',
+      confirmText: 'Delete card',
+    });
+    if (!ok) return;
+    const index = list.cards.findIndex((c) => c.id === card.id);
+    if (index < 0) return;
+    list.cards.splice(index, 1);
+    logActivity(board, `You deleted “${card.title}”`, 'trash');
+    save();
+    ui.modal = null;
+    renderModal();
+    render();
+    toast('Card deleted', {
+      action: 'Undo',
+      onAction: () => {
+        list.cards.splice(index, 0, card);
+        save();
+        render();
+        toast('Card restored');
+      },
+    });
+  }
+
+  function duplicateBoard(board) {
+    const clone = JSON.parse(JSON.stringify(board));
+    clone.id = uid('b');
+    clone.title = `${board.title} (copy)`;
+    clone.starred = false;
+    clone.createdAt = Date.now();
+    clone.lastSeen = Date.now();
+    clone.lists = clone.lists.map((list) => ({
+      ...list,
+      id: uid('l'),
+      cards: list.cards.map((card) => ({
+        ...card,
+        id: uid('c'),
+        checklist: card.checklist.map((i) => ({ ...i, id: uid('chk') })),
+        attachments: card.attachments.map((a) => ({ ...a, id: uid('att') })),
+        comments: card.comments.map((cm) => ({ ...cm, id: uid('cm') })),
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      })),
+    }));
+    clone.activity = [{ id: uid('a'), ts: Date.now(), icon: 'copy', text: `You duplicated the board from “${board.title}”` }];
+    state.boards.unshift(clone);
+    save();
+    render();
+    toast('Board duplicated');
+  }
+
+  /* ------------------------------ list & card menus ------------------------------ */
+  function openListMenu(listId, anchor) {
+    const board = activeBoard();
+    if (!board) return;
+    const list = board.lists.find((l) => l.id === listId);
+    if (!list) return;
+    openMenu(anchor, [
+      { label: 'Add card', icon: 'plus', onSelect: () => startAddCard(list.id) },
+      {
+        label: 'Rename list',
+        icon: 'edit',
+        onSelect: () => {
+          const el = $(`.list[data-list-id="${list.id}"] .list-title`);
+          if (el) editInline(el, list.title, (value) => {
+            list.title = value;
+            save();
+          });
+        },
+      },
+      {
+        label: 'Sort by due date',
+        icon: 'sort',
+        onSelect: () => {
+          // `due` is an epoch timestamp; undated cards sort to the end.
+          list.cards.sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity));
+          save();
+          render();
+          toast('List sorted by due date');
+        },
+      },
+      { sep: true },
+      {
+        label: 'Delete list',
+        icon: 'trash',
+        danger: true,
+        onSelect: async () => {
+          const ok = await confirmDialog({
+            title: `Delete list “${list.title}”?`,
+            message: `Its ${list.cards.length} card${list.cards.length === 1 ? '' : 's'} will also be deleted.`,
+            confirmText: 'Delete list',
+          });
+          if (!ok) return;
+          board.lists = board.lists.filter((l) => l.id !== list.id);
+          logActivity(board, `You deleted list “${list.title}”`, 'trash');
+          save();
+          render();
+          toast('List deleted');
+        },
+      },
+    ]);
+  }
+
+  function openCardMenu(cardId, anchor) {
+    const board = activeBoard();
+    if (!board) return;
+    const found = getCard(board, cardId);
+    if (!found) return;
+    const { card, list } = found;
+    openMenu(anchor, [
+      { label: 'Open card', icon: 'edit', onSelect: () => openCard(card.id) },
+      {
+        label: 'Move to list…',
+        icon: 'move',
+        onSelect: () => {
+          const items = board.lists
+            .filter((l) => l.id !== list.id)
+            .map((l) => ({
+              label: l.title,
+              icon: 'board',
+              onSelect: () => {
+                list.cards = list.cards.filter((c) => c.id !== card.id);
+                l.cards.push(card);
+                card.updatedAt = Date.now();
+                logActivity(board, `You moved “${card.title}” from ${list.title} to ${l.title}`, 'move');
+                save();
+                render();
+                toast(`Moved to ${l.title}`);
+              },
+            }));
+          if (!items.length) {
+            toast('This board only has one list.');
+            return;
+          }
+          openMenu(anchor, items);
+        },
+      },
+      {
+        label: 'Duplicate',
+        icon: 'copy',
+        onSelect: () => {
+          const clone = JSON.parse(JSON.stringify(card));
+          clone.id = uid('c');
+          clone.title = `${card.title} (copy)`;
+          clone.createdAt = Date.now();
+          clone.updatedAt = Date.now();
+          clone.comments = [];
+          clone.checklist = clone.checklist.map((i) => ({ ...i, id: uid('chk') }));
+          clone.attachments = clone.attachments.map((a) => ({ ...a, id: uid('att') }));
+          list.cards.push(clone);
+          logActivity(board, `You duplicated “${card.title}”`, 'copy');
+          save();
+          render();
+          toast('Card duplicated');
+        },
+      },
+      { sep: true },
+      {
+        label: 'Delete card',
+        icon: 'trash',
+        danger: true,
+        onSelect: async () => {
+          const ok = await confirmDialog({
+            title: `Delete “${card.title}”?`,
+            message: 'The card, its checklist, comments, and attachments will be removed.',
+            confirmText: 'Delete card',
+          });
+          if (!ok) return;
+          list.cards = list.cards.filter((c) => c.id !== card.id);
+          logActivity(board, `You deleted “${card.title}”`, 'trash');
+          save();
+          render();
+          toast('Card deleted');
+        },
+      },
+    ]);
+  }
+
+  /* ------------------------------ actions ------------------------------ */
+  function handleAction(action, el, e) {
+    const board = activeBoard();
+    switch (action) {
+      case 'go-home':
+        ui.view = 'home';
+        ui.boardId = null;
+        ui.q = '';
+        resetFilters();
+        closePopover();
+        try {
+          localStorage.removeItem(LAST_BOARD_KEY);
+        } catch (err) {
+          /* ignore */
+        }
+        render();
+        return true;
+
+      case 'open-board': {
+        const id = el.dataset.id;
+        if (!state.boards.some((b) => b.id === id)) return true;
+        ui.boardId = id;
+        ui.view = 'board';
+        ui.q = '';
+        resetFilters();
+        try {
+          localStorage.setItem(LAST_BOARD_KEY, id);
+        } catch (err) {
+          /* ignore */
+        }
+        render();
+        return true;
+      }
+
+      case 'new-board':
+        openBoardDialog();
+        return true;
+
+      case 'star-board': {
+        const target = el.dataset.id ? state.boards.find((b) => b.id === el.dataset.id) : board;
+        if (!target) return true;
+        target.starred = !target.starred;
+        save();
+        render();
+        return true;
+      }
+
+      case 'board-menu':
+        openBoardMenu(el.dataset.id, el);
+        return true;
+
+      case 'toggle-theme':
+        ui.theme = ui.theme === 'light' ? 'dark' : 'light';
+        try {
+          localStorage.setItem(THEME_KEY, ui.theme);
+        } catch (err) {
+          /* ignore */
+        }
+        render();
+        return true;
+
+      case 'toggle-notifs':
+        toggleNotifications();
+        return true;
+
+      case 'clear-search':
+        ui.q = '';
+        render();
+        $('[data-role="search"]')?.focus();
+        return true;
+
+      case 'add-list':
+        startAddList();
+        return true;
+
+      case 'commit-list': {
+        const wrap = el.closest('.new-list');
+        const input = wrap ? $('input', wrap) : null;
+        if (input) commitList(input.value);
+        return true;
+      }
+
+      case 'cancel-list':
+        render();
+        return true;
+
+      case 'rename-list': {
+        const list = board?.lists.find((l) => l.id === el.dataset.listId);
+        if (!list) return true;
+        editInline(el, list.title, (value) => {
+          list.title = value;
+          logActivity(board, `You renamed a list to “${value}”`, 'edit');
+          save();
+        });
+        return true;
+      }
+
+      case 'list-menu':
+        openListMenu(el.dataset.listId, el);
+        return true;
+
+      case 'add-card':
+        startAddCard(el.dataset.listId);
+        return true;
+
+      case 'commit-card': {
+        const composer = el.closest('.composer');
+        const ta = composer ? $('textarea', composer) : null;
+        if (ta) commitCard(el.dataset.listId, ta.value);
+        return true;
+      }
+
+      case 'cancel-composer':
+        cancelComposer(el.closest('.composer'));
+        return true;
+
+      case 'rename-board': {
+        if (!board) return true;
+        editInline(el, board.title, (value) => {
+          board.title = value;
+          logActivity(board, `You renamed the board to “${value}”`, 'edit');
+          save();
+        });
+        return true;
+      }
+
+      case 'toggle-filters':
+        openFilterPopover(el);
+        return true;
+
+      case 'open-members':
+        openMembersDialog();
+        return true;
+
+      case 'remove-filter': {
+        const kind = el.dataset.kind;
+        if (kind === 'label') ui.filters.labels = ui.filters.labels.filter((id) => id !== el.dataset.id);
+        if (kind === 'member') ui.filters.members = ui.filters.members.filter((id) => id !== el.dataset.id);
+        if (kind === 'due') ui.filters.due = '';
+        refreshFilterUI();
+        return true;
+      }
+
+      case 'clear-filters':
+        resetFilters();
+        refreshFilterUI();
+        return true;
+
+      /* ---- card modal ---- */
+      case 'close-modal':
+        closeCard();
+        return true;
+
+      case 'card-menu':
+        openCardMenu(el.dataset.cardId, el);
+        return true;
+
+      case 'card-labels':
+        openLabelPicker(el);
+        return true;
+
+      case 'card-members':
+        openMembersPicker(el);
+        return true;
+
+      case 'card-due':
+        openDuePicker(el);
+        return true;
+
+      case 'card-cover':
+        openCoverPicker(el);
+        return true;
+
+      case 'card-attachment':
+        pickAttachments();
+        return true;
+
+      case 'card-move':
+        openMovePicker(el);
+        return true;
+
+      case 'focus-checklist': {
+        const input = $('[data-role="checklist-input"]');
+        input?.scrollIntoView({ block: 'center' });
+        input?.focus();
+        return true;
+      }
+
+      case 'duplicate-card':
+        duplicateCard();
+        return true;
+
+      case 'delete-card':
+        deleteCard();
+        return true;
+
+      case 'attachment-menu':
+        openAttachmentMenu(el, el.dataset.attId);
+        return true;
+
+      case 'remove-check': {
+        const ctx = modalContext();
+        if (!ctx) return true;
+        const item = ctx.card.checklist.find((i) => i.id === el.dataset.itemId);
+        ctx.card.checklist = ctx.card.checklist.filter((i) => i.id !== el.dataset.itemId);
+        ctx.card.updatedAt = Date.now();
+        if (item) logActivity(ctx.board, `You removed a checklist item from “${ctx.card.title}”`, 'check-square');
+        save();
+        render();
+        renderModal();
+        return true;
+      }
+
+      case 'remove-comment': {
+        const ctx = modalContext();
+        if (!ctx) return true;
+        ctx.card.comments = ctx.card.comments.filter((c) => c.id !== el.dataset.commentId);
+        ctx.card.updatedAt = Date.now();
+        save();
+        render();
+        renderModal();
+        toast('Comment deleted');
+        return true;
+      }
+
+      default:
+        return false;
+    }
+  }

@@ -1,0 +1,664 @@
+/* Flowboard — 00-core.js
+   Loaded as a classic script (works over file://). See index.html for order. */
+'use strict';
+
+  /* ------------------------------ utils ------------------------------ */
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const DAY = 86400000;
+  const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+  const uid = (prefix = 'id') =>
+    `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
+  const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ESC_MAP[ch]);
+
+  const initials = (name) =>
+    String(name || '?')
+      .trim()
+      .split(/\s+/)
+      .map((part) => part[0] || '')
+      .slice(0, 2)
+      .join('')
+      .toUpperCase();
+
+  function inkFor(hex) {
+    const h = String(hex || '').replace('#', '');
+    const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+    const r = parseInt(full.slice(0, 2), 16) || 0;
+    const g = parseInt(full.slice(2, 4), 16) || 0;
+    const b = parseInt(full.slice(4, 6), 16) || 0;
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62 ? '#172b4d' : '#ffffff';
+  }
+
+  const startOfDay = (ts) => {
+    const d = new Date(ts);
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  };
+  const todayStart = () => startOfDay(Date.now());
+
+  function fmtDue(ts) {
+    const diff = startOfDay(ts) - todayStart();
+    if (diff === 0) return 'Today';
+    if (diff === DAY) return 'Tomorrow';
+    if (diff === -DAY) return 'Yesterday';
+    const d = new Date(ts);
+    const opts = { month: 'short', day: 'numeric' };
+    if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
+    return d.toLocaleDateString(undefined, opts);
+  }
+
+  function dueState(card) {
+    if (!card.due) return '';
+    if (card.dueDone) return 'done';
+    const diff = startOfDay(card.due) - todayStart();
+    if (diff < 0) return 'overdue';
+    if (diff === 0) return 'today';
+    if (diff <= 2 * DAY) return 'soon';
+    return 'later';
+  }
+
+  function timeAgo(ts) {
+    const s = Math.max(1, Math.floor((Date.now() - ts) / 1000));
+    if (s < 60) return 'just now';
+    const m = Math.floor(s / 60);
+    if (m < 60) return `${m}m ago`;
+    const h = Math.floor(m / 60);
+    if (h < 24) return `${h}h ago`;
+    const d = Math.floor(h / 24);
+    if (d < 7) return `${d}d ago`;
+    return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+
+  const toISODate = (ts) => {
+    const d = new Date(ts);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  function formatBytes(bytes) {
+    if (!bytes) return '0 B';
+    const units = ['B', 'KB', 'MB', 'GB'];
+    const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+    return `${(bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+  }
+
+  function autosize(el, max = 400) {
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, max)}px`;
+  }
+
+  /* ------------------------------ icons ------------------------------ */
+  const ICONS = {
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    x: '<path d="M18 6 6 18M6 6l12 12"/>',
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>',
+    moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+    bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+    star: '<path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>',
+    'star-filled': '<path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" fill="currentColor"/>',
+    'arrow-left': '<path d="M19 12H5M12 19l-7-7 7-7"/>',
+    users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    filter: '<path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/>',
+    dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>',
+    grip: '<circle cx="9" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.4" fill="currentColor" stroke="none"/>',
+    clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    'check-square': '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+    message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    paperclip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+    align: '<path d="M3 6h18M6 12h12M9 18h6"/>',
+    board: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18"/>',
+    tag: '<path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.2" fill="currentColor" stroke="none"/>',
+    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    trash: '<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>',
+    move: '<path d="M5 12h14M12 5l7 7-7 7"/>',
+    image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+    edit: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>',
+    archive: '<rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v11a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9M10 13h4"/>',
+    sort: '<path d="M3 6h18M6 12h12M9 18h6"/>',
+    chevron: '<path d="m6 9 6 6 6-6"/>',
+    activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+    inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+    folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
+    grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
+    alert: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
+  };
+
+  function icon(name, cls = '') {
+    return `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+  }
+
+  const LOGO = '<span class="logo-mark" aria-hidden="true"><i></i><i></i><i></i></span>';
+
+  function avatar(member, size = 28, extraClass = '') {
+    return `<span class="avatar ${extraClass}" style="--av:${member.color};width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px" title="${esc(member.name)}">${esc(initials(member.name))}</span>`;
+  }
+
+  /* ------------------------------ seed ------------------------------ */
+  const BG_KEYS = ['aurora', 'sunset', 'ocean', 'forest', 'candy', 'slate', 'lemon'];
+  const LABEL_COLORS = ['#a855f7', '#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#14b8a6', '#ec4899', '#64748b'];
+  const COVER_COLORS = ['#a855f7', '#3b82f6', '#22c55e', '#f59e0b', '#ef4444', '#14b8a6', '#ec4899', '#64748b'];
+
+  function makeSeed() {
+    const t = Date.now();
+    const d = (n) => t + n * DAY;
+    const hrs = (n) => n * 3600000;
+
+    const ava = { id: 'm_ava', name: 'Ava Chen', color: '#7c3aed' };
+    const marcus = { id: 'm_marcus', name: 'Marcus Reid', color: '#0ea5e9' };
+    const priya = { id: 'm_priya', name: 'Priya Nair', color: '#f59e0b' };
+    const you = { id: 'm_you', name: 'You', color: '#10b981' };
+    const members = [ava, marcus, priya, you];
+
+    const labels = [
+      { id: 'l_design', name: 'Design', color: '#a855f7' },
+      { id: 'l_eng', name: 'Engineering', color: '#3b82f6' },
+      { id: 'l_bug', name: 'Bug', color: '#ef4444' },
+      { id: 'l_content', name: 'Content', color: '#10b981' },
+      { id: 'l_urgent', name: 'Urgent', color: '#f59e0b' },
+      { id: 'l_research', name: 'Research', color: '#14b8a6' },
+    ];
+
+    const chk = (text, done = false) => ({ id: uid('chk'), text, done });
+    const cmt = (author, text, ts) => ({ id: uid('cm'), author, text, ts });
+
+    const wireframe =
+      'data:image/svg+xml;charset=utf-8,' +
+      encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300">
+          <rect width="480" height="300" fill="#eef2ff"/>
+          <rect x="24" y="24" width="432" height="44" rx="8" fill="#c7d2fe"/>
+          <rect x="24" y="88" width="200" height="120" rx="8" fill="#e0e7ff"/>
+          <rect x="240" y="88" width="216" height="14" rx="4" fill="#c7d2fe"/>
+          <rect x="240" y="112" width="180" height="10" rx="4" fill="#dbeafe"/>
+          <rect x="240" y="130" width="196" height="10" rx="4" fill="#dbeafe"/>
+          <rect x="240" y="148" width="150" height="10" rx="4" fill="#dbeafe"/>
+          <rect x="240" y="180" width="96" height="28" rx="6" fill="#6366f1"/>
+          <rect x="24" y="228" width="432" height="48" rx="8" fill="#e0e7ff"/>
+        </svg>`
+      );
+
+    const mkCard = (o) => ({
+      id: uid('c'),
+      title: 'Untitled card',
+      desc: '',
+      labels: [],
+      due: null,
+      dueDone: false,
+      members: [],
+      checklist: [],
+      comments: [],
+      attachments: [],
+      cover: null,
+      createdAt: t - 3 * DAY,
+      updatedAt: t - DAY,
+      ...o,
+    });
+
+    const launch = {
+      id: 'b_launch',
+      title: 'Product Launch',
+      bg: 'aurora',
+      starred: true,
+      createdAt: t - 24 * DAY,
+      labels,
+      members,
+      lists: [
+        {
+          id: 'list_backlog',
+          title: 'Backlog',
+          cards: [
+            mkCard({
+              title: 'Research competitor onboarding flows',
+              desc: 'Compare the first-run experience across the five biggest tools in the space. Capture screenshots and note where each one loses people.',
+              labels: ['l_research'],
+              due: d(3),
+              members: ['m_priya'],
+              checklist: [
+                chk('Collect screenshots', true),
+                chk('Write comparison notes', true),
+                chk('Share findings with the team'),
+              ],
+              comments: [cmt('Priya Nair', 'Pulled three of the five so far — the other two need signup.', t - hrs(4))],
+              createdAt: t - 9 * DAY,
+            }),
+            mkCard({
+              title: 'Draft pricing page copy',
+              desc: 'Three tiers, annual toggle, and a short FAQ. Keep the tone plain and concrete.',
+              labels: ['l_content'],
+              due: d(6),
+              members: ['m_ava'],
+              checklist: [chk('Outline the three tiers'), chk('Write FAQ')],
+              createdAt: t - 6 * DAY,
+            }),
+            mkCard({
+              title: 'Set up analytics events',
+              desc: 'Track signup, activation, board created, card created, and invite accepted. Use a consistent naming scheme.',
+              labels: ['l_eng'],
+              due: d(9),
+              members: ['m_marcus'],
+              checklist: [
+                chk('Define event schema'),
+                chk('Wire up client tracking'),
+                chk('Verify in staging'),
+                chk('Document in Notion'),
+              ],
+              createdAt: t - 5 * DAY,
+            }),
+            mkCard({
+              title: 'Interview 5 beta customers',
+              labels: ['l_research', 'l_content'],
+              members: ['m_priya', 'm_ava'],
+              createdAt: t - 12 * DAY,
+            }),
+          ],
+        },
+        {
+          id: 'list_progress',
+          title: 'In Progress',
+          cards: [
+            mkCard({
+              title: 'Design empty states for the new dashboard',
+              desc: 'Zero boards, zero cards, and the “all caught up” state. Keep illustrations lightweight and on-brand.',
+              labels: ['l_design'],
+              due: d(1),
+              members: ['m_ava', 'm_you'],
+              checklist: [
+                chk('Sketch three directions', true),
+                chk('Pick one and refine'),
+                chk('Export light + dark assets'),
+                chk('Hand off to engineering'),
+              ],
+              comments: [
+                cmt('Ava Chen', 'Leaning toward the minimal line-art direction — feels more premium.', t - hrs(7)),
+                cmt('You', 'Agreed. Can we keep the same illustration style as the marketing site?', t - hrs(3)),
+              ],
+              attachments: [
+                { id: uid('att'), name: 'dashboard-empty-wireframe.svg', size: wireframe.length, type: 'image/svg+xml', data: wireframe, ts: t - hrs(9) },
+              ],
+              cover: { type: 'color', value: '#a855f7' },
+              createdAt: t - 4 * DAY,
+            }),
+            mkCard({
+              title: 'Fix drag-and-drop jitter on Safari',
+              desc: 'Cards jump a few pixels when a drag starts near the bottom of a long list. Suspect it is the transform on the ghost element.',
+              labels: ['l_bug', 'l_urgent'],
+              due: d(-1),
+              members: ['m_marcus'],
+              checklist: [chk('Reproduce on Safari 17'), chk('Test with transform removed'), chk('Ship fix behind flag')],
+              comments: [cmt('Marcus Reid', 'Reproduced on 17.2 only. Chrome is fine.', t - hrs(26))],
+              createdAt: t - 2 * DAY,
+            }),
+            mkCard({
+              title: 'Write launch announcement email',
+              labels: ['l_content'],
+              due: d(4),
+              members: ['m_you'],
+              checklist: [chk('Draft subject lines'), chk('Body copy'), chk('Proofread')],
+              createdAt: t - 2 * DAY,
+            }),
+          ],
+        },
+        {
+          id: 'list_review',
+          title: 'Review',
+          cards: [
+            mkCard({
+              title: 'Landing page hero v2',
+              desc: 'New headline, product screenshot, and a single primary CTA. Waiting on final copy from Ava.',
+              labels: ['l_design', 'l_content'],
+              due: d(2),
+              members: ['m_priya', 'm_ava'],
+              checklist: [chk('Layout', true), chk('Copy', true), chk('Mobile pass'), chk('Accessibility check')],
+              cover: { type: 'color', value: '#3b82f6' },
+              createdAt: t - 3 * DAY,
+            }),
+            mkCard({
+              title: 'Board permissions matrix',
+              desc: 'Owner, admin, member, observer. Document exactly what each role can do before we build it.',
+              labels: ['l_eng'],
+              due: d(5),
+              members: ['m_marcus'],
+              createdAt: t - 1 * DAY,
+            }),
+          ],
+        },
+        {
+          id: 'list_done',
+          title: 'Done',
+          cards: [
+            mkCard({
+              title: 'Kickoff workshop with stakeholders',
+              desc: 'Align on goals, non-goals, and the launch date. Notes are in the shared drive.',
+              labels: ['l_research'],
+              due: d(-2),
+              dueDone: true,
+              members: ['m_ava', 'm_marcus', 'm_you'],
+              checklist: [chk('Agenda', true), chk('Run session', true), chk('Share notes', true)],
+              comments: [cmt('Ava Chen', 'Great session — launch date locked for the 14th.', t - 3 * DAY)],
+              createdAt: t - 10 * DAY,
+            }),
+            mkCard({
+              title: 'Choose board color palette',
+              labels: ['l_design'],
+              due: d(-4),
+              dueDone: true,
+              members: ['m_ava'],
+              createdAt: t - 11 * DAY,
+            }),
+          ],
+        },
+      ],
+      activity: [
+        { id: uid('a'), ts: t - hrs(1), icon: 'move', text: 'Priya moved “Landing page hero v2” to Review' },
+        { id: uid('a'), ts: t - hrs(3), icon: 'message', text: 'You commented on “Design empty states for the new dashboard”' },
+        { id: uid('a'), ts: t - hrs(7), icon: 'message', text: 'Ava commented on “Design empty states for the new dashboard”' },
+        { id: uid('a'), ts: t - hrs(9), icon: 'paperclip', text: 'Ava attached “dashboard-empty-wireframe.svg”' },
+        { id: uid('a'), ts: t - hrs(26), icon: 'alert', text: '“Fix drag-and-drop jitter on Safari” is overdue' },
+        { id: uid('a'), ts: t - 2 * DAY, icon: 'check', text: 'Marcus completed 2 checklist items on “Fix drag-and-drop jitter on Safari”' },
+      ],
+      lastSeen: t - hrs(5),
+    };
+
+    const website = {
+      id: 'b_website',
+      title: 'Website Refresh',
+      bg: 'ocean',
+      starred: false,
+      createdAt: t - 14 * DAY,
+      labels: labels.slice(0, 4),
+      members: [ava, priya, you],
+      lists: [
+        {
+          id: 'list_ideas',
+          title: 'Ideas',
+          cards: [
+            mkCard({
+              title: 'Interactive product tour',
+              desc: 'A short guided walkthrough on the homepage — three steps, dismissible.',
+              labels: ['l_design'],
+              members: ['m_ava'],
+              due: d(12),
+              createdAt: t - 5 * DAY,
+            }),
+            mkCard({
+              title: 'Customer logo wall',
+              labels: ['l_content'],
+              members: ['m_priya'],
+              createdAt: t - 4 * DAY,
+            }),
+          ],
+        },
+        {
+          id: 'list_writing',
+          title: 'Writing',
+          cards: [
+            mkCard({
+              title: 'Rewrite the about page',
+              desc: 'Shorter, warmer, less corporate. Lead with the customer problem.',
+              labels: ['l_content'],
+              due: d(2),
+              members: ['m_priya'],
+              checklist: [chk('First draft', true), chk('Edit pass'), chk('Final review')],
+              createdAt: t - 6 * DAY,
+            }),
+            mkCard({
+              title: 'Case study: Northwind',
+              labels: ['l_content'],
+              due: d(8),
+              members: ['m_you'],
+              createdAt: t - 3 * DAY,
+            }),
+          ],
+        },
+        {
+          id: 'list_live',
+          title: 'Live',
+          cards: [
+            mkCard({
+              title: 'New pricing page',
+              labels: ['l_design'],
+              due: d(-1),
+              dueDone: true,
+              members: ['m_ava'],
+              createdAt: t - 9 * DAY,
+            }),
+          ],
+        },
+      ],
+      activity: [
+        { id: uid('a'), ts: t - hrs(20), icon: 'check', text: '“New pricing page” was marked complete' },
+        { id: uid('a'), ts: t - 2 * DAY, icon: 'plus', text: 'Priya added “Case study: Northwind”' },
+      ],
+      lastSeen: t - 3 * DAY,
+    };
+
+    const personal = {
+      id: 'b_personal',
+      title: 'Personal',
+      bg: 'sunset',
+      starred: false,
+      createdAt: t - 40 * DAY,
+      labels: [
+        { id: 'l_home', name: 'Home', color: '#10b981' },
+        { id: 'l_health', name: 'Health', color: '#ef4444' },
+        { id: 'l_learning', name: 'Learning', color: '#3b82f6' },
+      ],
+      members: [you],
+      lists: [
+        {
+          id: 'list_today',
+          title: 'Today',
+          cards: [
+            mkCard({ title: 'Book dentist appointment', labels: ['l_health'], due: d(0), members: ['m_you'], createdAt: t - DAY }),
+            mkCard({ title: 'Water the plants', labels: ['l_home'], due: d(0), members: ['m_you'], createdAt: t - DAY }),
+          ],
+        },
+        {
+          id: 'list_week',
+          title: 'This Week',
+          cards: [
+            mkCard({ title: 'Finish “Designing Data-Intensive Applications”', labels: ['l_learning'], due: d(5), members: ['m_you'], createdAt: t - 8 * DAY }),
+            mkCard({ title: 'Deep clean the kitchen', labels: ['l_home'], members: ['m_you'], createdAt: t - 2 * DAY }),
+          ],
+        },
+        {
+          id: 'list_someday',
+          title: 'Someday',
+          cards: [
+            mkCard({ title: 'Plan a weekend hiking trip', labels: ['l_health'], members: ['m_you'], createdAt: t - 20 * DAY }),
+          ],
+        },
+      ],
+      activity: [],
+      lastSeen: t,
+    };
+
+    return { boards: [launch, website, personal], activeBoardId: null };
+  }
+
+  /* ------------------------------ store ------------------------------ */
+  const STORAGE_KEY = 'flowboard.v2';
+  const THEME_KEY = 'flowboard.theme';
+  const LAST_BOARD_KEY = 'flowboard.lastBoard';
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.boards)) return null;
+      return parsed;
+    } catch (err) {
+      console.warn('Could not load saved boards', err);
+      return null;
+    }
+  }
+
+  let state = loadState() || makeSeed();
+
+  const ui = {
+    view: 'home',
+    boardId: null,
+    q: '',
+    filters: { labels: [], members: [], due: '' },
+    theme: 'light',
+    modal: null,
+  };
+
+  try {
+    ui.theme = localStorage.getItem(THEME_KEY) || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    const lastBoard = localStorage.getItem(LAST_BOARD_KEY);
+    if (lastBoard && state.boards.some((b) => b.id === lastBoard)) {
+      ui.boardId = lastBoard;
+      ui.view = 'board';
+    }
+  } catch (err) {
+    /* storage may be unavailable */
+  }
+
+  let saveTimer = null;
+  let channel = null;
+  try {
+    channel = new BroadcastChannel('flowboard-sync');
+  } catch (err) {
+    channel = null;
+  }
+
+  function save() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        toast('Storage is full — remove a large attachment to keep saving.');
+        console.error(err);
+      }
+      if (channel) {
+        try {
+          channel.postMessage('sync');
+        } catch (err) {
+          /* ignore */
+        }
+      }
+    }, 60);
+  }
+
+  function activeBoard() {
+    return state.boards.find((b) => b.id === ui.boardId) || null;
+  }
+
+  function getCard(board, cardId) {
+    for (const list of board.lists) {
+      const card = list.cards.find((c) => c.id === cardId);
+      if (card) return { card, list };
+    }
+    return null;
+  }
+
+  function logActivity(board, text, iconName = 'activity') {
+    if (!board) return;
+    board.activity.unshift({ id: uid('a'), ts: Date.now(), icon: iconName, text });
+    if (board.activity.length > 120) board.activity.length = 120;
+  }
+
+  /* ------------------------------ filters ------------------------------ */
+  function activeFilterCount() {
+    const f = ui.filters;
+    return f.labels.length + f.members.length + (f.due ? 1 : 0);
+  }
+
+  function cardMatches(board, card) {
+    const q = ui.q.trim().toLowerCase();
+    if (q) {
+      const labelNames = card.labels.map((id) => board.labels.find((l) => l.id === id)?.name || '');
+      const memberNames = card.members.map((id) => board.members.find((m) => m.id === id)?.name || '');
+      const haystack = [
+        card.title,
+        card.desc,
+        ...card.checklist.map((i) => i.text),
+        ...card.comments.map((c) => c.text),
+        ...labelNames,
+        ...memberNames,
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!haystack.includes(q)) return false;
+    }
+    const f = ui.filters;
+    if (f.labels.length && !card.labels.some((id) => f.labels.includes(id))) return false;
+    if (f.members.length && !card.members.some((id) => f.members.includes(id))) return false;
+    if (f.due) {
+      if (!card.due) return false;
+      if (f.due === 'overdue' && (card.dueDone || startOfDay(card.due) >= todayStart())) return false;
+      if (f.due === 'week' && (card.dueDone || startOfDay(card.due) > todayStart() + 7 * DAY)) return false;
+      if (f.due === 'none') return false;
+    }
+    return true;
+  }
+
+  function filterChips(board) {
+    const f = ui.filters;
+    const chips = [];
+    f.labels.forEach((id) => {
+      const label = board.labels.find((l) => l.id === id);
+      if (label) {
+        chips.push(
+          `<button class="filter-chip" data-action="remove-filter" data-kind="label" data-id="${label.id}"><span class="dot" style="background:${label.color}"></span>${esc(label.name)}${icon('x')}</button>`
+        );
+      }
+    });
+    f.members.forEach((id) => {
+      const member = board.members.find((m) => m.id === id);
+      if (member) {
+        chips.push(
+          `<button class="filter-chip" data-action="remove-filter" data-kind="member" data-id="${member.id}">${esc(member.name)}${icon('x')}</button>`
+        );
+      }
+    });
+    if (f.due) {
+      const names = { overdue: 'Overdue', week: 'Due this week' };
+      chips.push(
+        `<button class="filter-chip" data-action="remove-filter" data-kind="due">${names[f.due] || 'Due'}${icon('x')}</button>`
+      );
+    }
+    if (!chips.length) return '';
+    return `<div class="filter-bar">${chips.join('')}<button class="filter-clear" data-action="clear-filters">Clear all</button></div>`;
+  }
+
+  function applyBoardFilter() {
+    const board = activeBoard();
+    if (!board) return;
+    const filtering = !!ui.q.trim() || activeFilterCount() > 0;
+    $$('.list').forEach((listEl) => {
+      const list = board.lists.find((l) => l.id === listEl.dataset.listId);
+      if (!list) return;
+      let visible = 0;
+      $$('.card', listEl).forEach((cardEl) => {
+        const card = list.cards.find((c) => c.id === cardEl.dataset.cardId);
+        const show = card ? cardMatches(board, card) : true;
+        cardEl.classList.toggle('is-filtered-out', !show);
+        if (show) visible++;
+      });
+      const countEl = $('[data-count]', listEl);
+      if (countEl) countEl.textContent = filtering ? `${visible}/${list.cards.length}` : String(list.cards.length);
+      listEl.classList.toggle('no-match', filtering && visible === 0 && list.cards.length > 0);
+    });
+  }
+
+  function applyHomeFilter() {
+    const q = ui.q.trim().toLowerCase();
+    let shown = 0;
+    $$('.board-tile[data-title]').forEach((tile) => {
+      const match = !q || tile.dataset.title.toLowerCase().includes(q);
+      tile.classList.toggle('is-filtered-out', !match);
+      if (match) shown++;
+    });
+    const empty = $('#homeEmpty');
+    if (empty) empty.hidden = !(q && shown === 0);
+  }
