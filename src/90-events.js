@@ -25,6 +25,16 @@
 
       const cardEl = e.target.closest('.card');
       if (cardEl && !e.target.closest('button, a, input, textarea, label, select')) {
+        if (e.shiftKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          const id = cardEl.dataset.cardId;
+          if (ui.selection.has(id)) ui.selection.delete(id);
+          else ui.selection.add(id);
+          cardEl.classList.toggle('is-selected', ui.selection.has(id));
+          renderSelectionBar();
+          return;
+        }
         openCard(cardEl.dataset.cardId);
       }
     },

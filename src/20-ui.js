@@ -30,6 +30,27 @@
     }, ttl);
   }
 
+  /* ------------------------------ bulk selection ------------------------------ */
+  function renderSelectionBar() {
+    let bar = $('#selection-bar');
+    if (ui.view !== 'board' || !ui.selection.size) {
+      bar?.remove();
+      return;
+    }
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'selection-bar';
+      bar.className = 'selection-bar';
+      document.body.appendChild(bar);
+      bar.innerHTML = `<span class="selection-count"><strong data-sel-count></strong> selected</span>
+        <button class="btn sm" data-action="bulk-move">${icon('move')} Move</button>
+        <button class="btn sm" data-action="bulk-label">${icon('tag')} Label</button>
+        <button class="btn sm" data-action="bulk-archive">${icon('archive')} Archive</button>
+        <button class="icon-btn small" data-action="bulk-clear" aria-label="Clear selection">${icon('x')}</button>`;
+    }
+    $('[data-sel-count]', bar).textContent = ui.selection.size;
+  }
+
   /* ------------------------------ popovers ------------------------------ */
   let activePopover = null;
 
@@ -222,6 +243,7 @@
         <textarea placeholder="Enter a title…" rows="1" aria-label="Card title"></textarea>
         <div class="composer-actions">
           <button class="btn primary sm" data-action="commit-card" data-list-id="${listId}">Add card</button>
+          <button class="btn ghost sm" data-action="use-template" data-list-id="${listId}">${icon('copy')} Template</button>
           <button class="icon-btn small" data-action="cancel-composer" aria-label="Cancel">${icon('x')}</button>
         </div>
       </div>`;
@@ -249,22 +271,24 @@
     const clean = title.trim();
     if (!clean) return;
     const now = Date.now();
+    const tpl = ui.pendingTemplate;
     list.cards.push({
       id: uid('c'),
       title: clean,
-      desc: '',
-      labels: [],
+      desc: tpl?.desc || '',
+      labels: tpl ? [...(tpl.labels || [])] : [],
       due: null,
       dueDone: false,
-      members: [],
-      checklist: [],
+      members: tpl ? [...(tpl.members || [])] : [],
+      checklist: (tpl?.checklist || []).map((text) => ({ id: uid('chk'), text, done: false })),
       comments: [],
       attachments: [],
-      activity: [{ id: uid('ca'), ts: now, icon: 'plus', text: `You added this card to ${list.title}` }],
+      activity: [{ id: uid('ca'), ts: now, icon: 'plus', text: `You added this card to ${list.title}${tpl ? ` from the “${tpl.title}” template` : ''}` }],
       cover: null,
       createdAt: now,
       updatedAt: now,
     });
+    ui.pendingTemplate = null;
     logActivity(board, `You added “${clean}” to ${list.title}`, 'plus');
     save();
     render();

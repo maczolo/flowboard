@@ -522,6 +522,8 @@
     filters: { labels: [], members: [], due: '' },
     theme: 'light',
     modal: null,
+    selection: new Set(),
+    pendingTemplate: null,
   };
 
   try {

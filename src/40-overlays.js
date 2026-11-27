@@ -170,6 +170,7 @@
         },
       },
       { label: 'Duplicate board', icon: 'copy', onSelect: () => duplicateBoard(board) },
+      { label: 'Card templates…', icon: 'inbox', onSelect: () => openTemplatesDialog(board) },
       { label: 'Export board (JSON)', icon: 'download', onSelect: () => exportBoard(board) },
       { label: 'Import board (JSON)', icon: 'folder', onSelect: () => pickBoardFile() },
       { sep: true },
@@ -578,5 +579,72 @@
          ${row(['?'], 'Show this help')}
        </div>
        <div class="dialog-actions"><button class="btn primary" data-close>Got it</button></div>`
+    );
+  }
+
+  /* ------------------------------ card templates ------------------------------ */
+  function openTemplatesDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    if (!Array.isArray(board.templates)) board.templates = [];
+    openDialog(
+      `<h2>Card templates</h2>
+       <p>Templates prefill new cards with a description, labels, and a checklist.</p>
+       <div class="template-list" data-template-list></div>
+       <div class="field"><label for="templateTitle">Title</label><input id="templateTitle" data-template-title placeholder="e.g. Weekly review" maxlength="120" /></div>
+       <div class="field"><label for="templateDesc">Description</label><textarea id="templateDesc" data-template-desc rows="2" placeholder="What should this card include?"></textarea></div>
+       <div class="field"><label for="templateCheck">Checklist (one item per line)</label><textarea id="templateCheck" data-template-check rows="3" placeholder="Draft&#10;Review&#10;Publish"></textarea></div>
+       <div class="dialog-actions">
+         <button class="btn ghost" data-add-template>${icon('plus')} Add template</button>
+         <button class="btn primary" data-close>Done</button>
+       </div>`,
+      {
+        className: 'template-dialog',
+        onMount(dialog) {
+          const host = $('[data-template-list]', dialog);
+          const paint = () => {
+            host.innerHTML =
+              board.templates
+                .map(
+                  (t) => `<div class="template-row">
+                    ${icon('inbox')}<span class="grow"><strong>${esc(t.title)}</strong><small>${(t.checklist || []).length} checklist item${(t.checklist || []).length === 1 ? '' : 's'}</small></span>
+                    <button class="btn danger sm" data-delete-template="${t.id}" aria-label="Delete ${esc(t.title)}">${icon('trash')}</button>
+                  </div>`
+                )
+                .join('') || '<p class="empty-note">No templates yet — create one below.</p>';
+          };
+          paint();
+          host.addEventListener('click', (e) => {
+            const del = e.target.closest('[data-delete-template]');
+            if (!del) return;
+            board.templates = board.templates.filter((t) => t.id !== del.dataset.deleteTemplate);
+            save('Template deleted');
+            render();
+            paint();
+          });
+          $('[data-add-template]', dialog).addEventListener('click', () => {
+            const title = $('[data-template-title]', dialog).value.trim();
+            if (!title) {
+              $('[data-template-title]', dialog).focus();
+              return;
+            }
+            board.templates.push({
+              id: uid('tpl'),
+              title,
+              desc: $('[data-template-desc]', dialog).value.trim(),
+              checklist: $('[data-template-check]', dialog).value
+                .split('\n')
+                .map((s) => s.trim())
+                .filter(Boolean),
+            });
+            save('Template added');
+            render();
+            $('[data-template-title]', dialog).value = '';
+            $('[data-template-desc]', dialog).value = '';
+            $('[data-template-check]', dialog).value = '';
+            paint();
+          });
+        },
+      }
     );
   }

@@ -118,7 +118,7 @@
         : `<div class="card-cover image" style="background-image:url('${card.cover.value}')"></div>`
       : '';
     return `
-      <article class="card" data-card-id="${card.id}" tabindex="0" aria-label="${esc(card.title)}">
+      <article class="card ${ui.selection.has(card.id) ? 'is-selected' : ''}" data-card-id="${card.id}" tabindex="0" aria-label="${esc(card.title)}">
         ${cover}
         ${labelHtml}
         <div class="card-title">${esc(card.title)}</div>
@@ -183,4 +183,5 @@
       applyHomeFilter();
     }
     refreshHistoryButtons();
+    renderSelectionBar();
   }

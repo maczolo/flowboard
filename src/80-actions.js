@@ -3,6 +3,14 @@
 'use strict';
 
   /* ------------------------------ card actions ------------------------------ */
+  function selectedCards() {
+    const board = activeBoard();
+    if (!board) return [];
+    return board.lists.flatMap((list) =>
+      list.cards.filter((c) => ui.selection.has(c.id)).map((card) => ({ card, list }))
+    );
+  }
+
   function duplicateCard() {
     const ctx = modalContext();
     if (!ctx) return;
@@ -184,6 +192,7 @@
       case 'go-home':
         ui.view = 'home';
         ui.boardId = null;
+        ui.selection.clear();
         ui.q = '';
         resetFilters();
         closePopover();
@@ -200,6 +209,7 @@
         if (!state.boards.some((b) => b.id === id)) return true;
         ui.boardId = id;
         ui.view = 'board';
+        ui.selection.clear();
         ui.q = '';
         resetFilters();
         try {
@@ -238,6 +248,100 @@
       case 'shortcuts':
         openShortcutsDialog();
         return true;
+
+      case 'bulk-clear':
+        ui.selection.clear();
+        render();
+        return true;
+
+      case 'bulk-archive': {
+        const items = selectedCards();
+        if (!items.length) return true;
+        items.forEach(({ card }) => {
+          card.archived = true;
+          logCard(card, 'You archived this card', 'archive');
+        });
+        logActivity(board, `You archived ${items.length} card${items.length === 1 ? '' : 's'}`, 'archive');
+        ui.selection.clear();
+        save(`${items.length} card${items.length === 1 ? '' : 's'} archived`);
+        render();
+        return true;
+      }
+
+      case 'bulk-move': {
+        const items = selectedCards();
+        if (!items.length) return true;
+        openMenu(
+          el,
+          visibleLists(board).map((target) => ({
+            label: target.title,
+            icon: 'board',
+            onSelect: () => {
+              items.forEach(({ card, list }) => {
+                if (list.id === target.id) return;
+                list.cards = list.cards.filter((c) => c.id !== card.id);
+                target.cards.push(card);
+                logCard(card, `You moved this card to ${target.title}`, 'move');
+              });
+              logActivity(board, `You moved ${items.length} card${items.length === 1 ? '' : 's'} to ${target.title}`, 'move');
+              ui.selection.clear();
+              save(`${items.length} card${items.length === 1 ? '' : 's'} moved`);
+              render();
+            },
+          }))
+        );
+        return true;
+      }
+
+      case 'use-template': {
+        const templates = Array.isArray(board?.templates) ? board.templates : [];
+        if (!templates.length) {
+          toast('No templates yet — add one from the board menu.');
+          openTemplatesDialog();
+          return true;
+        }
+        openMenu(
+          el,
+          templates.map((tpl) => ({
+            label: tpl.title,
+            icon: 'inbox',
+            onSelect: () => {
+              ui.pendingTemplate = tpl;
+              const composer = el.closest('.composer');
+              const ta = composer ? $('textarea', composer) : null;
+              if (ta) {
+                ta.value = tpl.title;
+                autosize(ta, 200);
+                ta.focus();
+              }
+            },
+          }))
+        );
+        return true;
+      }
+
+      case 'bulk-label': {
+        const items = selectedCards();
+        if (!items.length) return true;
+        openMenu(
+          el,
+          board.labels.map((label) => ({
+            label: label.name,
+            icon: 'tag',
+            onSelect: () => {
+              const allHave = items.every(({ card }) => card.labels.includes(label.id));
+              items.forEach(({ card }) => {
+                card.labels = allHave ? card.labels.filter((id) => id !== label.id) : [...new Set([...card.labels, label.id])];
+                logCard(card, `${allHave ? 'Removed' : 'Added'} label “${label.name}”`, 'tag');
+              });
+              ui.selection.clear();
+              save(`Label “${label.name}” updated on ${items.length} cards`);
+              render();
+            },
+          }))
+        );
+        return true;
+      }
 
       case 'star-board': {
         const target = el.dataset.id ? state.boards.find((b) => b.id === el.dataset.id) : board;

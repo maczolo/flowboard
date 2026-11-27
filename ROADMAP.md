@@ -22,8 +22,8 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ## Step 2 — Card & board UX
 - [x] Label manager (create/rename/recolor/delete)
-- [ ] Bulk card selection (shift-click → move/label/archive)
-- [ ] Card templates
+- [x] Bulk card selection (shift-click → move/label/archive)
+- [x] Card templates (managed from board menu, applied from the add-card composer)
 - [x] Keyboard shortcut sheet (`?`) + focus traps in dialogs
 - [x] Per-card activity history (due, labels, members, checklist, comments, attachments, moves)
 - [x] Due-date extras (time, daily/weekly/monthly repeat, bulk checklist complete)
