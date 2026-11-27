@@ -541,6 +541,11 @@
         duplicateCard();
         return true;
 
+      case 'toggle-desc-preview':
+        ui.descPreview = !ui.descPreview;
+        renderModal();
+        return true;
+
       case 'archive-card':
         archiveCard();
         return true;

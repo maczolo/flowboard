@@ -38,9 +38,9 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 ## Step 4 — Collaboration prep (still local)
 - [x] Custom fields per board, filterable (text, number, date, dropdown)
 - [x] Automation rules (card created / moved / label added → label, move, due, archive)
-- [ ] `@mentions` in comments with targeted notifications
-- [ ] Markdown in descriptions/comments (sanitized)
-- [ ] Due-date reminders via the Notification API
+- [x] `@mentions` in comments with targeted notifications (autocomplete + "mentions of me" filter)
+- [x] Markdown in descriptions/comments (sanitized, with preview toggle)
+- [x] Due-date reminders via the Notification API (per-card toggle, hourly check)
 
 ## Step 5 — Engineering quality
 - [ ] Split `app.js` into modules

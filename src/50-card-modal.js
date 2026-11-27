@@ -16,6 +16,7 @@
     const board = activeBoard();
     if (!board) return;
     ui.modal = { boardId: board.id, cardId };
+    ui.descPreview = false;
     renderModal();
   }
 
@@ -108,8 +109,11 @@
               </section>
 
               <section class="desc-wrap">
-                <div class="section-title">${icon('align')} Description</div>
-                <textarea data-role="card-desc" placeholder="Add a more detailed description…">${esc(card.desc)}</textarea>
+                <div class="section-title">${icon('align')} Description
+                  <button class="btn ghost sm" data-action="toggle-desc-preview" style="margin-left:auto">${ui.descPreview ? 'Edit' : 'Preview'}</button>
+                </div>
+                <textarea data-role="card-desc" placeholder="Add a more detailed description…" ${ui.descPreview ? 'hidden' : ''}>${esc(card.desc)}</textarea>
+                <div class="desc-preview markdown" data-role="card-desc-preview" ${ui.descPreview ? '' : 'hidden'}>${markdownToHtml(card.desc, board)}</div>
               </section>
 
               ${
@@ -206,7 +210,7 @@
                             <span class="comment-time">${timeAgo(c.ts)}</span>
                             <button class="icon-btn small remove-item" data-action="remove-comment" data-comment-id="${c.id}" aria-label="Delete comment" style="margin-left:auto">${icon('x')}</button>
                           </div>
-                          <div class="comment-text">${esc(c.text)}</div>
+                          <div class="comment-text markdown">${markdownToHtml(c.text, board)}</div>
                         </div>
                       </div>`
                           )
@@ -342,10 +346,26 @@
         e.preventDefault();
         const text = ta.value.trim();
         if (!text) return;
-        card.comments.push({ id: uid('cm'), author: 'You', text, ts: Date.now() });
+        const aliases = mentionAliases(board);
+        const mentionIds = new Set();
+        if (aliases.length) {
+          const re = new RegExp(`@(${aliases.map((a) => escapeRegExp(a.alias)).join('|')})(?![\\w])`, 'gi');
+          let hit;
+          while ((hit = re.exec(text))) {
+            const entry = aliases.find((a) => a.alias.toLowerCase() === hit[1].toLowerCase());
+            if (entry) mentionIds.add(entry.id);
+          }
+        }
+        const mentions = [...mentionIds];
+        card.comments.push({ id: uid('cm'), author: 'You', text, ts: Date.now(), mentions });
         card.updatedAt = Date.now();
         logCard(card, 'You added a comment', 'message');
         logActivity(board, `You commented on “${card.title}”`, 'message');
+        mentions.forEach((id) => {
+          const member = board.members.find((m) => m.id === id);
+          const text = id === 'm_you' ? `You were mentioned in “${card.title}”` : `You mentioned ${member?.name || 'a member'} in “${card.title}”`;
+          logActivity(board, text, 'at', id);
+        });
         save();
         render();
         renderModal();
@@ -358,6 +378,38 @@
           e.preventDefault();
           commentForm.requestSubmit();
         }
+      });
+      ta.addEventListener('input', () => {
+        const match = ta.value.slice(0, ta.selectionStart).match(/@([^\s@]*)$/);
+        if (!match) {
+          if (activePopover?.classList.contains('mention-pop')) closePopover();
+          return;
+        }
+        const q = match[1].toLowerCase();
+        const members = board.members.filter((m) => m.name.toLowerCase().includes(q)).slice(0, 6);
+        if (!members.length) {
+          if (activePopover?.classList.contains('mention-pop')) closePopover();
+          return;
+        }
+        openPopover(
+          ta,
+          `<div class="menu">${members
+            .map((m) => `<button class="menu-item" data-mention="${esc(m.name)}">${avatar(m, 22)}<span>${esc(m.name)}</span></button>`)
+            .join('')}</div>`,
+          {
+            className: 'mention-pop',
+            onMount(pop) {
+              $$('[data-mention]', pop).forEach((btn) =>
+                btn.addEventListener('click', () => {
+                  const name = btn.dataset.mention;
+                  ta.value = ta.value.replace(/@([^\s@]*)$/, `@${name} `);
+                  closePopover();
+                  ta.focus();
+                })
+              );
+            },
+          }
+        );
       });
     }
   }

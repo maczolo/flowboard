@@ -135,6 +135,7 @@
          </select>
        </div>
        <label class="check-row"><input type="checkbox" data-due-done ${card.dueDone ? 'checked' : ''} ${card.due ? '' : 'disabled'} /> Mark complete</label>
+       <label class="check-row"><input type="checkbox" data-due-remind ${card.remind ? 'checked' : ''} /> Remind me before due</label>
        <div class="popover-actions">
          <button class="btn primary sm" data-due-save>Save</button>
          <button class="btn ghost sm" data-due-remove>Remove</button>
@@ -155,6 +156,10 @@
             card.due = new Date(`${input.value}T${time}:00`).getTime();
             card.dueRecurrence = $('[data-due-repeat]', pop).value;
             card.dueDone = done.checked;
+            card.remind = $('[data-due-remind]', pop).checked;
+            if (card.remind && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+              Notification.requestPermission().catch(() => {});
+            }
             // Completing a repeating date rolls it forward instead of clearing it.
             if (card.dueDone && card.dueRecurrence) {
               card.due = nextRecurrence(card.due, card.dueRecurrence);

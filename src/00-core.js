@@ -12,6 +12,60 @@
 
   const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ESC_MAP[ch]);
+  const escapeRegExp = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  function mentionAliases(board) {
+    const aliases = [{ alias: 'me', id: 'm_you' }, { alias: 'You', id: 'm_you' }];
+    (board?.members || []).forEach((m) => {
+      if (m.id === 'm_you') return;
+      aliases.push({ alias: m.name, id: m.id });
+      const first = String(m.name).trim().split(/\s+/)[0];
+      if (first && first !== m.name) aliases.push({ alias: first, id: m.id });
+    });
+    return aliases.sort((a, b) => b.alias.length - a.alias.length);
+  }
+
+  function highlightMentions(escaped, board) {
+    const aliases = mentionAliases(board);
+    if (!aliases.length) return escaped;
+    const pattern = `@(${aliases.map((a) => escapeRegExp(esc(a.alias))).join('|')})(?![\\w])`;
+    const byAlias = new Map(aliases.map((a) => [esc(a.alias).toLowerCase(), a]));
+    return escaped.replace(new RegExp(pattern, 'gi'), (full, alias) => {
+      const entry = byAlias.get(alias.toLowerCase());
+      return entry ? `<span class="mention" title="${esc(entry.alias)}">${full}</span>` : full;
+    });
+  }
+
+  function renderCommentText(text, board) {
+    return highlightMentions(esc(text), board);
+  }
+
+  // Minimal, safe markdown: HTML is escaped first; only the patterns below
+  // are turned into tags, and links restrict the protocol.
+  function markdownToHtml(text, board) {
+    let s = esc(text);
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/(^|[^*\w])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    const lines = s.split('\n');
+    const out = [];
+    let list = false;
+    lines.forEach((line, i) => {
+      const item = line.match(/^\s*[-*]\s+(.*)$/);
+      if (item) {
+        if (!list) { out.push('<ul>'); list = true; }
+        out.push(`<li>${item[1]}</li>`);
+      } else {
+        if (list) { out.push('</ul>'); list = false; }
+        out.push(line);
+        if (i < lines.length - 1) out.push('<br>');
+      }
+    });
+    if (list) out.push('</ul>');
+    const html = out.join('').replace(/<br>(?=<\/?(?:ul|li)>)/g, '').replace(/<\/(?:ul|li)><br>/g, (m) => m.replace('<br>', ''));
+    return highlightMentions(html, board);
+  }
 
   const initials = (name) =>
     String(name || '?')
@@ -132,6 +186,7 @@
     sort: '<path d="M3 6h18M6 12h12M9 18h6"/>',
     chevron: '<path d="m6 9 6 6 6-6"/>',
     activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+    at: '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
     undo: '<path d="M3 7v6h6"/><path d="M3.5 13a9 9 0 1 0 2.1-6.4L3 9"/>',
     redo: '<path d="M21 7v6h-6"/><path d="M20.5 13a9 9 0 1 1-2.1-6.4L21 9"/>',
     help: '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
@@ -527,6 +582,7 @@
     viewMode: 'board',
     calendarMonth: null,
     swimlane: null,
+    descPreview: false,
   };
 
   try {
@@ -635,9 +691,9 @@
     return null;
   }
 
-  function logActivity(board, text, iconName = 'activity') {
+  function logActivity(board, text, iconName = 'activity', target = '') {
     if (!board) return;
-    board.activity.unshift({ id: uid('a'), ts: Date.now(), icon: iconName, text });
+    board.activity.unshift({ id: uid('a'), ts: Date.now(), icon: iconName, text, target });
     if (board.activity.length > 120) board.activity.length = 120;
   }
 
@@ -646,6 +702,31 @@
     if (!Array.isArray(card.activity)) card.activity = [];
     card.activity.unshift({ id: uid('ca'), ts: Date.now(), icon: iconName, text });
     if (card.activity.length > 60) card.activity.length = 60;
+  }
+
+  /* ------------------------------ reminders ------------------------------ */
+  function checkReminders() {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const today = toISODate(Date.now());
+    state.boards.forEach((board) => {
+      board.lists.forEach((list) => {
+        list.cards.forEach((card) => {
+          if (!card.remind || !card.due || card.dueDone || card.archived || card.remindedOn === today) return;
+          if (startOfDay(card.due) > todayStart() + DAY) return;
+          card.remindedOn = today;
+          try {
+            new Notification('Flowboard reminder', {
+              body: `${card.title} is ${dueState(card) === 'overdue' ? 'overdue' : `due ${fmtDue(card.due).toLowerCase()}`} · ${board.title}`,
+              tag: card.id,
+            });
+          } catch (err) {
+            /* notifications can be blocked by the browser */
+          }
+          logActivity(board, `Reminder sent for “${card.title}”`, 'bell');
+        });
+      });
+    });
+    save();
   }
 
   /* ------------------------------ automation ------------------------------ */

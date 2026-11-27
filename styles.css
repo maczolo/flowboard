@@ -1255,6 +1255,17 @@ kbd { display: inline-block; min-width: 22px; padding: 3px 6px; margin-left: 4px
 .timeline-bar.due-done { background: var(--ok); }
 .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
 .field-grid .field { margin: 0; }
+.mention { color: var(--accent); background: var(--accent-soft); padding: 0 3px; border-radius: 4px; font-weight: 600; }
+.notif-filter { display: flex; align-items: center; gap: 7px; padding: 6px 14px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--border); cursor: pointer; }
+.mention-pop { max-height: 240px; overflow-y: auto; }
+.markdown { line-height: 1.5; }
+.markdown strong { font-weight: 700; }
+.markdown em { font-style: italic; }
+.markdown code { padding: 1px 4px; border-radius: 4px; background: var(--surface-3); font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.markdown a { color: var(--accent); text-decoration: underline; }
+.markdown ul { margin: 4px 0; padding-left: 20px; }
+.markdown li { margin: 2px 0; }
+.desc-preview { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); font-size: 13px; white-space: normal; }
 
 /* ---------- responsive ---------- */
 @media (max-width: 860px) {

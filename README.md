@@ -27,6 +27,8 @@ Everything is stored in your browser's `localStorage`, so your boards are there 
 - **Labels** — create, rename, recolor, and delete board labels from the Labels dialog.
 - **Custom fields** — add text, number, date, or dropdown fields per board; fill them on cards and filter by them.
 - **Automation** — create rules such as "when a card is created in Backlog, add the Design label" or "when moved to Done, mark due complete".
+- **Comments** — `@mentions` with autocomplete and a "mentions of me" notification filter, plus safe markdown (bold, italic, code, links, lists) with a description preview.
+- **Reminders** — opt into browser notifications for a card's due date; checked every minute.
 - **Members** — add/remove board members and assign them to cards.
 - **Theme** — light/dark toggle, persisted across reloads.
 - **Multi-tab sync** — changes propagate to other open tabs via `BroadcastChannel` and `storage` events.

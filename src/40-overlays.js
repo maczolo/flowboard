@@ -33,27 +33,32 @@
     panel.className = 'notif-panel';
     panel.innerHTML = `
       <div class="notif-head"><h3>Notifications</h3><button class="icon-btn small" data-close-notif aria-label="Close">${icon('x')}</button></div>
-      <div class="notif-list">
-        ${
-          items.length
-            ? items
-                .map(
-                  (a) => `<div class="notif-item">
-            <span class="notif-icon">${icon(a.icon || 'activity')}</span>
-            <div>
-              ${a.boardTitle ? `<div class="notif-board">${esc(a.boardTitle)}</div>` : ''}
-              <div class="notif-text">${esc(a.text)}</div>
-              <div class="notif-time">${timeAgo(a.ts)}</div>
-            </div>
-          </div>`
-                )
-                .join('')
-            : `<div class="notif-empty">You're all caught up.</div>`
-        }
-      </div>`;
+      <label class="notif-filter"><input type="checkbox" data-only-mentions /> Only mentions of me</label>
+      <div class="notif-list"></div>`;
     document.body.appendChild(panel);
     notifEl = panel;
+    const list = $('.notif-list', panel);
+    const paint = () => {
+      const onlyMentions = $('[data-only-mentions]', panel).checked;
+      const shown = onlyMentions ? items.filter((a) => a.target === 'm_you') : items;
+      list.innerHTML = shown.length
+        ? shown
+            .map(
+              (a) => `<div class="notif-item">
+          <span class="notif-icon">${icon(a.icon || 'activity')}</span>
+          <div>
+            ${a.boardTitle ? `<div class="notif-board">${esc(a.boardTitle)}</div>` : ''}
+            <div class="notif-text">${esc(a.text)}</div>
+            <div class="notif-time">${timeAgo(a.ts)}</div>
+          </div>
+        </div>`
+            )
+            .join('')
+        : `<div class="notif-empty">${onlyMentions ? 'No mentions of you yet.' : "You're all caught up."}</div>`;
+    };
+    paint();
     $('[data-close-notif]', panel).addEventListener('click', closeNotifications);
+    $('[data-only-mentions]', panel).addEventListener('change', paint);
   }
 
   /* ------------------------------ board dialogs ------------------------------ */

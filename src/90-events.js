@@ -194,3 +194,5 @@
 
   /* ------------------------------ init ------------------------------ */
   render();
+  checkReminders();
+  setInterval(checkReminders, 60000);
