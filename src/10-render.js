@@ -9,7 +9,7 @@
     const searching = ui.view === 'board';
     return `
       <header class="topbar">
-        <div class="brand" data-action="go-home" role="button" tabindex="0" aria-label="All boards">
+        <div class="brand" data-action="go-home" role="button" tabindex="0" aria-label="Flowboard — All boards">
           ${LOGO}
           <span class="brand-name">Flowboard</span>
         </div>
@@ -34,7 +34,7 @@
   function boardTile(board) {
     const total = boardCardCount(board);
     return `
-      <button class="board-tile bg-${esc(board.bg)}" data-action="open-board" data-id="${board.id}" data-title="${esc(board.title)}" aria-label="Open ${esc(board.title)}">
+      <button class="board-tile bg-${esc(board.bg)}" data-action="open-board" data-id="${board.id}" data-title="${esc(board.title)}" aria-label="${esc(board.title)} ${visibleLists(board).length} lists · ${total} cards">
         <span class="tile-top">
           <span class="tile-star ${board.starred ? 'is-starred' : ''}" data-action="star-board" data-id="${board.id}" role="button" aria-label="Star board">${icon(board.starred ? 'star-filled' : 'star')}</span>
           <span class="tile-menu" data-action="board-menu" data-id="${board.id}" role="button" aria-label="Board menu">${icon('dots')}</span>
@@ -98,6 +98,8 @@
 
   function renderList(board, list, cardFilter) {
     const cards = visibleCards(list).filter(cardFilter || (() => true));
+    const collapsed = cards.length > 150 && !ui.expandedLists.has(list.id);
+    const shown = collapsed ? cards.slice(0, 150) : cards;
     return `
       <section class="list" data-list-id="${list.id}">
         <header class="list-head">
@@ -107,7 +109,8 @@
           <button class="icon-btn small" data-action="list-menu" data-list-id="${list.id}" aria-label="List actions">${icon('dots')}</button>
         </header>
         <div class="cards" data-cards="${list.id}">
-          ${cards.map((card) => renderCard(board, card)).join('')}
+          ${shown.map((card) => renderCard(board, card)).join('')}
+          ${collapsed ? `<button class="add-card-btn" data-action="expand-list" data-list-id="${list.id}">${icon('chevron')} Show ${cards.length - 150} more cards</button>` : ''}
         </div>
         <div class="list-foot">
           <button class="add-card-btn" data-action="add-card" data-list-id="${list.id}">${icon('plus')} Add a card</button>

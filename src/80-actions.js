@@ -291,6 +291,11 @@
         openShortcutsDialog();
         return true;
 
+      case 'expand-list':
+        ui.expandedLists.add(el.dataset.listId);
+        render();
+        return true;
+
       case 'bulk-clear':
         ui.selection.clear();
         render();

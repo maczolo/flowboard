@@ -285,6 +285,7 @@
       added++;
     }
     if (!added) throw new Error('No valid boards in file');
+    normalizeState(state);
     save(`${added} board${added === 1 ? '' : 's'} imported`);
     render();
     hydrateBlobs();

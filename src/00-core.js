@@ -547,21 +547,47 @@
       lastSeen: t,
     };
 
-    return { boards: [launch, website, personal], activeBoardId: null };
+    return { version: STATE_VERSION, boards: [launch, website, personal], activeBoardId: null };
   }
 
   /* ------------------------------ store ------------------------------ */
   const STORAGE_KEY = 'flowboard.v2';
   const THEME_KEY = 'flowboard.theme';
   const LAST_BOARD_KEY = 'flowboard.lastBoard';
+  const STATE_VERSION = 2;
+
+  function normalizeState(data) {
+    if (!data || !Array.isArray(data.boards)) return null;
+    data.version = STATE_VERSION;
+    data.boards.forEach((b) => {
+      b.labels ||= [];
+      b.members ||= [];
+      b.lists ||= [];
+      b.activity ||= [];
+      b.templates ||= [];
+      b.fields ||= [];
+      b.rules ||= [];
+      b.lists.forEach((l) => {
+        l.cards ||= [];
+        l.cards.forEach((c) => {
+          c.labels ||= [];
+          c.members ||= [];
+          c.checklist ||= [];
+          c.comments ||= [];
+          c.attachments ||= [];
+          c.activity ||= [];
+          c.fieldValues ||= {};
+        });
+      });
+    });
+    return data;
+  }
 
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      if (!parsed || !Array.isArray(parsed.boards)) return null;
-      return parsed;
+      return normalizeState(JSON.parse(raw));
     } catch (err) {
       console.warn('Could not load saved boards', err);
       return null;
@@ -583,6 +609,7 @@
     calendarMonth: null,
     swimlane: null,
     descPreview: false,
+    expandedLists: new Set(),
   };
 
   try {
@@ -639,6 +666,7 @@
     saveMessage = message;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
+      state.version = STATE_VERSION;
       const json = JSON.stringify(state);
       if (json !== historyCurrent) {
         undoStack.push(historyCurrent);

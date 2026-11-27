@@ -169,8 +169,8 @@
   function applyExternalState(next) {
     if (!next || !Array.isArray(next.boards)) return;
     if (dragState) return;
-    state = next;
-    historyCurrent = JSON.stringify(next);
+    state = normalizeState(next) || next;
+    historyCurrent = JSON.stringify(state);
     if (ui.boardId && !state.boards.some((b) => b.id === ui.boardId)) {
       ui.view = 'home';
       ui.boardId = null;

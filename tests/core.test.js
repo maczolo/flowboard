@@ -1,0 +1,177 @@
+/* Pure-logic tests for Flowboard's core module.
+   Run with: node --test tests/core.test.js
+   The app itself needs no Node.js; these tests only exercise the classic
+   script in src/00-core.js inside a small VM sandbox. */
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+function loadCore() {
+  const store = new Map();
+  const sandbox = {
+    console: { warn() {}, error() {}, log() {} },
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+    },
+    matchMedia: () => ({ matches: false }),
+    BroadcastChannel: class { postMessage() {} },
+    setTimeout,
+    clearTimeout,
+  };
+  sandbox.globalThis = sandbox;
+  sandbox.window = sandbox;
+  const ctx = vm.createContext(sandbox);
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src', '00-core.js'), 'utf8');
+  const names = [
+    'DAY', 'startOfDay', 'todayStart', 'fmtDue', 'dueState', 'nextRecurrence',
+    'markdownToHtml', 'highlightMentions', 'mentionAliases', 'cardMatches',
+    'runRules', 'visibleLists', 'visibleCards', 'boardCardCount', 'normalizeState',
+    'uid', 'esc', 'toISODate',
+  ];
+  vm.runInContext(`${source}\n;globalThis.__api = { ${names.join(', ')} };`, ctx);
+  return { api: sandbox.__api, store, ctx };
+}
+
+const { api } = loadCore();
+
+function makeCard(overrides = {}) {
+  return {
+    id: 'c1', title: 'Test card', desc: '', labels: [], due: null, dueDone: false,
+    members: [], checklist: [], comments: [], attachments: [], activity: [],
+    fieldValues: {}, createdAt: Date.now(), updatedAt: Date.now(), ...overrides,
+  };
+}
+
+function makeBoard(cards = []) {
+  return {
+    id: 'b1', title: 'Board', bg: 'aurora', starred: false, createdAt: 0, labels: [],
+    members: [], lists: [{ id: 'l1', title: 'To do', cards }], activity: [], templates: [],
+    fields: [], rules: [],
+  };
+}
+
+test('dueState classifies dates correctly', () => {
+  const now = Date.now();
+  assert.equal(api.dueState(makeCard()), '');
+  assert.equal(api.dueState(makeCard({ due: now - api.DAY })), 'overdue');
+  assert.equal(api.dueState(makeCard({ due: now })), 'today');
+  assert.equal(api.dueState(makeCard({ due: now + api.DAY })), 'soon');
+  assert.equal(api.dueState(makeCard({ due: now + 10 * api.DAY })), 'later');
+  assert.equal(api.dueState(makeCard({ due: now - api.DAY, dueDone: true })), 'done');
+});
+
+test('fmtDue uses human labels for nearby days', () => {
+  const now = Date.now();
+  assert.equal(api.fmtDue(now), 'Today');
+  assert.equal(api.fmtDue(now + api.DAY), 'Tomorrow');
+  assert.equal(api.fmtDue(now - api.DAY), 'Yesterday');
+});
+
+test('nextRecurrence advances by the chosen rule', () => {
+  const d = new Date(2026, 0, 15, 12).getTime();
+  assert.equal(api.toISODate(api.nextRecurrence(d, 'daily')), '2026-01-16');
+  assert.equal(api.toISODate(api.nextRecurrence(d, 'weekly')), '2026-01-22');
+  assert.equal(api.toISODate(api.nextRecurrence(d, 'monthly')), '2026-02-15');
+  assert.equal(api.nextRecurrence(d, ''), d);
+});
+
+test('markdown is sanitized and supports common formatting', () => {
+  const html = api.markdownToHtml('<script>alert(1)</script> **bold** `code`\n- one\n- two', null);
+  assert.ok(!html.includes('<script>'));
+  assert.ok(html.includes('&lt;script&gt;'));
+  assert.ok(html.includes('<strong>bold</strong>'));
+  assert.ok(html.includes('<code>code</code>'));
+  assert.ok(html.includes('<li>one</li><li>two</li>'));
+});
+
+test('markdown keeps only safe link protocols', () => {
+  const safe = api.markdownToHtml('[site](https://example.com)', null);
+  const unsafe = api.markdownToHtml('[bad](javascript:alert(1))', null);
+  assert.ok(safe.includes('href="https://example.com"'));
+  assert.ok(!unsafe.includes('<a '));
+});
+
+test('mentions resolve full names and first names', () => {
+  const board = makeBoard();
+  board.members = [{ id: 'm_ava', name: 'Ava Chen' }, { id: 'm_you', name: 'You' }];
+  const aliases = api.mentionAliases(board);
+  assert.equal(JSON.stringify(aliases.map((a) => a.alias).sort()), JSON.stringify(['Ava', 'Ava Chen', 'You', 'me'].sort()));
+  const html = api.highlightMentions(api.esc('@Ava and @Ava Chen'), board);
+  assert.equal((html.match(/class="mention"/g) || []).length, 2);
+});
+
+test('cardMatches respects labels, members, due and custom fields', () => {
+  const { api: localApi, ctx } = loadCore();
+  const board = makeBoard();
+  board.labels = [{ id: 'l1', name: 'Design', color: '#fff' }];
+  board.members = [{ id: 'm1', name: 'Ava' }];
+  const card = makeCard({ labels: ['l1'], members: ['m1'], due: Date.now(), fieldValues: { f1: 'High' } });
+
+  assert.equal(localApi.cardMatches(board, card), true);
+  assert.equal(localApi.cardMatches(board, { ...card, archived: true }), false);
+
+  vm.runInContext('ui.filters.labels.push("l2")', ctx);
+  assert.equal(localApi.cardMatches(board, card), false);
+  vm.runInContext('ui.filters.labels.length = 0; ui.filters.members.push("m2")', ctx);
+  assert.equal(localApi.cardMatches(board, card), false);
+  vm.runInContext('ui.filters.members.length = 0; ui.filters.fields.f1 = "High"', ctx);
+  assert.equal(localApi.cardMatches(board, card), true);
+  vm.runInContext('ui.filters.fields.f1 = "Low"', ctx);
+  assert.equal(localApi.cardMatches(board, card), false);
+});
+
+test('runRules applies label, move, due, archive and offset actions', () => {
+  const board = makeBoard([makeCard({ id: 'c1', labels: [], title: 'Card' })]);
+  board.lists.push({ id: 'l2', title: 'Done', cards: [] });
+  board.labels = [{ id: 'lab1', name: 'Urgent', color: '#f00' }];
+  const card = board.lists[0].cards[0];
+
+  board.rules = [{ trigger: 'created', targetId: 'l1', action: 'label', actionId: 'lab1' }];
+  api.runRules(board, { type: 'card-created', card, list: board.lists[0] });
+  assert.deepEqual(card.labels, ['lab1']);
+
+  board.rules = [{ trigger: 'moved', targetId: 'l2', action: 'due-done' }];
+  api.runRules(board, { type: 'card-moved', card, to: board.lists[1] });
+  assert.equal(card.dueDone, true);
+
+  board.rules = [{ trigger: 'moved', targetId: 'l2', action: 'move', actionId: 'l2' }];
+  api.runRules(board, { type: 'card-moved', card, to: board.lists[1] });
+  assert.equal(board.lists[0].cards.length, 0);
+  assert.equal(board.lists[1].cards.length, 1);
+
+  board.rules = [{ trigger: 'label', targetId: 'lab1', action: 'due-offset', value: 5 }];
+  const before = card.due;
+  api.runRules(board, { type: 'label-added', card, label: board.labels[0] });
+  assert.ok(card.due > before);
+
+  board.rules = [{ trigger: 'created', targetId: 'l1', action: 'archive' }];
+  api.runRules(board, { type: 'card-created', card, list: board.lists[0] });
+  assert.equal(card.archived, true);
+});
+
+test('normalizeState fills missing fields and marks the version', () => {
+  const raw = { boards: [{ id: 'b1', lists: [{ id: 'l1', cards: [{ id: 'c1' }] }] }] };
+  const state = api.normalizeState(raw);
+  assert.equal(state.version, 2);
+  const board = state.boards[0];
+  for (const key of ['labels', 'members', 'lists', 'activity', 'templates', 'fields', 'rules']) {
+    assert.ok(Array.isArray(board[key]), `${key} should be an array`);
+  }
+  const card = board.lists[0].cards[0];
+  for (const key of ['labels', 'members', 'checklist', 'comments', 'attachments', 'activity']) {
+    assert.ok(Array.isArray(card[key]), `card.${key} should be an array`);
+  }
+  assert.equal(JSON.stringify(card.fieldValues), '{}');
+});
+
+test('visible lists and cards skip archived items', () => {
+  const board = makeBoard([makeCard({ id: 'c1' }), makeCard({ id: 'c2', archived: true })]);
+  board.lists.push({ id: 'l2', title: 'Archived', cards: [], archived: true });
+  assert.equal(api.visibleLists(board).length, 1);
+  assert.equal(api.visibleCards(board.lists[0]).length, 1);
+  assert.equal(api.boardCardCount(board), 1);
+});

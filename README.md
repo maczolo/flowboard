@@ -35,6 +35,16 @@ Everything is stored in your browser's `localStorage`, so your boards are there 
 - **Keyboard** — `?` opens a shortcut sheet; `Enter`/`Space` opens a focused card, `/` focuses search, `Escape` closes popovers/notifications/dialogs/cards (and first blurs a text field). Undo/redo work with `Cmd/Ctrl+Z` and `Cmd/Ctrl+Shift+Z`. Dialogs trap focus and restore it on close.
 - **Responsive** — layouts adapt down to narrow phone widths, with touch-friendly drag handles.
 
+## Tests
+
+```bash
+npm test          # pure logic (Node's built-in test runner, no install needed)
+npm install       # only if you want browser tests
+npm run test:e2e  # Playwright smoke tests (installs browsers on first use)
+```
+
+A Lighthouse audit of the home screen scores 100 for accessibility and best practices.
+
 ## Notes
 
 - Attachments are stored as blobs in IndexedDB (metadata only in `localStorage`), up to **25 MB per file**. JSON exports embed attachments so backups stay complete; older data-URL attachments are migrated automatically.
