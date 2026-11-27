@@ -37,7 +37,7 @@ Everything is stored in your browser's `localStorage`, so your boards are there 
 
 ## Notes
 
-- Attachments are stored as data URLs in `localStorage` and are limited to **1.8 MB per file** to stay within browser storage quotas.
+- Attachments are stored as blobs in IndexedDB (metadata only in `localStorage`), up to **25 MB per file**. JSON exports embed attachments so backups stay complete; older data-URL attachments are migrated automatically.
 - This is intentionally a single-user, offline app: there is no backend, authentication, or multi-user collaboration across devices. "Real-time" here means synchronization between tabs of the same browser.
 
 ## Files

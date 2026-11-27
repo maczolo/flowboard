@@ -704,6 +704,104 @@
     if (card.activity.length > 60) card.activity.length = 60;
   }
 
+  /* ------------------------------ attachment storage ------------------------------ */
+  const BLOB_DB = 'flowboard';
+  let dbPromise = null;
+
+  function idb() {
+    if (!dbPromise) {
+      dbPromise = new Promise((resolve, reject) => {
+        const req = indexedDB.open(BLOB_DB, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('attachments');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    return dbPromise;
+  }
+
+  async function idbPut(id, blob) {
+    const db = await idb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('attachments', 'readwrite');
+      tx.objectStore('attachments').put(blob, id);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async function idbGet(id) {
+    const db = await idb();
+    return new Promise((resolve, reject) => {
+      const req = db.transaction('attachments').objectStore('attachments').get(id);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function idbDelete(id) {
+    const db = await idb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('attachments', 'readwrite');
+      tx.objectStore('attachments').delete(id);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  const blobUrls = new Map();
+  async function blobUrl(key) {
+    if (!key) return '';
+    if (blobUrls.has(key)) return blobUrls.get(key);
+    try {
+      const blob = await idbGet(key);
+      if (!blob) return '';
+      const url = URL.createObjectURL(blob);
+      blobUrls.set(key, url);
+      return url;
+    } catch (err) {
+      return '';
+    }
+  }
+
+  async function hydrateBlobs(root = document) {
+    const nodes = [...root.querySelectorAll('[data-blob-key]')];
+    await Promise.all(
+      nodes.map(async (el) => {
+        const url = await blobUrl(el.dataset.blobKey);
+        if (!url) return;
+        if (el.dataset.blobRole === 'bg') el.style.backgroundImage = `url("${url}")`;
+        else if (el.tagName === 'A') el.href = url;
+        else el.src = url;
+        el.removeAttribute('data-blob-key');
+      })
+    );
+  }
+
+  async function migrateAttachments() {
+    if (typeof indexedDB === 'undefined') return;
+    let changed = false;
+    for (const board of state.boards) {
+      for (const list of board.lists) {
+        for (const card of list.cards) {
+          for (const att of card.attachments || []) {
+            if (!att.data || att.blobKey) continue;
+            try {
+              const blob = await (await fetch(att.data)).blob();
+              await idbPut(att.id, blob);
+              att.blobKey = att.id;
+              delete att.data;
+              changed = true;
+            } catch (err) {
+              /* keep the inline data URL if the browser cannot migrate it */
+            }
+          }
+        }
+      }
+    }
+    if (changed) save();
+  }
+
   /* ------------------------------ reminders ------------------------------ */
   function checkReminders() {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;

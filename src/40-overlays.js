@@ -178,7 +178,7 @@
       { label: 'Card templates…', icon: 'inbox', onSelect: () => openTemplatesDialog(board) },
       { label: 'Custom fields…', icon: 'align', onSelect: () => openFieldsDialog(board) },
       { label: 'Automation rules…', icon: 'activity', onSelect: () => openRulesDialog(board) },
-      { label: 'Export board (JSON)', icon: 'download', onSelect: () => exportBoard(board) },
+      { label: 'Export board (JSON)', icon: 'download', onSelect: () => exportBoard(board).catch(() => toast('Could not export this board.')) },
       { label: 'Import board (JSON)', icon: 'folder', onSelect: () => pickBoardFile() },
       { sep: true },
       {
@@ -219,22 +219,43 @@
 
   const safeFileName = (s) => String(s || 'board').replace(/[^a-z0-9-_]+/gi, '-').replace(/^-|-$/g, '').slice(0, 60) || 'board';
 
-  function exportBoard(board) {
-    downloadJSON(`${safeFileName(board.title)}.json`, board);
+  async function boardForExport(board) {
+    const copy = JSON.parse(JSON.stringify(board));
+    for (const list of copy.lists) {
+      for (const card of list.cards) {
+        for (const att of card.attachments || []) {
+          if (att.data) continue;
+          const blob = await idbGet(att.blobKey || att.id);
+          if (!blob) continue;
+          att.data = await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.readAsDataURL(blob);
+          });
+          delete att.blobKey;
+        }
+      }
+    }
+    return copy;
+  }
+
+  async function exportBoard(board) {
+    downloadJSON(`${safeFileName(board.title)}.json`, await boardForExport(board));
     toast('Board exported as JSON');
   }
 
-  function exportAllBoards() {
-    downloadJSON('flowboard-backup.json', { app: 'flowboard', version: 1, boards: state.boards });
+  async function exportAllBoards() {
+    const boards = await Promise.all(state.boards.map(boardForExport));
+    downloadJSON('flowboard-backup.json', { app: 'flowboard', version: 1, boards });
     toast('All boards exported as JSON');
   }
 
-  function importBoards(data) {
+  async function importBoards(data) {
     const boards = Array.isArray(data) ? data : Array.isArray(data?.boards) ? data.boards : data?.lists ? [data] : [];
     if (!boards.length) throw new Error('No boards in file');
     let added = 0;
-    boards.forEach((raw) => {
-      if (!raw || !Array.isArray(raw.lists)) return;
+    for (const raw of boards) {
+      if (!raw || !Array.isArray(raw.lists)) continue;
       const board = JSON.parse(JSON.stringify(raw));
       board.id = uid('b');
       board.title = String(board.title || 'Imported board');
@@ -244,12 +265,29 @@
       board.lists = board.lists
         .filter((l) => l && Array.isArray(l.cards))
         .map((l) => ({ ...l, id: uid('l'), cards: l.cards.map((c) => ({ ...c, id: uid('c') })) }));
+      for (const list of board.lists) {
+        for (const card of list.cards) {
+          for (const att of card.attachments || []) {
+            if (!att.data) continue;
+            try {
+              const key = uid('att');
+              await idbPut(key, await (await fetch(att.data)).blob());
+              att.id = key;
+              att.blobKey = key;
+              delete att.data;
+            } catch (err) {
+              /* keep the inline data URL if storage fails */
+            }
+          }
+        }
+      }
       state.boards.push(board);
       added++;
-    });
+    }
     if (!added) throw new Error('No valid boards in file');
     save(`${added} board${added === 1 ? '' : 's'} imported`);
     render();
+    hydrateBlobs();
     toast(`${added} board${added === 1 ? '' : 's'} imported`);
   }
 

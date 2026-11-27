@@ -205,7 +205,7 @@
          images.length
            ? `<div class="popover-title" style="padding-top:8px">From attachments</div>
               <div class="cover-options">
-                ${images.map((a) => `<button class="cover-thumb" data-cover-att="${a.id}" style="background-image:url('${a.data}')" aria-label="${esc(a.name)}"></button>`).join('')}
+                ${images.map((a) => `<button class="cover-thumb" data-cover-att="${a.id}" ${a.data ? `style="background-image:url('${a.data}')"` : `data-blob-key="${esc(a.blobKey || a.id)}" data-blob-role="bg"`} aria-label="${esc(a.name)}"></button>`).join('')}
               </div>`
            : ''
        }
@@ -226,7 +226,7 @@
             btn.addEventListener('click', () => {
               const att = card.attachments.find((a) => a.id === btn.dataset.coverAtt);
               if (!att) return;
-              card.cover = { type: 'image', value: att.data };
+              card.cover = { type: 'image', value: att.data || att.blobKey || att.id };
               card.updatedAt = Date.now();
               save();
               closePopover();

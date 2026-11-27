@@ -194,5 +194,9 @@
 
   /* ------------------------------ init ------------------------------ */
   render();
+  hydrateBlobs();
+  migrateAttachments().then(() => {
+    hydrateBlobs();
+  });
   checkReminders();
   setInterval(checkReminders, 60000);

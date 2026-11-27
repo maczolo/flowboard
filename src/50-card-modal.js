@@ -177,13 +177,13 @@
                           .map((att) => {
                             const isImg = att.type.startsWith('image/');
                             return `<div class="attachment">
-                        <span class="att-thumb" ${isImg ? `style="background-image:url('${att.data}')"` : ''}>${isImg ? '' : icon('folder')}</span>
+                        <span class="att-thumb" ${isImg && att.data ? `style="background-image:url('${att.data}')"` : isImg ? `data-blob-key="${esc(att.blobKey || att.id)}" data-blob-role="bg"` : ''}>${isImg ? '' : icon('folder')}</span>
                         <div class="att-info">
                           <div class="att-name">${esc(att.name)}</div>
                           <div class="att-size">${formatBytes(att.size)}${isImg ? ' · image' : ''}</div>
                         </div>
                         <div class="att-actions">
-                          <a class="icon-btn small" href="${att.data}" download="${esc(att.name)}" title="Download" aria-label="Download ${esc(att.name)}">${icon('download')}</a>
+                          <a class="icon-btn small" ${att.data ? `href="${att.data}"` : `data-blob-key="${esc(att.blobKey || att.id)}"`} download="${esc(att.name)}" title="Download" aria-label="Download ${esc(att.name)}">${icon('download')}</a>
                           <button class="icon-btn small" data-action="attachment-menu" data-att-id="${att.id}" title="More" aria-label="Attachment actions">${icon('dots')}</button>
                         </div>
                       </div>`;
@@ -268,6 +268,7 @@
 
     const body = $('.modal-body', root);
     if (body) body.scrollTop = prevScroll;
+    hydrateBlobs(root);
 
     const titleEl = $('.modal-title', root);
     if (titleEl) {

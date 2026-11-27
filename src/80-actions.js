@@ -268,7 +268,7 @@
         return true;
 
       case 'export-all':
-        exportAllBoards();
+        exportAllBoards().catch(() => toast('Could not export boards.'));
         return true;
 
       case 'undo':

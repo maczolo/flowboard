@@ -18,7 +18,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Undo/redo (toast action, topbar buttons, `Cmd/Ctrl+Z` / `Cmd/Ctrl+Shift+Z`)
 - [x] Archive/restore cards and lists instead of hard delete
 - [x] Board/all-board JSON export and JSON import
-- [ ] Move attachments to IndexedDB, remove the 1.8 MB cap
+- [x] Move attachments to IndexedDB (25 MB cap, lazy blob URLs, migration, full exports)
 
 ## Step 2 — Card & board UX
 - [x] Label manager (create/rename/recolor/delete)

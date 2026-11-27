@@ -27,23 +27,24 @@
       if (!files.length) return;
       let added = 0;
       for (const file of files) {
-        if (file.size > 1.8 * 1024 * 1024) {
-          toast(`“${file.name}” is larger than 1.8 MB.`);
+        if (file.size > 25 * 1024 * 1024) {
+          toast(`“${file.name}” is larger than 25 MB.`);
           continue;
         }
         try {
-          const data = await readFileAsDataURL(file);
+          const key = uid('att');
+          await idbPut(key, file); // binary stays in IndexedDB, not localStorage
           card.attachments.push({
-            id: uid('att'),
+            id: key,
+            blobKey: key,
             name: file.name,
             size: file.size,
             type: file.type || 'application/octet-stream',
-            data,
             ts: Date.now(),
           });
           added++;
         } catch (err) {
-          toast(`Could not read “${file.name}”.`);
+          toast(`Could not store “${file.name}”.`);
         }
       }
       if (added) {
@@ -69,9 +70,11 @@
       {
         label: 'Download',
         icon: 'download',
-        onSelect: () => {
+        onSelect: async () => {
+          const url = att.data || (await blobUrl(att.blobKey || att.id));
+          if (!url) return toast('Attachment data is unavailable.');
           const a = document.createElement('a');
-          a.href = att.data;
+          a.href = url;
           a.download = att.name;
           a.click();
         },
@@ -82,7 +85,7 @@
         label: 'Use as cover',
         icon: 'image',
         onSelect: () => {
-          card.cover = { type: 'image', value: att.data };
+          card.cover = { type: 'image', value: att.data || att.blobKey || att.id };
           card.updatedAt = Date.now();
           save();
           render();
@@ -96,7 +99,9 @@
       danger: true,
       onSelect: () => {
         card.attachments = card.attachments.filter((a) => a.id !== att.id);
-        if (card.cover?.type === 'image' && card.cover.value === att.data) card.cover = null;
+        if (card.cover?.type === 'image' && (card.cover.value === att.data || card.cover.value === (att.blobKey || att.id))) card.cover = null;
+        idbDelete(att.blobKey || att.id).catch(() => {});
+        blobUrls.delete(att.blobKey || att.id);
         logCard(card, `You removed “${att.name}”`, 'paperclip');
         card.updatedAt = Date.now();
         save();

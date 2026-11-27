@@ -146,7 +146,9 @@
     const cover = card.cover
       ? card.cover.type === 'color'
         ? `<div class="card-cover" style="background:${card.cover.value}"></div>`
-        : `<div class="card-cover image" style="background-image:url('${card.cover.value}')"></div>`
+        : String(card.cover.value).startsWith('data:')
+          ? `<div class="card-cover image" style="background-image:url('${card.cover.value}')"></div>`
+          : `<div class="card-cover image" data-blob-key="${esc(card.cover.value)}" data-blob-role="bg"></div>`
       : '';
     return `
       <article class="card ${ui.selection.has(card.id) ? 'is-selected' : ''}" data-card-id="${card.id}" tabindex="0" aria-label="${esc(card.title)}">
@@ -355,4 +357,5 @@
     }
     refreshHistoryButtons();
     renderSelectionBar();
+    hydrateBlobs();
   }
