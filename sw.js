@@ -8,6 +8,7 @@ const ASSETS = [
   './icon.svg',
   './manifest.webmanifest',
   './vendor/yjs.js',
+  './vendor/qrcode.js',
   './plugins/example.js',
   './src/00-core.js',
   './src/10-render.js',

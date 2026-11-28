@@ -835,7 +835,7 @@
 
     const workspace = { id: 'ws_default', title: 'My Workspace', createdAt: Date.now() };
     [launch, website, personal].forEach((b) => (b.workspaceId = workspace.id));
-    return { version: STATE_VERSION, workspaces: [workspace], boards: [launch, website, personal], starters: [], activeBoardId: null };
+    return { version: STATE_VERSION, workspaces: [workspace], boards: [launch, website, personal], starters: [], dock: [], activeBoardId: null };
   }
 
   /* ------------------------------ store ------------------------------ */
@@ -849,6 +849,7 @@
     if (!data || !Array.isArray(data.boards)) return null;
     data.version = STATE_VERSION;
     data.starters ||= [];
+    data.dock ||= [];
     data.trash ||= [];
     if (!Array.isArray(data.workspaces) || !data.workspaces.length) {
       data.workspaces = [{ id: uid('ws'), title: 'My Workspace', createdAt: Date.now() }];
@@ -1343,6 +1344,7 @@
     ui.screenReaderMode = !!s.screenReader;
     document.body.classList.toggle('sr-mode', ui.screenReaderMode);
     document.body.classList.toggle('ambient', !!s.ambient);
+    ['aurora', 'forest', 'sunset', 'ocean'].forEach((p) => document.body.classList.toggle(`palette-${p}`, s.palette === p));
   }
 
   async function aiComplete(prompt) {

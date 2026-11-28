@@ -52,6 +52,22 @@
     $('[data-sel-count]', bar).textContent = ui.selection.size;
   }
 
+  /* ------------------------------ focus dock ------------------------------ */
+  function renderDock() {
+    let dock = $('#focus-dock');
+    const cards = (state.dock || []).map((id) => findCardById(state, id)).filter(Boolean);
+    if (!cards.length) {
+      dock?.remove();
+      return;
+    }
+    if (!dock) {
+      dock = document.createElement('div');
+      dock.id = 'focus-dock';
+      document.body.appendChild(dock);
+    }
+    dock.innerHTML = `<span class="dock-label">Pinned</span>${cards.map(({ board, card }) => `<button class="dock-chip" data-action="search-result" data-board-id="${board.id}" data-card-id="${card.id}">${esc(card.title)}</button>`).join('')}`;
+  }
+
   /* ------------------------------ sync status ------------------------------ */
   function renderSyncBadge() {
     const badge = $('#sync-badge');

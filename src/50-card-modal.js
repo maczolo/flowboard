@@ -350,6 +350,8 @@
               <button class="side-btn ${card.recurring ? 'active' : ''}" data-action="toggle-recurring">${icon('repeat')} ${card.recurring ? `Recurring · ${card.dueRecurrence || 'weekly'}` : 'Make recurring'}</button>
               <button class="side-btn ${card.watching ? 'active' : ''}" data-action="toggle-watch">${icon('bell')} ${card.watching ? 'Watching' : 'Watch card'}</button>
               <button class="side-btn ${(board.follows?.cards || []).includes(card.id) ? 'active' : ''}" data-action="toggle-follow">${icon('star')} ${(board.follows?.cards || []).includes(card.id) ? 'Following' : 'Follow'}</button>
+              <button class="side-btn ${(state.dock || []).includes(card.id) ? 'active' : ''}" data-action="toggle-dock">${icon('grid')} ${(state.dock || []).includes(card.id) ? 'Unpin' : 'Pin to dock'}</button>
+              <button class="side-btn" data-action="card-qr">${icon('link')} QR code</button>
               <button class="side-btn" data-action="ai-suggest">${icon('activity')} AI suggest</button>
               <button class="side-btn" data-action="card-move">${icon('move')} Move</button>
               <div class="side-title">Actions</div>

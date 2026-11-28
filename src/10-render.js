@@ -99,6 +99,19 @@
             <button class="btn primary" data-action="new-board">${icon('plus')} Create board</button>
           </div>
         </div>
+        <div class="home-dashboard">
+          ${(() => {
+            const boards = visibleBoards();
+            const cards = boards.flatMap((b) => b.lists.flatMap((l) => l.cards.filter((c) => !c.archived)));
+            const due = cards.filter((c) => c.due && dueState(c) !== 'later' && !c.dueDone).slice(0, 6);
+            const recent = boards.flatMap((b) => b.activity.slice(0, 3).map((a) => ({ ...a, boardId: b.id }))).sort((a, b) => b.ts - a.ts).slice(0, 5);
+            const mine = cards.filter((c) => c.assignee === 'm_you' || c.members.includes('m_you')).slice(0, 6);
+            const widget = (title, items) => `<section class="home-widget"><h2>${title}</h2>${items.length ? items.map((c) => `<button class="search-card" data-action="search-result" data-board-id="${c.boardId}" data-card-id="${c.id}"><span>${esc(c.title)}</span><span class="muted-count">${esc(c.boardTitle || '')}</span></button>`).join('') : '<p class="empty-note">Nothing here yet.</p>'}</section>`;
+            return widget('Due soon', due.map((c) => ({ ...c, boardId: boards.find((b) => b.lists.some((l) => l.cards.includes(c)))?.id }))) +
+              widget('My cards', mine.map((c) => ({ ...c, boardId: boards.find((b) => b.lists.some((l) => l.cards.includes(c)))?.id }))) +
+              `<section class="home-widget"><h2>Recent activity</h2>${recent.length ? recent.map((a) => `<div class="activity-entry">${icon(a.icon)}<span>${esc(a.text)}</span></div>`).join('') : '<p class="empty-note">No activity yet.</p>'}</section>`;
+          })()}
+        </div>
         <div class="board-grid">
           ${visibleBoards().map(boardTile).join('')}
           <button class="board-tile new" data-action="new-board">${icon('plus')}<span>Create board</span></button>
@@ -400,5 +413,6 @@
     renderSelectionBar();
     hydrateBlobs();
     renderCursors();
+    renderDock();
     applyI18n();
   }

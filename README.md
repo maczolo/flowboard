@@ -37,6 +37,7 @@ Everything is stored in your browser's `localStorage`, so your boards are there 
 - **Platform** — settings for accent/radius, language (EN/ES/FR), optional OpenAI-compatible AI and Web Push; public read-only board links; sync conflict review; CRDT co-editing for descriptions and comments; WebRTC huddles.
 - **Server extras** — Google/LDAP/SAML/SCIM hooks, webhooks + recipes, GitHub/email inbound, GraphQL SDK, event sourcing, VAPID push, Stripe-style billing, SIEM, GDPR, encryption, feature flags and metrics.
 - **Ecosystem** — plugins, custom dashboards, saved queries, BI export, sprints/velocity, SLA, story points, whiteboard, standups, leaderboard, TV/ambient modes, and Jira/Asana/Todoist migration.
+- **Platform extras** — template marketplace, plans, referrals, public boards, voice input, AI commands/digests, approval chains, incident mode, polls, QR codes, focus dock, backups, DR drills, session control and compliance exports.
 - **Members** — add/remove board members and assign them to cards.
 - **Theme** — light/dark toggle, persisted across reloads.
 - **Multi-tab sync** — changes propagate to other open tabs via `BroadcastChannel` and `storage` events.

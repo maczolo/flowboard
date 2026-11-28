@@ -51,6 +51,16 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Storage schema versioning and migrations (`normalizeState`)
 - [x] Progressive rendering for lists over 150 cards
 
+## Step 15 — Product, AI, ops & delight
+- [x] Template marketplace, plans/checkout, onboarding emails, public boards, referrals
+- [x] Voice-to-card, AI standup digest, predictive dates, smart plans, AI merge, natural-language commands
+- [x] Approval chains, SLA policies, incident mode, recurring list, bulk palette
+- [x] Formula fields, live dashboards, report subscriptions, warehouse export, anomaly alerts
+- [x] Video replies, polls/decisions, follow/unfollow, co-edited whiteboard state
+- [x] OpenAPI spec, API playground, webhook inspector, plugin registry, CLI 2.0
+- [x] Automated backups, DR drill, session policy UI, compliance packs, multi-region guide
+- [x] Home dashboard, focus dock, voice standups, card QR codes, ambient palettes
+
 ## Step 14 — Offline-first sync
 - [x] Dirty-state outbox flag persisted across reloads
 - [x] Sync queue flushes state and pending attachment blobs on reconnect

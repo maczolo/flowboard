@@ -1657,6 +1657,9 @@
        <div class="popover-title" style="padding:8px 0 6px">Appearance</div>
        <label class="check-row"><input type="checkbox" data-setting-sr ${ui.screenReaderMode ? 'checked' : ''} /> Screen-reader friendly mode (larger text, stronger focus)</label>
        <label class="check-row"><input type="checkbox" data-setting-ambient ${document.body.classList.contains('ambient') ? 'checked' : ''} /> Ambient background animation</label>
+       <div class="field"><label for="paletteSelect">Ambient palette</label><select id="paletteSelect" data-palette>
+         <option value="aurora">Aurora</option><option value="forest">Forest</option><option value="sunset">Sunset</option><option value="ocean">Ocean</option>
+       </select></div>
        <div class="field"><label for="accentColor">Accent colour</label><input id="accentColor" type="color" data-setting-accent value="${esc(theme.accent || '#5b5bd6')}" /></div>
        <div class="field"><label for="radiusRange">Corner radius: <span data-radius-label>${esc(theme.radius || 12)}px</span></label><input id="radiusRange" type="range" min="0" max="24" value="${esc(theme.radius || 12)}" data-setting-radius /></div>
        ${ui.server.connected && ui.server.user?.role === 'owner' ? `<div class="popover-title" style="padding:8px 0 6px">Operations</div>
@@ -1685,6 +1688,7 @@
        </div>`,
       {
         onMount(dialog, close) {
+          $('[data-palette]', dialog).value = theme.palette || 'aurora';
           if (ui.server.connected) {
             $('[data-open-plans]', dialog)?.addEventListener('click', () => openPlansDialog());
             fetch(`${ui.server.url}/api/referral?token=${encodeURIComponent(ui.server.token)}`)
@@ -1721,6 +1725,7 @@
                 radius: Number($('[data-setting-radius]', dialog).value),
                 screenReader: $('[data-setting-sr]', dialog).checked,
                 ambient: $('[data-setting-ambient]', dialog).checked,
+                palette: $('[data-palette]', dialog).value,
               }));
               localStorage.setItem('flowboard.ai', JSON.stringify({
                 endpoint: $('[data-ai-endpoint]', dialog).value.trim(),
@@ -3694,9 +3699,22 @@
        <div class="field"><label>Next</label><textarea data-standup-next rows="2"></textarea></div>
        <div class="field"><label>Blockers</label><textarea data-standup-blocked rows="2"></textarea></div>
        <div class="field"><label>History</label><div class="template-list">${board.standups.slice(-10).reverse().map((s) => `<div class="template-row"><span class="grow"><strong>${esc(s.author)} · ${esc(fmtDue(s.ts))}</strong><small>${esc(s.done)} · ${esc(s.next)}${s.blocked ? ` · blocked: ${esc(s.blocked)}` : ''}</small></span></div>`).join('') || '<span class="empty-note">No standups yet.</span>'}</div></div>
-       <div class="dialog-actions"><button class="btn ghost" data-summarize-standup>${icon('activity')} AI digest</button><button class="btn primary" data-post-standup>Post standup</button></div>`,
+       <div class="dialog-actions"><button class="btn ghost" data-voice-status>${icon('message')} Speak</button><button class="btn ghost" data-summarize-standup>${icon('activity')} AI digest</button><button class="btn primary" data-post-standup>Post standup</button></div>`,
       {
         onMount(dialog) {
+          $('[data-voice-status]', dialog).addEventListener('click', () => {
+            const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SR) return toast('Voice input is not supported here.');
+            const recognition = new SR();
+            recognition.lang = navigator.language || 'en-US';
+            recognition.onresult = (e) => {
+              const text = e.results[0][0].transcript;
+              $('[data-standup-done]', dialog).value = text;
+            };
+            recognition.onerror = () => toast('Could not hear you.');
+            recognition.start();
+            toast('Listening… speak your update.');
+          });
           $('[data-summarize-standup]', dialog).addEventListener('click', async () => {
             const recent = board.standups.slice(-5);
             const source = recent.map((s) => `${s.author}: done ${s.done}; next ${s.next}; blocked ${s.blocked || 'none'}`).join('\n');

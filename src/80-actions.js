@@ -832,6 +832,29 @@
         openLinkPicker(el);
         return true;
 
+      case 'toggle-dock': {
+        const ctx = modalContext();
+        if (!ctx) return true;
+        state.dock ||= [];
+        const has = state.dock.includes(ctx.card.id);
+        state.dock = has ? state.dock.filter((id) => id !== ctx.card.id) : [...state.dock, ctx.card.id];
+        save(has ? 'Card unpinned' : 'Card pinned');
+        render();
+        renderModal();
+        return true;
+      }
+
+      case 'card-qr': {
+        const ctx = modalContext();
+        if (!ctx) return true;
+        if (typeof QRCode === 'undefined') return toast('QR generator is unavailable.');
+        const link = `${location.origin}${location.pathname}?board=${encodeURIComponent(ctx.board.id)}&card=${encodeURIComponent(ctx.card.id)}`;
+        QRCode.toDataURL(link, { width: 320, margin: 2 }).then((url) => {
+          openDialog(`<h2>Card QR</h2><img src="${url}" alt="QR code" style="display:block;margin:0 auto 12px;max-width:100%" /><p class="empty-note">Scan to open this card on another device.</p><div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`);
+        }).catch(() => toast('Could not generate QR code.'));
+        return true;
+      }
+
       case 'toggle-follow': {
         const ctx = modalContext();
         if (!ctx) return true;
