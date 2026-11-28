@@ -1387,6 +1387,7 @@ body.ambient::before { content: ''; position: fixed; inset: -30%; z-index: -1; b
 .auth-tabs .btn.active { background: var(--accent); color: #fff; }
 .auth-dialog { width: min(520px, 100%); }
 .auth-dialog [hidden] { display: none !important; }
+.formula-value { display: inline-block; min-width: 60px; padding: 7px 9px; border-radius: 7px; background: var(--surface-2); font-weight: 700; }
 [data-theme="dark"] .sync-badge.pending { color: #ffb38a; }
 .whiteboard { position: relative; width: 100%; height: 420px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); overflow: hidden; touch-action: none; }
 .wb-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

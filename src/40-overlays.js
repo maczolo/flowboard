@@ -243,6 +243,7 @@
       { label: 'Ask your board', icon: 'help', onSelect: () => openBoardQueryDialog(board) },
       { label: 'Weekly report', icon: 'activity', onSelect: () => openWeeklyReportDialog(board) },
       { label: 'Leaderboard', icon: 'star', onSelect: () => openLeaderboardDialog(board) },
+      { label: 'Reports & alerts', icon: 'activity', onSelect: () => openReportsDialog(board) },
       { label: 'Dashboard', icon: 'grid', onSelect: () => openDashboardDialog(board) },
       { label: 'Saved queries', icon: 'search', onSelect: () => openSavedQueriesDialog(board) },
       { label: 'BI export (CSV)', icon: 'download', onSelect: () => exportBiCsv(board) },
@@ -882,9 +883,10 @@
            <option value="number">Number</option>
            <option value="date">Date</option>
            <option value="select">Dropdown</option>
+           <option value="formula">Formula</option>
          </select>
        </div>
-       <div class="field" data-options-wrap hidden><label for="fieldOptions">Options (one per line)</label><textarea id="fieldOptions" data-field-options rows="2" placeholder="Low&#10;Medium&#10;High"></textarea></div>
+       <div class="field" data-options-wrap hidden><label for="fieldOptions" data-options-label>Options (one per line)</label><textarea id="fieldOptions" data-field-options rows="2" placeholder="Low&#10;Medium&#10;High"></textarea></div>
        <div class="dialog-actions">
          <button class="btn ghost" data-add-field>${icon('plus')} Add field</button>
          <button class="btn primary" data-close>Done</button>
@@ -894,7 +896,11 @@
           const host = $('[data-field-list]', dialog);
           const typeEl = $('[data-field-type]', dialog);
           const optionsWrap = $('[data-options-wrap]', dialog);
-          const toggleOptions = () => (optionsWrap.hidden = typeEl.value !== 'select');
+          const toggleOptions = () => {
+            optionsWrap.hidden = !['select', 'formula'].includes(typeEl.value);
+            const label = $('[data-options-label]', dialog);
+            if (label) label.textContent = typeEl.value === 'formula' ? 'Formula (e.g. {points} * 2 + {days})' : 'Options (one per line)';
+          };
           typeEl.addEventListener('change', toggleOptions);
           toggleOptions();
           const paint = () => {
@@ -3682,6 +3688,65 @@
     );
   }
 
+  /* ------------------------------ reports & alerts ------------------------------ */
+  function openReportsDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    board.reportSubscriptions ||= [];
+    const anomalies = detectAnomalies(board);
+    openDialog(
+      `<h2>Reports & alerts</h2>
+       <p>Subscriptions deliver board reports to WhatsApp or email.</p>
+       <div class="template-list">${board.reportSubscriptions.map((s) => `<div class="template-row">${icon('activity')}<span class="grow"><strong>${esc(s.name)}</strong><small>${esc(s.channel)} · ${esc(s.text)}</small></span><button class="btn sm" data-send-report="${s.id}">Send</button><button class="btn danger sm" data-delete-report="${s.id}">${icon('trash')}</button></div>`).join('') || '<p class="empty-note">No subscriptions yet.</p>'}</div>
+       <div class="field"><label>Name</label><input data-report-name placeholder="e.g. Weekly risk digest" /></div>
+       <div class="field"><label>Query</label><input data-report-query placeholder="overdue cards" /></div>
+       <div class="field"><label>Channel</label><select data-report-channel><option value="whatsapp">WhatsApp</option><option value="email">Email</option></select></div>
+       <div class="dialog-actions"><button class="btn ghost" data-add-report>Subscribe</button><button class="btn ghost" data-warehouse-export>${icon('download')} Warehouse CSV</button><button class="btn primary" data-close>Done</button></div>
+       <div class="popover-title" style="padding:10px 0 4px">Anomalies <span class="muted-count">${anomalies.length}</span></div>
+       <div class="template-list">${anomalies.length ? anomalies.map((a) => `<div class="template-row">${icon('alert')}<span class="grow"><small>${esc(a)}</small></span></div>`).join('') : '<p class="empty-note">Nothing unusual.</p>'}</div>`,
+      {
+        onMount(dialog) {
+          $('[data-add-report]', dialog).addEventListener('click', () => {
+            const name = $('[data-report-name]', dialog).value.trim();
+            const text = $('[data-report-query]', dialog).value.trim();
+            if (!name || !text) return toast('Name and query are required.');
+            board.reportSubscriptions.push({ id: uid('report'), name, text, channel: $('[data-report-channel]', dialog).value });
+            save('Report subscription added');
+            $('[data-close]', dialog)?.click();
+            openReportsDialog(board);
+          });
+          $$('[data-delete-report]', dialog).forEach((b) => b.addEventListener('click', () => {
+            board.reportSubscriptions = board.reportSubscriptions.filter((s) => s.id !== b.dataset.deleteReport);
+            save('Report subscription removed');
+            $('[data-close]', dialog)?.click();
+            openReportsDialog(board);
+          }));
+          $$('[data-send-report]', dialog).forEach((b) => b.addEventListener('click', async () => {
+            const sub = board.reportSubscriptions.find((s) => s.id === b.dataset.sendReport);
+            if (!sub || !ui.server.connected) return toast('Connect to the server first.');
+            const cards = queryBoard(board, sub.text);
+            const body = `${sub.name}: ${cards.length} cards\n${cards.slice(0, 10).map((c) => `- ${c.title}`).join('\n')}`;
+            const res = await fetch(`${ui.server.url}/api/reports/send?token=${encodeURIComponent(ui.server.token)}`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ channel: sub.channel, subject: sub.name, body }),
+            });
+            const data = await res.json();
+            toast(data.sent ? 'Report sent' : 'Delivery not configured');
+          }));
+          $('[data-warehouse-export]', dialog).addEventListener('click', async () => {
+            if (!ui.server.connected) return toast('Connect to the server first.');
+            const res = await fetch(`${ui.server.url}/api/warehouse/export?token=${encodeURIComponent(ui.server.token)}`);
+            const data = await res.json();
+            const header = 'board,workspace,list,card,title,points,due,created,updated,archived';
+            const lines = data.rows.map((r) => [r.board, r.workspace, r.list, r.card, `"${String(r.title).replace(/"/g, '""')}"`, r.points, r.due || '', r.created || '', r.updated || '', r.archived].join(','));
+            downloadText('flowboard-warehouse.csv', [header, ...lines].join('\n'), 'text/csv');
+            toast(`${data.count} rows exported`);
+          });
+        },
+      }
+    );
+  }
+
   /* ------------------------------ analytics & reporting ------------------------------ */
   function openDashboardDialog(targetBoard) {
     const board = targetBoard || activeBoard();
@@ -3705,9 +3770,13 @@
          ${board.dashboardWidgets.map((w) => `<div><strong>${valueFor(w.type)}</strong><span>${esc(w.title || w.type)}</span><button class="icon-btn small" data-remove-widget="${w.id}" aria-label="Remove widget">${icon('x')}</button></div>`).join('') || '<p class="empty-note">No widgets yet.</p>'}
        </div>
        <div class="field"><label>Add widget</label><div style="display:flex;gap:8px"><select data-widget-type>${types.map((t) => `<option value="${t}">${t}</option>`).join('')}</select><button class="btn sm" data-add-widget>Add</button></div></div>
-       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+       <div class="dialog-actions"><button class="btn ghost sm" data-refresh-dashboard>Refresh</button><button class="btn primary" data-close>Done</button></div>`,
       {
         onMount(dialog) {
+          const refreshDashboard = () => { $('[data-close]', dialog)?.click(); openDashboardDialog(board); };
+          $('[data-refresh-dashboard]', dialog).addEventListener('click', refreshDashboard);
+          const liveTimer = setInterval(() => { if (dialog.isConnected) refreshDashboard(); }, 15000);
+          dialog.addEventListener('DOMNodeRemoved', () => clearInterval(liveTimer), { once: true });
           $('[data-add-widget]', dialog).addEventListener('click', () => {
             const type = $('[data-widget-type]', dialog).value;
             board.dashboardWidgets.push({ id: uid('widget'), type, title: type[0].toUpperCase() + type.slice(1) });

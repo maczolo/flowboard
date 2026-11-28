@@ -497,6 +497,29 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  if (url.pathname === '/api/warehouse/export' && req.method === 'GET') {
+    const { user } = auth(req);
+    if (!user) return send(res, 401, { error: 'Login required' });
+    const rows = [];
+    (state?.boards || []).forEach((b) => b.lists.forEach((l) => l.cards.forEach((c) => rows.push({
+      board: b.id, workspace: b.workspaceId, list: l.id, card: c.id, title: c.title,
+      points: c.points || 0, due: c.due, created: c.createdAt, updated: c.updatedAt, archived: !!c.archived,
+    }))));
+    return send(res, 200, { rows, count: rows.length });
+  }
+
+  if (url.pathname === '/api/reports/send' && req.method === 'POST') {
+    const { user } = auth(req);
+    if (!user) return send(res, 401, { error: 'Login required' });
+    const body = await readBody(req);
+    const dest = body.whatsapp || user.whatsapp || user.phone;
+    if (!dest) return send(res, 400, { error: 'No destination configured' });
+    const sent = body.channel === 'email' && user.email
+      ? await sendEmail(user.email, body.subject || 'Flowboard report', body.body || '')
+      : await sendWhatsApp(dest, String(body.body || '').slice(0, 1000));
+    return send(res, 200, { sent });
+  }
+
   if (url.pathname === '/api/marketplace' && req.method === 'GET') {
     const builtins = [
       { id: 'project_launch', title: 'Project launch', description: 'Backlog to done with launch checklist', bg: 'aurora', rating: 4.8, installs: 1240 },

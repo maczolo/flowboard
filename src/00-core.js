@@ -876,6 +876,7 @@
       b.memberAvailability ||= {};
       b.dashboardWidgets ||= [];
       b.savedQueries ||= [];
+      b.reportSubscriptions ||= [];
       b.standups ||= [];
       b.whiteboard ||= {};
       b.gamification ||= { enabled: false, pointsPerCard: 10 };
@@ -1361,6 +1362,42 @@
     } catch (err) {
       return null;
     }
+  }
+
+  function evaluateFormula(expr, card, board) {
+    const vars = {
+      points: card.points || 0,
+      estimate: card.time?.estimate || 0,
+      logged: Math.round(cardTimeTotal(card) / 3600000 * 100) / 100,
+      checklist: (card.checklist || []).length ? Math.round(card.checklist.filter((i) => i.done).length / card.checklist.length * 100) : 0,
+      comments: (card.comments || []).length,
+      labels: (card.labels || []).length,
+      days: card.due ? Math.round((startOfDay(card.due) - todayStart()) / DAY) : 0,
+      age: Math.round((Date.now() - (card.createdAt || Date.now())) / DAY),
+    };
+    try {
+      const clean = String(expr || '').replace(/\{(\w+)\}/g, (m, key) => (key in vars ? String(vars[key]) : '0'));
+      if (!/^[\d\s+\-*/().%]+$/.test(clean)) return null;
+      const value = Function(`"use strict"; return (${clean});`)();
+      return Number.isFinite(value) ? Math.round(value * 100) / 100 : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function detectAnomalies(board) {
+    const lists = visibleLists(board);
+    const counts = lists.map((l) => visibleCards(l).length);
+    const avg = counts.length ? counts.reduce((a, b) => a + b, 0) / counts.length : 0;
+    const out = [];
+    lists.forEach((l, i) => {
+      if (avg > 0 && counts[i] > avg * 3) out.push(`${l.title} has ${counts[i]} cards — 3× the average list.`);
+    });
+    board.lists.flatMap((l) => l.cards).filter((c) => !c.archived).forEach((c) => {
+      const last = c.activity?.[0]?.ts || c.updatedAt || 0;
+      if (Date.now() - last > 30 * DAY) out.push(`“${c.title}” has been inactive for 30+ days.`);
+    });
+    return out;
   }
 
   function predictDue(board, card) {

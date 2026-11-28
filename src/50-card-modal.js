@@ -127,7 +127,10 @@
                           .map((field) => {
                             const value = card.fieldValues?.[field.id] ?? '';
                             let input;
-                            if (field.type === 'select') {
+                            if (field.type === 'formula') {
+                              const computed = evaluateFormula(field.options?.[0] || field.name, card, board);
+                              input = `<output class="formula-value">${computed ?? '—'}</output>`;
+                            } else if (field.type === 'select') {
                               input = `<select data-field-value="${field.id}"><option value="">—</option>${(field.options || []).map((o) => `<option value="${esc(o)}" ${value === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
                             } else if (field.type === 'date') {
                               input = `<input type="date" data-field-value="${field.id}" value="${value ? toISODate(value) : ''}" />`;
