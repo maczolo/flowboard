@@ -228,11 +228,14 @@
       { label: 'Time report', icon: 'clock', onSelect: () => openTimeReportDialog(board) },
       { label: 'Focus timer', icon: 'clock', onSelect: () => openFocusTimer() },
       { label: 'Goals…', icon: 'star', onSelect: () => openGoalsDialog(board) },
+      { label: 'Recurring templates', icon: 'repeat', onSelect: () => openRecurringDialog(board) },
       { label: 'Sprints…', icon: 'activity', onSelect: () => openSprintsDialog(board) },
       { label: 'Epics', icon: 'check-square', onSelect: () => openEpicsDialog(board) },
       { label: 'Huddle', icon: 'users', onSelect: () => openHuddleDialog(board) },
       { label: 'Standup', icon: 'message', onSelect: () => openStandupDialog(board) },
       { label: 'Whiteboard', icon: 'grid', onSelect: () => openWhiteboardDialog(board) },
+      { label: 'Incident mode', icon: 'alert', onSelect: () => openIncidentDialog(board) },
+      { label: 'Approval chain…', icon: 'check', onSelect: () => openApprovalChainDialog(board) },
       { label: 'Approval inbox', icon: 'check', onSelect: () => openApprovalInbox(board) },
       { label: 'Board copilot', icon: 'activity', onSelect: () => openCopilotDialog(board) },
       { label: 'Text to cards', icon: 'inbox', onSelect: () => openTextToCardsDialog(board) },
@@ -1248,6 +1251,27 @@
           };
           input.addEventListener('keydown', (e) => e.key === 'Enter' && reply());
           input.focus();
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ recurring templates ------------------------------ */
+  function openRecurringDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    const recurring = board.lists.flatMap((l) => l.cards).filter((c) => c.recurring);
+    openDialog(
+      `<h2>Recurring templates</h2>
+       <p>Cards that regenerate themselves when completed.</p>
+       <div class="template-list">${recurring.length ? recurring.map((c) => `<div class="template-row">${icon('repeat')}<span class="grow"><strong>${esc(c.title)}</strong><small>Every ${esc(c.dueRecurrence || 'weekly')} ${c.due ? `· next ${esc(fmtDue(c.due))}` : ''}</small></span><button class="btn sm" data-open-recurring="${c.id}">Open</button></div>`).join('') : '<p class="empty-note">No recurring cards. Use “Make recurring” on a card.</p>'}</div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          $$('[data-open-recurring]', dialog).forEach((b) => b.addEventListener('click', () => {
+            $('[data-close]', dialog)?.click();
+            openCard(b.dataset.openRecurring);
+          }));
         },
       }
     );
@@ -3287,6 +3311,131 @@
     );
   }
 
+  /* ------------------------------ bulk palette ------------------------------ */
+  function openBulkPalette() {
+    const cards = selectedCards();
+    if (!cards.length) return toast('Select some cards first.');
+    const board = activeBoard();
+    openDialog(
+      `<h2>Bulk operations</h2>
+       <p>${cards.length} card${cards.length === 1 ? '' : 's'} selected.</p>
+       <div class="field"><label>Move to list</label><select data-bulk-list>${visibleLists(board).map((l) => `<option value="${l.id}">${esc(l.title)}</option>`).join('')}</select><button class="btn sm" data-bulk-do="move">Move</button></div>
+       <div class="field"><label>Add label</label><select data-bulk-label>${board.labels.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select><button class="btn sm" data-bulk-do="label">Apply</button></div>
+       <div class="field"><label>Assign to</label><select data-bulk-assign>${board.members.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select><button class="btn sm" data-bulk-do="assign">Assign</button></div>
+       <div class="field"><label>Estimate (hours)</label><input type="number" data-bulk-points value="1" min="0" /><button class="btn sm" data-bulk-do="estimate">Set</button></div>
+       <div class="dialog-actions"><button class="btn danger" data-bulk-do="archive">Archive selected</button><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          $$('[data-bulk-do]', dialog).forEach((btn) => btn.addEventListener('click', () => {
+            const action = btn.dataset.bulkDo;
+            cards.forEach(({ card, list }) => {
+              if (action === 'move') {
+                const target = board.lists.find((l) => l.id === $('[data-bulk-list]', dialog).value);
+                if (target && target !== list) {
+                  list.cards = list.cards.filter((c) => c.id !== card.id);
+                  target.cards.push(card);
+                  logCard(card, `Bulk moved to ${target.title}`, 'move');
+                }
+              } else if (action === 'label') {
+                const id = $('[data-bulk-label]', dialog).value;
+                if (!card.labels.includes(id)) card.labels.push(id);
+              } else if (action === 'assign') {
+                card.assignee = $('[data-bulk-assign]', dialog).value;
+                if (!card.members.includes(card.assignee)) card.members.push(card.assignee);
+              } else if (action === 'estimate') {
+                card.time ||= { estimate: 0, entries: [] };
+                card.time.estimate = Number($('[data-bulk-points]', dialog).value) || 0;
+              } else if (action === 'archive') {
+                card.archived = true;
+              }
+            });
+            save(`Bulk ${action} applied`);
+            ui.selection.clear();
+            render();
+            $('[data-close]', dialog)?.click();
+            toast(`Applied to ${cards.length} cards`);
+          }));
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ incident mode ------------------------------ */
+  function openIncidentDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    board.incident ||= { active: false, severity: 'SEV-3', timeline: [] };
+    openDialog(
+      `<h2>Incident mode</h2>
+       <p>${board.incident.active ? `Active — ${esc(board.incident.severity)}` : 'Not active.'}</p>
+       <div class="field"><label>Severity</label><select data-incident-severity>
+         ${['SEV-1', 'SEV-2', 'SEV-3', 'SEV-4'].map((s) => `<option ${board.incident.severity === s ? 'selected' : ''}>${s}</option>`).join('')}
+       </select></div>
+       <div class="field"><label>Timeline note</label><input data-incident-note placeholder="What happened?" /></div>
+       <div class="template-list">${board.incident.timeline.slice().reverse().slice(0, 12).map((e) => `<div class="template-row">${icon('clock')}<span class="grow"><small>${esc(e.text)} · ${timeAgo(e.ts)}</small></span></div>`).join('') || '<p class="empty-note">No timeline entries.</p>'}</div>
+       <div class="dialog-actions"><button class="btn ghost" data-incident-toggle>${board.incident.active ? 'Resolve incident' : 'Declare incident'}</button><button class="btn primary" data-add-incident-note>Add note</button></div>`,
+      {
+        onMount(dialog) {
+          const refresh = () => { $('[data-close]', dialog)?.click(); openIncidentDialog(board); };
+          $('[data-incident-toggle]', dialog).addEventListener('click', () => {
+            board.incident.active = !board.incident.active;
+            board.incident.severity = $('[data-incident-severity]', dialog).value;
+            board.incident.timeline.push({ ts: Date.now(), text: board.incident.active ? `Incident declared ${board.incident.severity}` : 'Incident resolved' });
+            logActivity(board, board.incident.active ? `Incident declared ${board.incident.severity}` : 'Incident resolved', 'alert');
+            save('Incident updated');
+            render();
+            refresh();
+          });
+          $('[data-add-incident-note]', dialog).addEventListener('click', () => {
+            const text = $('[data-incident-note]', dialog).value.trim();
+            if (!text) return;
+            board.incident.timeline.push({ ts: Date.now(), text });
+            save('Incident note added');
+            refresh();
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ approval chains ------------------------------ */
+  function openApprovalChainDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    board.approvalChain ||= [];
+    openDialog(
+      `<h2>Approval chain</h2>
+       <p>Approvals must happen in the order shown.</p>
+       <div class="template-list">${board.approvalChain.map((id, i) => {
+         const m = board.members.find((x) => x.id === id);
+         return m ? `<div class="template-row">${icon('check')}<span class="grow"><strong>${i + 1}. ${esc(m.name)}</strong></span><button class="btn danger sm" data-remove-approver="${i}">${icon('x')}</button></div>` : '';
+       }).join('') || '<p class="empty-note">No chain set — any member can approve.</p>'}</div>
+       <div class="field"><label>Add approver</label><select data-add-approver>${board.members.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></div>
+       <div class="dialog-actions"><button class="btn ghost" data-add-approver-btn>Add</button><button class="btn ghost" data-clear-chain>Clear chain</button><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          const refresh = () => { $('[data-close]', dialog)?.click(); openApprovalChainDialog(board); };
+          $('[data-add-approver-btn]', dialog).addEventListener('click', () => {
+            const id = $('[data-add-approver]', dialog).value;
+            if (!board.approvalChain.includes(id)) board.approvalChain.push(id);
+            save('Approval chain updated');
+            refresh();
+          });
+          $$('[data-remove-approver]', dialog).forEach((b) => b.addEventListener('click', () => {
+            board.approvalChain.splice(Number(b.dataset.removeApprover), 1);
+            save('Approval chain updated');
+            refresh();
+          }));
+          $('[data-clear-chain]', dialog)?.addEventListener('click', () => {
+            board.approvalChain = [];
+            save('Approval chain cleared');
+            refresh();
+          });
+        },
+      }
+    );
+  }
+
   /* ------------------------------ gamification ------------------------------ */
   function openLeaderboardDialog(targetBoard) {
     const board = targetBoard || activeBoard();
@@ -3751,12 +3900,27 @@
     const cards = board.lists.flatMap((l) => l.cards).filter((c) => !c.archived);
     const breached = days ? cards.filter((c) => Date.now() - (c.createdAt || Date.now()) > days * DAY && !/done|complete/i.test(board.lists.find((l) => l.cards.includes(c))?.title || '')) : [];
     openDialog(
-      `<h2>SLA report</h2>
-       <div class="field"><label>Response SLA (days, 0 = off)</label><input type="number" data-sla-days value="${days}" min="0" max="365" /></div>
+      `<h2>SLA policies</h2>
+       <div class="field"><label>Default response SLA (days, 0 = off)</label><input type="number" data-sla-days value="${days}" min="0" max="365" /></div>
+       <div class="template-list">${(board.slaRules || []).map((r) => `<div class="template-row">${icon('clock')}<span class="grow"><strong>${esc(board.labels.find((l) => l.id === r.labelId)?.name || 'Label')}</strong><small>${r.days} days</small></span><button class="btn danger sm" data-delete-sla="${r.id}">${icon('trash')}</button></div>`).join('') || '<p class="empty-note">No label-specific policies.</p>'}</div>
+       <div class="field"><label>Label-specific policy</label><div style="display:flex;gap:8px"><select data-sla-label>${board.labels.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select><input type="number" data-sla-rule-days value="3" min="1" max="365" /><button class="btn sm" data-add-sla>Add</button></div></div>
        <p class="empty-note" data-sla-result>${days ? `${breached.length} card(s) breached the ${days}-day SLA.` : 'Set an SLA to see breaches.'}</p>
        <div class="dialog-actions"><button class="btn ghost" data-save-sla>Save SLA</button><button class="btn primary" data-close>Done</button></div>`,
       {
         onMount(dialog) {
+          $('[data-add-sla]', dialog).addEventListener('click', () => {
+            board.slaRules ||= [];
+            board.slaRules.push({ id: uid('sla'), labelId: $('[data-sla-label]', dialog).value, days: Math.max(1, Number($('[data-sla-rule-days]', dialog).value) || 3) });
+            save('SLA policy added');
+            $('[data-close]', dialog)?.click();
+            openSlaDialog(board);
+          });
+          $$('[data-delete-sla]', dialog).forEach((b) => b.addEventListener('click', () => {
+            board.slaRules = board.slaRules.filter((r) => r.id !== b.dataset.deleteSla);
+            save('SLA policy removed');
+            $('[data-close]', dialog)?.click();
+            openSlaDialog(board);
+          }));
           $('[data-save-sla]', dialog).addEventListener('click', () => {
             board.slaDays = Math.max(0, Number($('[data-sla-days]', dialog).value) || 0);
             save('SLA updated');

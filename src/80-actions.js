@@ -385,6 +385,10 @@
         return true;
       }
 
+      case 'bulk-palette':
+        openBulkPalette();
+        return true;
+
       case 'bulk-clear':
         ui.selection.clear();
         render();

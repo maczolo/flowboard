@@ -46,6 +46,7 @@
         <button class="btn sm" data-action="bulk-move">${icon('move')} Move</button>
         <button class="btn sm" data-action="bulk-label">${icon('tag')} Label</button>
         <button class="btn sm" data-action="bulk-archive">${icon('archive')} Archive</button>
+        <button class="btn sm" data-action="bulk-palette">${icon('grid')} More</button>
         <button class="icon-btn small" data-action="bulk-clear" aria-label="Clear selection">${icon('x')}</button>`;
     }
     $('[data-sel-count]', bar).textContent = ui.selection.size;

@@ -184,7 +184,16 @@
                   ? `<section>
                       <div class="section-title">${icon('check')} Approvals</div>
                       <div class="approval-list">
-                        ${board.members.map((m) => `<button class="approval ${(card.approvals || []).includes(m.id) ? 'approved' : ''}" data-action="toggle-approval" data-member-id="${m.id}">${avatar(m, 22)}<span>${esc(m.name)}</span>${(card.approvals || []).includes(m.id) ? icon('check') : ''}</button>`).join('')}
+                        ${(() => {
+                          const chain = (board.approvalChain || []).length ? board.approvalChain : board.members.map((m) => m.id);
+                          return chain.map((id, index) => {
+                            const m = board.members.find((x) => x.id === id);
+                            if (!m) return '';
+                            const approved = (card.approvals || []).includes(id);
+                            const ready = index === 0 || chain.slice(0, index).every((prev) => (card.approvals || []).includes(prev));
+                            return `<button class="approval ${approved ? 'approved' : ''}" data-action="toggle-approval" data-member-id="${id}" ${ready ? '' : 'disabled title="Earlier approver is pending"'}>${avatar(m, 22)}<span>${index + 1}. ${esc(m.name)}</span>${approved ? icon('check') : ''}</button>`;
+                          }).join('');
+                        })()}
                       </div>
                       ${!(card.approvals || []).length ? '<p class="empty-note">This board requires approval before a card is considered done.</p>' : ''}
                     </section>`

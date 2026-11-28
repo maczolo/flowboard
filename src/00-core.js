@@ -879,6 +879,9 @@
       b.standups ||= [];
       b.whiteboard ||= {};
       b.gamification ||= { enabled: false, pointsPerCard: 10 };
+      b.approvalChain ||= [];
+      b.slaRules ||= [];
+      b.incident ||= { active: false, severity: 'SEV-3', timeline: [] };
       b.embeds ||= [];
       b.lists.forEach((l) => {
         l.cards ||= [];
