@@ -1558,6 +1558,7 @@
        <div class="field"><label for="aiKey">API key</label><input id="aiKey" type="password" data-ai-key value="${esc(ai.key || '')}" placeholder="sk-..." /></div>
        <p class="empty-note">Leave the key empty to use the built-in offline suggestions.</p>
        <div class="dialog-actions">
+         ${ui.server.connected ? `<button class="btn ghost" data-gdpr-export>${icon('download')} Export my data</button><button class="btn danger" data-gdpr-delete>${icon('trash')} Delete my data</button>` : ''}
          <button class="btn ghost" data-enable-push>${icon('bell')} Enable push</button>
          <button class="btn ghost" data-reset-settings>Reset</button>
          <button class="btn primary" data-save-settings>Save</button>
@@ -1612,6 +1613,23 @@
             }
             close();
             toast('Settings saved');
+          });
+          $('[data-gdpr-export]', dialog)?.addEventListener('click', async () => {
+            const res = await fetch(`${ui.server.url}/api/gdpr/export?token=${encodeURIComponent(ui.server.token)}`);
+            if (res.ok) {
+              downloadJSON('flowboard-my-data.json', await res.json());
+              toast('Your data was exported');
+            } else toast('Could not export your data.');
+          });
+          $('[data-gdpr-delete]', dialog)?.addEventListener('click', async () => {
+            const ok = await confirmDialog({ title: 'Delete your account data?', message: 'This removes your user and scrub your name from cards.', confirmText: 'Delete my data' });
+            if (!ok) return;
+            const res = await fetch(`${ui.server.url}/api/gdpr/delete?token=${encodeURIComponent(ui.server.token)}`, { method: 'POST' });
+            if (res.ok) {
+              disconnectServer();
+              $('[data-close]', dialog)?.click();
+              toast('Your data was deleted');
+            } else toast('Could not delete your data.');
           });
           $('[data-enable-push]', dialog).addEventListener('click', async () => {
             if (!ui.server.connected) return toast('Connect to the shared workspace first.');

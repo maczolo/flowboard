@@ -30,9 +30,29 @@ function audit(user, action, detail = '') {
   }
 }
 
+const ENC_KEY = process.env.DATA_ENCRYPTION_KEY ? Buffer.from(process.env.DATA_ENCRYPTION_KEY, 'hex') : null;
+
+function readEncrypted(file) {
+  const raw = fs.readFileSync(file, 'utf8');
+  const parsed = JSON.parse(raw);
+  if (!parsed.enc) return parsed;
+  if (!ENC_KEY) throw new Error('Encrypted state needs DATA_ENCRYPTION_KEY');
+  const decipher = crypto.createDecipheriv('aes-256-gcm', ENC_KEY, Buffer.from(parsed.iv, 'hex'));
+  decipher.setAuthTag(Buffer.from(parsed.tag, 'hex'));
+  return JSON.parse(Buffer.concat([decipher.update(Buffer.from(parsed.data, 'hex')), decipher.final()]).toString());
+}
+
+function writeEncrypted(file, value) {
+  if (!ENC_KEY) return fs.writeFileSync(file, JSON.stringify(value, null, 2));
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', ENC_KEY, iv);
+  const encrypted = Buffer.concat([cipher.update(JSON.stringify(value)), cipher.final()]);
+  fs.writeFileSync(file, JSON.stringify({ enc: true, iv: iv.toString('hex'), tag: cipher.getAuthTag().toString('hex'), data: encrypted.toString('hex') }));
+}
+
 let state = null;
 try {
-  state = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+  state = readEncrypted(DATA_FILE);
 } catch (err) {
   state = null;
 }
@@ -84,7 +104,7 @@ const MIME = {
 };
 
 function saveData() {
-  fs.writeFileSync(DATA_FILE, JSON.stringify(state, null, 2));
+  writeEncrypted(DATA_FILE, state);
 }
 
 function broadcast(event, payload, except) {
@@ -136,6 +156,14 @@ function auth(req) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
+
+  const allowlist = (process.env.IP_ALLOWLIST || '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (url.pathname.startsWith('/api/') && allowlist.length) {
+    const ip = req.socket.remoteAddress || '';
+    if (!allowlist.some((entry) => ip === entry || ip.endsWith(entry))) {
+      return send(res, 403, { error: 'IP not allowed' });
+    }
+  }
 
   if (url.pathname === '/api/login' && req.method === 'POST') {
     const ip = req.socket.remoteAddress || 'unknown';
@@ -272,6 +300,60 @@ const server = http.createServer(async (req, res) => {
     saveData();
     audit(user, 'state-update', `${body.state.boards.length} boards`);
     broadcast('state', state, token);
+    return send(res, 200, { ok: true });
+  }
+
+  if (url.pathname === '/api/sso/saml' && req.method === 'POST') {
+    if (!process.env.SAML_ASSERTION_URL) return send(res, 501, { error: 'SAML not configured' });
+    return send(res, 200, { redirect: process.env.SAML_ASSERTION_URL, note: 'Complete the SAML assertion flow at your identity provider.' });
+  }
+
+  if (url.pathname.startsWith('/api/scim/Users') && (req.method === 'GET' || req.method === 'POST')) {
+    if (!process.env.SCIM_TOKEN || req.headers.authorization !== `Bearer ${process.env.SCIM_TOKEN}`) {
+      return send(res, 401, { error: 'SCIM token required' });
+    }
+    if (req.method === 'GET') {
+      return send(res, 200, { Resources: [...users.values()].map((u) => ({ id: u.id, userName: u.email || u.name, name: { formatted: u.name }, active: true })), totalResults: users.size });
+    }
+    const body = await readBody(req);
+    const token = crypto.randomBytes(16).toString('hex');
+    const user = { id: `u_${crypto.randomBytes(5).toString('hex')}`, name: body.name?.formatted || body.userName || 'SCIM user', email: body.userName || '', role: 'member' };
+    users.set(token, user);
+    saveUsers();
+    audit(user, 'scim-provision', user.email);
+    return send(res, 201, { id: user.id, userName: user.email, active: true });
+  }
+
+  if (url.pathname === '/api/siem' && req.method === 'GET') {
+    const { user } = auth(req);
+    if (!user || user.role !== 'owner') return send(res, 403, { error: 'Owner only' });
+    let audits = [];
+    let events = [];
+    try { audits = fs.readFileSync(AUDIT_FILE, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch (err) { /* ignore */ }
+    try { events = fs.readFileSync(EVENT_FILE, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch (err) { /* ignore */ }
+    return send(res, 200, { audits, events });
+  }
+
+  if (url.pathname === '/api/gdpr/export' && req.method === 'GET') {
+    const { user } = auth(req);
+    if (!user) return send(res, 401, { error: 'Login required' });
+    const cards = (state?.boards || []).flatMap((b) => b.lists.flatMap((l) => l.cards))
+      .filter((c) => (c.members || []).includes(user.id));
+    return send(res, 200, { user, boards: state?.boards || [], cards });
+  }
+
+  if (url.pathname === '/api/gdpr/delete' && req.method === 'POST') {
+    const { token, user } = auth(req);
+    if (!user) return send(res, 401, { error: 'Login required' });
+    users.delete(token);
+    saveUsers();
+    (state?.boards || []).forEach((b) => b.lists.forEach((l) => l.cards.forEach((c) => {
+      c.members = (c.members || []).filter((id) => id !== user.id);
+      if (c.assignee === user.id) c.assignee = null;
+      (c.comments || []).forEach((m) => { if (m.author === user.name) m.author = 'Deleted user'; });
+    })));
+    saveData();
+    audit(user, 'gdpr-delete', user.email);
     return send(res, 200, { ok: true });
   }
 
