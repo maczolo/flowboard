@@ -18,7 +18,10 @@
     "typescript": "^5.9.0"
   },
   "dependencies": {
+    "bcryptjs": "^3.0.3",
     "ldapts": "^9.3.6",
+    "nodemailer": "^10.6.1",
+    "twilio": "^6.3.1",
     "web-push": "^4.0.0",
     "yjs": "^13.6.33"
   }

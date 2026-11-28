@@ -47,7 +47,7 @@
   function authorAvatar(board, name) {
     const member = board.members.find((m) => m.name === name);
     const color = member?.color || '#6366f1';
-    return `<span class="avatar" style="--av:${color};color:${inkFor(color)};width:28px;height:28px;font-size:10px">${esc(initials(name))}</span>`;
+    return `<span class="avatar" style="--av:${readableColor(color)};color:#ffffff;width:28px;height:28px;font-size:10px">${esc(initials(name))}</span>`;
   }
 
   function checklistStats(card) {

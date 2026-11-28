@@ -409,7 +409,7 @@
   const LOGO = '<span class="logo-mark" aria-hidden="true"><i></i><i></i><i></i></span>';
 
   function avatar(member, size = 28, extraClass = '') {
-    return `<span class="avatar ${extraClass}" style="--av:${member.color};color:${inkFor(member.color)};width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px" title="${esc(member.name)}">${esc(initials(member.name))}</span>`;
+    return `<span class="avatar ${extraClass}" style="--av:${readableColor(member.color)};color:#ffffff;width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px" title="${esc(member.name)}">${esc(initials(member.name))}</span>`;
   }
 
   /* ------------------------------ board starters ------------------------------ */
@@ -1499,6 +1499,10 @@
             fetch(`${ui.server.url}/api/push/send?token=${encodeURIComponent(ui.server.token)}`, {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(payload),
+            }).catch(() => {});
+            fetch(`${ui.server.url}/api/notify/whatsapp?token=${encodeURIComponent(ui.server.token)}`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ body: `${payload.title}: ${payload.body}` }),
             }).catch(() => {});
           }
           logActivity(board, `Reminder sent for “${card.title}”`, 'bell');

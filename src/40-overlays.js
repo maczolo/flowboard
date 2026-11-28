@@ -1551,6 +1551,9 @@
        <label class="check-row"><input type="checkbox" data-setting-ambient ${document.body.classList.contains('ambient') ? 'checked' : ''} /> Ambient background animation</label>
        <div class="field"><label for="accentColor">Accent colour</label><input id="accentColor" type="color" data-setting-accent value="${esc(theme.accent || '#5b5bd6')}" /></div>
        <div class="field"><label for="radiusRange">Corner radius: <span data-radius-label>${esc(theme.radius || 12)}px</span></label><input id="radiusRange" type="range" min="0" max="24" value="${esc(theme.radius || 12)}" data-setting-radius /></div>
+       <div class="popover-title" style="padding:8px 0 6px">Notifications</div>
+       <div class="field"><label for="whatsappNumber">WhatsApp number (E.164)</label><input id="whatsappNumber" data-whatsapp placeholder="+15551234567" value="${esc(ui.server.user?.whatsapp || ui.server.user?.phone || '')}" /></div>
+       <div class="dialog-actions" style="justify-content:flex-start"><button class="btn ghost sm" data-test-whatsapp>Test WhatsApp</button><button class="btn ghost sm" data-save-contact>Save contact</button></div>
        <div class="popover-title" style="padding:8px 0 6px">Retention</div>
        <div class="field"><label for="retentionDays">Trash retention (days)</label><input id="retentionDays" type="number" min="1" max="3650" value="30" data-retention-days /></div>
        <label class="check-row"><input type="checkbox" data-legal-hold /> Legal hold (pause automatic purge)</label>
@@ -1616,6 +1619,28 @@
             }
             close();
             toast('Settings saved');
+          });
+          const contactPayload = () => ({ whatsapp: $('[data-whatsapp]', dialog).value.trim() });
+          const saveContact = async () => {
+            if (!ui.server.connected) return false;
+            const res = await fetch(`${ui.server.url}/api/me/contact?token=${encodeURIComponent(ui.server.token)}`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(contactPayload()),
+            });
+            if (!res.ok) return false;
+            ui.server.user = (await res.json()).user;
+            return true;
+          };
+          $('[data-save-contact]', dialog)?.addEventListener('click', async () => {
+            toast((await saveContact()) ? 'Contact saved' : 'Connect to the server first.');
+          });
+          $('[data-test-whatsapp]', dialog)?.addEventListener('click', async () => {
+            if (!(await saveContact())) return toast('Connect to the server first.');
+            const res = await fetch(`${ui.server.url}/api/notify/whatsapp?token=${encodeURIComponent(ui.server.token)}`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ body: 'Flowboard test notification — WhatsApp is connected.' }),
+            });
+            const data = await res.json();
+            toast(data.sent ? 'WhatsApp test sent' : 'WhatsApp not configured on the server.');
           });
           $('[data-gdpr-export]', dialog)?.addEventListener('click', async () => {
             const res = await fetch(`${ui.server.url}/api/gdpr/export?token=${encodeURIComponent(ui.server.token)}`);
@@ -2498,6 +2523,7 @@
       { label: 'Share read-only link', icon: 'link', run: () => board && openShareDialog(board) },
       { label: 'Export all boards', icon: 'download', run: () => exportAllBoards().catch(() => toast('Export failed.')) },
       { label: 'Shared workspace', icon: 'users', run: () => openConnectDialog() },
+      { label: 'Sign in / create account', icon: 'user', run: () => openAuthDialog() },
       { label: 'Server audit log', icon: 'activity', run: () => openAuditDialog() },
       { label: 'Review sync conflicts', icon: 'alert', run: () => openConflictsDialog() },
       { label: 'Settings', icon: 'settings', run: () => openSettingsDialog() },
@@ -2655,6 +2681,133 @@
     }
   }
 
+  function applyAuthResult(data, url) {
+    ui.server.url = url;
+    ui.server.token = data.token;
+    ui.server.user = data.user;
+    ui.server.connected = true;
+    try {
+      localStorage.setItem('flowboard.server', JSON.stringify({ url, token: data.token, user: data.user }));
+    } catch (err) { /* ignore */ }
+    if (data.state && Array.isArray(data.state.boards)) applyExternalState(data.state);
+    connectEvents();
+    render();
+    toast(`Signed in as ${data.user.name} (${data.user.role})`);
+    flushSync();
+  }
+
+  async function openAuthDialog() {
+    const url = ui.server.url || (location.protocol === 'file:' ? 'http://localhost:3000' : location.origin);
+    openDialog(
+      `<h2>Sign in to Flowboard</h2>
+       <p>Accounts are stored on the collaboration server. Start <code>node server.js</code> first.</p>
+       <div class="field"><label>Server URL</label><input data-auth-url value="${esc(url)}" /></div>
+       <div class="auth-tabs">
+         <button class="btn sm active" data-auth-tab="password">Email + password</button>
+         <button class="btn sm" data-auth-tab="magic">Magic link</button>
+         <button class="btn sm" data-auth-tab="phone">Phone OTP</button>
+       </div>
+       <div data-auth-panel="password">
+         <div class="field"><label>Name</label><input data-auth-name placeholder="Your name" /></div>
+         <div class="field"><label>Email</label><input type="email" data-auth-email placeholder="you@example.com" /></div>
+         <div class="field"><label>Password</label><input type="password" data-auth-password placeholder="8+ characters" /></div>
+         <div class="field"><label>WhatsApp number (optional)</label><input data-auth-whatsapp placeholder="+15551234567" /></div>
+         <div class="field" data-verify-wrap hidden><label>Verification code</label><input data-verify-code placeholder="Check your email" /></div>
+         <p class="empty-note" data-auth-hint></p>
+         <div class="dialog-actions"><button class="btn primary" data-auth-register>Create account</button><button class="btn ghost" data-auth-login>Sign in</button><button class="btn sm" data-auth-verify hidden>Verify code</button></div>
+       </div>
+       <div data-auth-panel="magic" hidden>
+         <div class="field"><label>Email</label><input type="email" data-magic-email placeholder="you@example.com" /></div>
+         <p class="empty-note" data-auth-hint>We email you a one-time sign-in link.</p>
+         <div class="dialog-actions"><button class="btn primary" data-magic-send>Send magic link</button></div>
+       </div>
+       <div data-auth-panel="phone" hidden>
+         <div class="field"><label>Phone (E.164)</label><input data-phone-number placeholder="+15551234567" /></div>
+         <div class="field"><label>Verification code</label><input data-phone-code placeholder="6 digits" inputmode="numeric" /></div>
+         <div class="dialog-actions"><button class="btn ghost" data-phone-send>Send code</button><button class="btn primary" data-phone-verify>Verify</button></div>
+       </div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      {
+        className: 'auth-dialog',
+        onMount(dialog) {
+          const base = () => $('[data-auth-url]', dialog).value.trim().replace(/\/$/, '');
+          const post = (path, payload) => fetch(`${base()}${path}`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+          }).then(async (r) => ({ ok: r.ok, data: await r.json() }));
+
+          $$('[data-auth-tab]', dialog).forEach((btn) => btn.addEventListener('click', () => {
+            $$('[data-auth-tab]', dialog).forEach((b) => b.classList.toggle('active', b === btn));
+            $$('[data-auth-panel]', dialog).forEach((p) => (p.hidden = p.dataset.authPanel !== btn.dataset.authTab));
+          }));
+
+          $('[data-auth-register]', dialog).addEventListener('click', async () => {
+            const payload = {
+              name: $('[data-auth-name]', dialog).value.trim(),
+              email: $('[data-auth-email]', dialog).value.trim(),
+              password: $('[data-auth-password]', dialog).value,
+              whatsapp: $('[data-auth-whatsapp]', dialog).value.trim(),
+            };
+            const { ok, data } = await post('/api/auth/register', payload);
+            if (!ok) return toast(data.error || 'Registration failed');
+            $('[data-verify-wrap]', dialog).hidden = false;
+            $('[data-auth-verify]', dialog).hidden = false;
+            $('[data-auth-hint]', dialog).textContent = data.devCode ? `Email delivery is not configured. Dev code: ${data.devCode}` : 'Check your email for the verification code.';
+            if (data.devCode) $('[data-verify-code]', dialog).value = data.devCode;
+          });
+
+          $('[data-auth-verify]', dialog).addEventListener('click', async () => {
+            const { ok, data } = await post('/api/auth/verify-email', {
+              email: $('[data-auth-email]', dialog).value.trim(),
+              code: $('[data-verify-code]', dialog).value.trim(),
+            });
+            if (!ok) return toast(data.error || 'Verification failed');
+            applyAuthResult(data, base());
+            $('[data-close]', dialog)?.click();
+          });
+
+          $('[data-auth-login]', dialog).addEventListener('click', async () => {
+            const { ok, data } = await post('/api/auth/login-email', {
+              email: $('[data-auth-email]', dialog).value.trim(),
+              password: $('[data-auth-password]', dialog).value,
+            });
+            if (!ok) return toast(data.error || 'Sign-in failed');
+            applyAuthResult(data, base());
+            $('[data-close]', dialog)?.click();
+          });
+
+          $('[data-magic-send]', dialog).addEventListener('click', async () => {
+            const { ok, data } = await post('/api/auth/magic-link', { email: $('[data-magic-email]', dialog).value.trim() });
+            if (!ok) return toast(data.error || 'Could not send link');
+            const hint = $('[data-auth-hint]', dialog);
+            hint.textContent = data.sent ? 'Check your email for the sign-in link.' : `Email delivery is not configured. Open ${data.devLink}`;
+            if (data.devLink) {
+              const res = await fetch(data.devLink);
+              const result = await res.json();
+              if (result.token) { applyAuthResult(result, base()); $('[data-close]', dialog)?.click(); }
+            }
+          });
+
+          $('[data-phone-send]', dialog).addEventListener('click', async () => {
+            const { ok, data } = await post('/api/auth/phone/request', { phone: $('[data-phone-number]', dialog).value.trim() });
+            if (!ok) return toast(data.error || 'Could not send code');
+            toast(data.sent ? 'Code sent by SMS.' : `SMS not configured. Your code: ${data.devCode}`);
+          });
+
+          $('[data-phone-verify]', dialog).addEventListener('click', async () => {
+            const { ok, data } = await post('/api/auth/phone/verify', {
+              phone: $('[data-phone-number]', dialog).value.trim(),
+              code: $('[data-phone-code]', dialog).value.trim(),
+              name: $('[data-auth-name]', dialog).value.trim(),
+            });
+            if (!ok) return toast(data.error || 'Verification failed');
+            applyAuthResult(data, base());
+            $('[data-close]', dialog)?.click();
+          });
+        },
+      }
+    );
+  }
+
   async function loginToServer(url, name) {
     const res = await fetch(`${url}/api/login`, {
       method: 'POST',
@@ -2663,23 +2816,10 @@
     });
     if (!res.ok) throw new Error('Could not connect');
     const data = await res.json();
-    ui.server.url = url;
-    ui.server.token = data.token;
-    ui.server.user = data.user;
-    ui.server.connected = true;
-    try {
-      localStorage.setItem('flowboard.server', JSON.stringify({ url, token: data.token, user: data.user }));
-    } catch (err) {
-      /* storage optional */
-    }
-    if (data.state && Array.isArray(data.state.boards)) applyExternalState(data.state);
+    applyAuthResult(data, url);
     fetch(`${url}/api/flags`).then((r) => (r.ok ? r.json() : null)).then((d) => {
       if (d?.flags) ui.flags = d.flags;
     }).catch(() => {});
-    connectEvents();
-    render();
-    toast(`Connected as ${data.user.name} (${data.user.role})`);
-    flushSync();
   }
 
   function disconnectServer() {

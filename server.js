@@ -6,6 +6,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const webpush = require('web-push');
+const bcrypt = require('bcryptjs');
+const nodemailer = require('nodemailer');
+const twilio = require('twilio');
 
 const vapid = process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY
   ? { publicKey: process.env.VAPID_PUBLIC_KEY, privateKey: process.env.VAPID_PRIVATE_KEY }
@@ -79,6 +82,64 @@ const loginAttempts = new Map();
 
 function saveUsers() {
   fs.writeFileSync(USERS_FILE, JSON.stringify(Object.fromEntries(users), null, 2));
+}
+
+const verifications = new Map(); // key -> { code, ts, email, phone, userId, attempts }
+const magicLinks = new Map(); // token -> { email, ts }
+
+function userBy(field, value) {
+  return [...users.values()].find((u) => String(u[field] || '').toLowerCase() === String(value || '').toLowerCase());
+}
+
+function publicUser(user) {
+  const { passwordHash, ...safe } = user;
+  return safe;
+}
+
+function issueToken(user) {
+  const token = crypto.randomBytes(16).toString('hex');
+  users.set(token, user);
+  saveUsers();
+  return { token, user: publicUser(user) };
+}
+
+async function sendEmail(to, subject, text) {
+  if (!process.env.SMTP_HOST) return false;
+  try {
+    const transport = nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port: Number(process.env.SMTP_PORT || 587),
+      secure: process.env.SMTP_SECURE === 'true',
+      auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD } : undefined,
+    });
+    await transport.sendMail({ from: process.env.SMTP_FROM || process.env.SMTP_USER || 'flowboard@localhost', to, subject, text });
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
+async function sendSms(to, body) {
+  if (!process.env.TWILIO_ACCOUNT_SID || !process.env.TWILIO_AUTH_TOKEN || !process.env.TWILIO_FROM) return false;
+  try {
+    const client = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
+    await client.messages.create({ to, from: process.env.TWILIO_FROM, body });
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
+async function sendWhatsApp(to, body) {
+  if (!process.env.TWILIO_ACCOUNT_SID || !process.env.TWILIO_AUTH_TOKEN || !process.env.TWILIO_WHATSAPP_FROM) return false;
+  try {
+    const client = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
+    const target = String(to).startsWith('whatsapp:') ? to : `whatsapp:${to}`;
+    await client.messages.create({ to: target, from: process.env.TWILIO_WHATSAPP_FROM, body });
+    return true;
+  } catch (err) {
+    return false;
+  }
 }
 
 function recordEvent(type, payload) {
@@ -199,6 +260,137 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  if (url.pathname === '/api/auth/register' && req.method === 'POST') {
+    const body = await readBody(req);
+    const { name, email, password } = body;
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(cleanEmail) || String(password || '').length < 8) {
+      return send(res, 400, { error: 'Valid email and an 8+ character password are required' });
+    }
+    if (userBy('email', cleanEmail)) return send(res, 409, { error: 'Email already registered' });
+    const user = {
+      id: `u_${crypto.randomBytes(5).toString('hex')}`,
+      name: String(name || cleanEmail.split('@')[0]).slice(0, 40),
+      email: cleanEmail,
+      passwordHash: bcrypt.hashSync(String(password), 10),
+      verified: false,
+      role: users.size === 0 ? 'owner' : 'member',
+      whatsapp: String(body.whatsapp || ''),
+    };
+    users.set(`pending_${user.id}`, user);
+    saveUsers();
+    const code = crypto.randomBytes(3).toString('hex').toUpperCase();
+    verifications.set(cleanEmail, { code, ts: Date.now(), email: cleanEmail, attempts: 0 });
+    const sent = await sendEmail(cleanEmail, 'Verify your Flowboard account', `Your verification code is ${code}`);
+    audit(user, 'register', cleanEmail);
+    return send(res, 201, { ok: true, email: cleanEmail, verificationSent: sent, devCode: sent ? undefined : code });
+  }
+
+  if (url.pathname === '/api/auth/verify-email' && req.method === 'POST') {
+    const { email, code } = await readBody(req);
+    const pending = verifications.get(String(email || '').toLowerCase());
+    if (!pending || Date.now() - pending.ts > 15 * 60 * 1000) return send(res, 400, { error: 'Code expired' });
+    if (pending.code !== String(code || '').toUpperCase()) {
+      pending.attempts++;
+      if (pending.attempts >= 5) verifications.delete(String(email).toLowerCase());
+      return send(res, 401, { error: 'Invalid code' });
+    }
+    const user = userBy('email', pending.email);
+    if (!user) return send(res, 404, { error: 'Account not found' });
+    user.verified = true;
+    verifications.delete(pending.email);
+    saveUsers();
+    const result = issueToken(user);
+    return send(res, 200, { token: result.token, user: result.user, state });
+  }
+
+  if (url.pathname === '/api/auth/login-email' && req.method === 'POST') {
+    const { email, password } = await readBody(req);
+    const user = userBy('email', email);
+    if (!user?.passwordHash || !bcrypt.compareSync(String(password || ''), user.passwordHash)) {
+      return send(res, 401, { error: 'Invalid email or password' });
+    }
+    if (!user.verified) return send(res, 403, { error: 'Verify your email first' });
+    const result = issueToken(user);
+    audit(user, 'login-email', user.email);
+    return send(res, 200, { token: result.token, user: result.user, state });
+  }
+
+  if (url.pathname === '/api/auth/magic-link' && req.method === 'POST') {
+    const { email } = await readBody(req);
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) return send(res, 400, { error: 'Valid email required' });
+    const token = crypto.randomBytes(20).toString('hex');
+    magicLinks.set(token, { email: cleanEmail, ts: Date.now() });
+    const link = `${url.origin}/api/auth/magic-link/${token}`;
+    const sent = await sendEmail(cleanEmail, 'Sign in to Flowboard', `Open this link to sign in: ${link}`);
+    return send(res, 200, { ok: true, sent, devLink: sent ? undefined : link });
+  }
+
+  const magicMatch = url.pathname.match(/^\/api\/auth\/magic-link\/([a-f0-9]+)$/);
+  if (magicMatch && req.method === 'GET') {
+    const entry = magicLinks.get(magicMatch[1]);
+    if (!entry || Date.now() - entry.ts > 15 * 60 * 1000) return send(res, 400, { error: 'Link expired' });
+    let user = userBy('email', entry.email);
+    if (!user) {
+      user = { id: `u_${crypto.randomBytes(5).toString('hex')}`, name: entry.email.split('@')[0], email: entry.email, verified: true, role: users.size === 0 ? 'owner' : 'member' };
+    }
+    magicLinks.delete(magicMatch[1]);
+    const result = issueToken(user);
+    return send(res, 200, { token: result.token, user: result.user, state });
+  }
+
+  if (url.pathname === '/api/auth/phone/request' && req.method === 'POST') {
+    const { phone } = await readBody(req);
+    const clean = String(phone || '').replace(/[^\d+]/g, '');
+    if (!/^\+?\d{8,15}$/.test(clean)) return send(res, 400, { error: 'Valid phone number required (E.164)' });
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    verifications.set(clean, { code, ts: Date.now(), phone: clean, attempts: 0 });
+    const sent = await sendSms(clean, `Flowboard verification code: ${code}`);
+    return send(res, 200, { ok: true, sent, devCode: sent ? undefined : code });
+  }
+
+  if (url.pathname === '/api/auth/phone/verify' && req.method === 'POST') {
+    const { phone, code, name } = await readBody(req);
+    const clean = String(phone || '').replace(/[^\d+]/g, '');
+    const pending = verifications.get(clean);
+    if (!pending || Date.now() - pending.ts > 10 * 60 * 1000) return send(res, 400, { error: 'Code expired' });
+    if (pending.code !== String(code || '')) {
+      pending.attempts++;
+      if (pending.attempts >= 5) verifications.delete(clean);
+      return send(res, 401, { error: 'Invalid code' });
+    }
+    let user = userBy('phone', clean);
+    if (!user) {
+      user = { id: `u_${crypto.randomBytes(5).toString('hex')}`, name: String(name || clean).slice(0, 40), phone: clean, verified: true, role: users.size === 0 ? 'owner' : 'member' };
+    }
+    verifications.delete(clean);
+    const result = issueToken(user);
+    audit(user, 'login-phone', clean);
+    return send(res, 200, { token: result.token, user: result.user, state });
+  }
+
+  if (url.pathname === '/api/me/contact' && req.method === 'POST') {
+    const { token, user } = auth(req);
+    if (!user) return send(res, 401, { error: 'Login required' });
+    const body = await readBody(req);
+    if (body.email) user.email = String(body.email).trim().toLowerCase();
+    if (body.phone) user.phone = String(body.phone).replace(/[^\d+]/g, '');
+    if (body.whatsapp !== undefined) user.whatsapp = String(body.whatsapp).replace(/[^\d+]/g, '');
+    saveUsers();
+    return send(res, 200, { user: publicUser(user) });
+  }
+
+  if (url.pathname === '/api/notify/whatsapp' && req.method === 'POST') {
+    const { user } = auth(req);
+    if (!user) return send(res, 401, { error: 'Login required' });
+    const body = await readBody(req);
+    const target = body.phone || user.whatsapp || user.phone;
+    if (!target) return send(res, 400, { error: 'No WhatsApp number on file' });
+    const sent = await sendWhatsApp(target, String(body.body || '').slice(0, 1000));
+    return send(res, 200, { sent });
+  }
+
   if (url.pathname === '/api/login' && req.method === 'POST') {
     const ip = req.socket.remoteAddress || 'unknown';
     const recent = (loginAttempts.get(ip) || []).filter((t) => Date.now() - t < 60000);
@@ -212,7 +404,7 @@ const server = http.createServer(async (req, res) => {
     users.set(token, user);
     saveUsers();
     audit(user, 'login', clean);
-    return send(res, 200, { token, user, state });
+    return send(res, 200, { token, user: publicUser(user), state });
   }
 
   if (url.pathname === '/api/graphql' && req.method === 'POST') {
@@ -350,6 +542,11 @@ const server = http.createServer(async (req, res) => {
     fresh.forEach((a) => {
       const event = /comment/i.test(a.text) ? 'comment.added' : /added|created/i.test(a.text) ? 'card.created' : /moved/i.test(a.text) ? 'card.moved' : 'card.updated';
       recordEvent(event, { text: a.text });
+      const recipient = [...users.values()].find((u) => u.id === a.target || (u.name && a.text.toLowerCase().includes(`@${u.name.toLowerCase()}`)));
+      if (recipient) {
+        const dest = recipient.whatsapp || recipient.phone;
+        if (dest) sendWhatsApp(dest, `Flowboard: ${a.text}`);
+      }
       emitWebhooks(event, { text: a.text, board: state.boards.find((b) => b.activity?.includes(a))?.title || '' });
     });
     saveData();
