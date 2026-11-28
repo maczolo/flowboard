@@ -51,6 +51,16 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Storage schema versioning and migrations (`normalizeState`)
 - [x] Progressive rendering for lists over 150 cards
 
+## Step 13 — Ecosystem & delight
+- [x] AI rule builder, text-to-cards, triage agent, board copilot
+- [x] Story points, velocity, what-if impact, SLA, backlog refinement
+- [x] Custom dashboards, saved queries, BI export, cohort analysis
+- [x] Huddles, async standups, whiteboard, approval inbox
+- [x] Plugin system, GraphQL SDK, event sourcing, webhook recipes
+- [x] SAML/SCIM, SIEM, IP allowlists, encryption at rest, GDPR export/deletion
+- [x] Feature flags, Prometheus metrics, scale guide
+- [x] TV/ambient modes, leaderboard, Jira/Asana/Todoist migration, card embeds
+
 ## Step 12 — Remaining gaps closed
 - [x] Yjs CRDT co-editing for card descriptions (vendored IIFE, Y.Text diff sync across tabs/server)
 - [x] LDAP login scaffold (`/api/sso/ldap`, env-configured)
