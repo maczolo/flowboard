@@ -850,6 +850,8 @@
       b.goals ||= [];
       b.slaDays ||= 0;
       b.memberAvailability ||= {};
+      b.dashboardWidgets ||= [];
+      b.savedQueries ||= [];
       b.lists.forEach((l) => {
         l.cards ||= [];
         l.cards.forEach((c) => {

@@ -232,6 +232,10 @@
       { label: 'Run triage agent', icon: 'alert', onSelect: () => runTriageAgent(board) },
       { label: 'Ask your board', icon: 'help', onSelect: () => openBoardQueryDialog(board) },
       { label: 'Weekly report', icon: 'activity', onSelect: () => openWeeklyReportDialog(board) },
+      { label: 'Dashboard', icon: 'grid', onSelect: () => openDashboardDialog(board) },
+      { label: 'Saved queries', icon: 'search', onSelect: () => openSavedQueriesDialog(board) },
+      { label: 'BI export (CSV)', icon: 'download', onSelect: () => exportBiCsv(board) },
+      { label: 'Cohort analysis', icon: 'activity', onSelect: () => openCohortDialog(board) },
       { label: 'Velocity', icon: 'activity', onSelect: () => openVelocityDialog(board) },
       { label: 'What-if impact', icon: 'link', onSelect: () => openWhatIfDialog(board) },
       { label: 'SLA report', icon: 'clock', onSelect: () => openSlaDialog(board) },
@@ -2819,6 +2823,129 @@
           });
         },
       }
+    );
+  }
+
+  /* ------------------------------ analytics & reporting ------------------------------ */
+  function openDashboardDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    if (!Array.isArray(board.dashboardWidgets)) board.dashboardWidgets = [];
+    const types = ['cards', 'overdue', 'risk', 'workload', 'velocity', 'due'];
+    const cardList = board.lists.flatMap((l) => l.cards).filter((c) => !c.archived);
+    const valueFor = (type) => {
+      if (type === 'cards') return cardList.length;
+      if (type === 'overdue') return cardList.filter((c) => dueState(c) === 'overdue').length;
+      if (type === 'risk') return cardList.filter((c) => cardRisk(board, c).score >= 40).length;
+      if (type === 'workload') return board.members.length;
+      if (type === 'velocity') return cardList.reduce((n, c) => n + (c.points || 0), 0);
+      if (type === 'due') return cardList.filter((c) => c.due && !c.dueDone).length;
+      return 0;
+    };
+    openDialog(
+      `<h2>Board dashboard</h2>
+       <p>Arrange widgets from your board's live data.</p>
+       <div class="stat-grid" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))">
+         ${board.dashboardWidgets.map((w) => `<div><strong>${valueFor(w.type)}</strong><span>${esc(w.title || w.type)}</span><button class="icon-btn small" data-remove-widget="${w.id}" aria-label="Remove widget">${icon('x')}</button></div>`).join('') || '<p class="empty-note">No widgets yet.</p>'}
+       </div>
+       <div class="field"><label>Add widget</label><div style="display:flex;gap:8px"><select data-widget-type>${types.map((t) => `<option value="${t}">${t}</option>`).join('')}</select><button class="btn sm" data-add-widget>Add</button></div></div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          $('[data-add-widget]', dialog).addEventListener('click', () => {
+            const type = $('[data-widget-type]', dialog).value;
+            board.dashboardWidgets.push({ id: uid('widget'), type, title: type[0].toUpperCase() + type.slice(1) });
+            save('Dashboard widget added');
+            $('[data-close]', dialog)?.click();
+            openDashboardDialog(board);
+          });
+          $$('[data-remove-widget]', dialog).forEach((b) => b.addEventListener('click', () => {
+            board.dashboardWidgets = board.dashboardWidgets.filter((w) => w.id !== b.dataset.removeWidget);
+            save('Dashboard widget removed');
+            $('[data-close]', dialog)?.click();
+            openDashboardDialog(board);
+          }));
+        },
+      }
+    );
+  }
+
+  function openSavedQueriesDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    if (!Array.isArray(board.savedQueries)) board.savedQueries = [];
+    openDialog(
+      `<h2>Saved queries</h2>
+       <p>Reuse natural-language board queries.</p>
+       <div class="template-list">${board.savedQueries.map((q) => `<div class="template-row">${icon('search')}<span class="grow"><strong>${esc(q.name)}</strong><small>${esc(q.text)} · ${queryBoard(board, q.text).length} results</small></span><button class="btn sm" data-run-query="${q.id}">Run</button><button class="btn danger sm" data-delete-query="${q.id}">${icon('trash')}</button></div>`).join('') || '<p class="empty-note">No saved queries.</p>'}</div>
+       <div class="field"><label>Query text</label><input data-query-text placeholder="overdue cards assigned to Ava" /></div>
+       <div class="dialog-actions"><button class="btn ghost" data-save-query>Save current query</button><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          $('[data-save-query]', dialog).addEventListener('click', () => {
+            const text = $('[data-query-text]', dialog).value.trim();
+            if (!text) return $('[data-query-text]', dialog).focus();
+            board.savedQueries.push({ id: uid('query'), name: text.slice(0, 40), text });
+            save('Query saved');
+            $('[data-query-text]', dialog).value = '';
+            $('[data-close]', dialog)?.click();
+            openSavedQueriesDialog(board);
+          });
+          $$('[data-run-query]', dialog).forEach((b) => b.addEventListener('click', () => {
+            const q = board.savedQueries.find((x) => x.id === b.dataset.runQuery);
+            if (!q) return;
+            $('[data-close]', dialog)?.click();
+            ui.q = q.text;
+            applyBoardFilter();
+            render();
+            toast(`Query “${q.name}” applied`);
+          }));
+          $$('[data-delete-query]', dialog).forEach((b) => b.addEventListener('click', () => {
+            board.savedQueries = board.savedQueries.filter((q) => q.id !== b.dataset.deleteQuery);
+            save('Query deleted');
+            $('[data-close]', dialog)?.click();
+            openSavedQueriesDialog(board);
+          }));
+        },
+      }
+    );
+  }
+
+  function exportBiCsv(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    const rows = [['board', 'list', 'card', 'points', 'estimate_h', 'logged_h', 'due', 'labels', 'members', 'created', 'updated'].join(',')];
+    board.lists.forEach((l) => l.cards.forEach((c) => {
+      const escCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      rows.push([
+        escCsv(board.title), escCsv(l.title), escCsv(c.title), c.points || 0,
+        c.time?.estimate || 0, (cardTimeTotal(c) / 3600000).toFixed(2),
+        c.due ? toISODate(c.due) : '', escCsv((c.labels || []).join('|')),
+        escCsv((c.members || []).join('|')), c.createdAt ? toISODate(c.createdAt) : '',
+        c.updatedAt ? toISODate(c.updatedAt) : '',
+      ].join(','));
+    }));
+    downloadText(`${safeFileName(board.title)}-bi.csv`, rows.join('\n'), 'text/csv');
+    toast('BI CSV exported');
+  }
+
+  function openCohortDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    const cohorts = new Map();
+    board.lists.flatMap((l) => l.cards).forEach((c) => {
+      const key = c.createdAt ? toISODate(c.createdAt).slice(0, 7) : 'unknown';
+      const entry = cohorts.get(key) || { total: 0, done: 0 };
+      entry.total++;
+      if ((c.activity || []).some((a) => /done|complete/i.test(a.text))) entry.done++;
+      cohorts.set(key, entry);
+    });
+    const max = Math.max(1, ...[...cohorts.values()].map((c) => c.total));
+    openDialog(
+      `<h2>Cohort analysis</h2>
+       <p>Cards grouped by creation month, with completion rate.</p>
+       <div class="chart">${[...cohorts.entries()].sort().map(([month, c]) => `<div class="chart-row"><span>${esc(month)}</span><div class="chart-bars"><i class="created" style="width:${(c.total / max) * 100}%"></i><i class="done" style="width:${(c.done / max) * 100}%"></i></div><span class="chart-nums">${c.done}/${c.total}</span></div>`).join('')}</div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`
     );
   }
 
