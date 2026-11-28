@@ -848,6 +848,8 @@
       b.approvalRequired ||= false;
       b.sprints ||= [];
       b.goals ||= [];
+      b.slaDays ||= 0;
+      b.memberAvailability ||= {};
       b.lists.forEach((l) => {
         l.cards ||= [];
         l.cards.forEach((c) => {
@@ -870,6 +872,7 @@
           c.parentId ||= null;
           c.sprintId ||= null;
           c.crdt ||= null;
+          c.points ||= 0;
         });
       });
     });

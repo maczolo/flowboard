@@ -146,6 +146,7 @@
                 <div class="section-title">${icon('clock')} Time tracking</div>
                 <div class="time-row">
                   <label>Estimate <input type="number" min="0" step="0.25" data-time-estimate value="${card.time?.estimate || 0}" aria-label="Estimate in hours" /> h</label>
+                  <label>Points <input type="number" min="0" step="1" data-card-points value="${card.points || 0}" aria-label="Story points" /></label>
                   <button class="btn sm ${card.timerStart ? 'danger' : 'primary'}" data-action="toggle-timer">${card.timerStart ? `${icon('x')} Stop timer` : `${icon('clock')} Start timer`}</button>
                   <span class="time-total" data-timer-display>${fmtDuration(cardTimeTotal(card))}${card.time?.estimate ? ` / ${card.time.estimate}h est.` : ''}</span>
                 </div>
@@ -410,6 +411,14 @@
       card.time.estimate = Math.max(0, Number(estimate.value) || 0);
       card.updatedAt = Date.now();
       logCard(card, `You set the estimate to ${card.time.estimate}h`, 'clock');
+      save();
+    });
+
+    const pointsInput = $('[data-card-points]', root);
+    pointsInput?.addEventListener('change', () => {
+      card.points = Math.max(0, Number(pointsInput.value) || 0);
+      card.updatedAt = Date.now();
+      logCard(card, `You set ${card.points} story points`, 'activity');
       save();
     });
 

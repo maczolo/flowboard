@@ -232,6 +232,10 @@
       { label: 'Run triage agent', icon: 'alert', onSelect: () => runTriageAgent(board) },
       { label: 'Ask your board', icon: 'help', onSelect: () => openBoardQueryDialog(board) },
       { label: 'Weekly report', icon: 'activity', onSelect: () => openWeeklyReportDialog(board) },
+      { label: 'Velocity', icon: 'activity', onSelect: () => openVelocityDialog(board) },
+      { label: 'What-if impact', icon: 'link', onSelect: () => openWhatIfDialog(board) },
+      { label: 'SLA report', icon: 'clock', onSelect: () => openSlaDialog(board) },
+      { label: 'Backlog refinement', icon: 'align', onSelect: () => openRefineDialog(board) },
       { label: 'Risk report', icon: 'alert', onSelect: () => openRiskReportDialog(board) },
       { label: 'Workload', icon: 'users', onSelect: () => openWorkloadDialog(board) },
       { label: 'Command macros…', icon: 'activity', onSelect: () => openMacrosDialog(board) },
@@ -2812,6 +2816,137 @@
             render();
             $('[data-sprint-title]', dialog).value = '';
             paint();
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ advanced planning ------------------------------ */
+  function openVelocityDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    const weeks = Array.from({ length: 6 }, (_, i) => {
+      const end = Date.now() - i * 7 * DAY;
+      return { label: fmtDue(end - 7 * DAY), start: end - 7 * DAY, end, points: 0, cards: 0 };
+    });
+    board.lists.flatMap((l) => l.cards).forEach((c) => {
+      const done = (c.activity || []).find((a) => /done|complete|published/i.test(a.text));
+      if (!done) return;
+      const week = weeks.find((w) => done.ts >= w.start && done.ts < w.end);
+      if (week) { week.points += c.points || 0; week.cards++; }
+    });
+    const total = weeks.reduce((n, w) => n + w.points, 0);
+    openDialog(
+      `<h2>Velocity</h2>
+       <p>${total} points completed across the last six weeks.</p>
+       <div class="chart">${weeks.map((w) => `<div class="chart-row"><span>${esc(w.label)}</span><div class="chart-bars"><i class="created" style="width:${Math.max(2, (w.points / Math.max(1, ...weeks.map((x) => x.points))) * 100)}%"></i></div><span class="chart-nums">${w.points} / ${w.cards}</span></div>`).join('')}</div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`
+    );
+  }
+
+  function openWhatIfDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    const cards = board.lists.flatMap((l) => l.cards).filter((c) => !c.archived);
+    const downstream = (card, seen = new Set()) => {
+      (card.links || []).filter((id) => card.linkTypes?.[id] === 'blocks').forEach((id) => {
+        if (seen.has(id)) return;
+        seen.add(id);
+        const next = cards.find((c) => c.id === id);
+        if (next) downstream(next, seen);
+      });
+      return [...seen].map((id) => cards.find((c) => c.id === id)).filter(Boolean);
+    };
+    openDialog(
+      `<h2>What-if impact</h2>
+       <p>See which dependent cards slip when a card moves.</p>
+       <div class="field"><label>Card</label><select data-impact-card>${cards.map((c) => `<option value="${c.id}">${esc(c.title)}</option>`).join('')}</select></div>
+       <div class="field"><label>Slip (days)</label><input type="number" data-impact-days value="3" min="1" max="90" /></div>
+       <p class="empty-note" data-impact-result>Select a card to preview impact.</p>
+       <div class="dialog-actions"><button class="btn ghost" data-apply-impact>Apply shift</button><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          const select = $('[data-impact-card]', dialog);
+          const result = $('[data-impact-result]', dialog);
+          const affected = () => {
+            const card = cards.find((c) => c.id === select.value);
+            return card ? downstream(card) : [];
+          };
+          const preview = () => {
+            const list = affected();
+            result.textContent = list.length ? `${list.length} downstream card(s): ${list.map((c) => c.title).join(', ')}` : 'No downstream dependencies.';
+          };
+          select.addEventListener('change', preview);
+          preview();
+          $('[data-apply-impact]', dialog).addEventListener('click', () => {
+            const days = Math.max(1, Number($('[data-impact-days]', dialog).value) || 3);
+            affected().forEach((c) => {
+              if (c.due) c.due += days * DAY;
+              logCard(c, `What-if shifted this card by ${days} days`, 'calendar');
+            });
+            save('What-if shift applied');
+            render();
+            toast('Dependent cards shifted');
+          });
+        },
+      }
+    );
+  }
+
+  function openSlaDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    const days = board.slaDays || 0;
+    const cards = board.lists.flatMap((l) => l.cards).filter((c) => !c.archived);
+    const breached = days ? cards.filter((c) => Date.now() - (c.createdAt || Date.now()) > days * DAY && !/done|complete/i.test(board.lists.find((l) => l.cards.includes(c))?.title || '')) : [];
+    openDialog(
+      `<h2>SLA report</h2>
+       <div class="field"><label>Response SLA (days, 0 = off)</label><input type="number" data-sla-days value="${days}" min="0" max="365" /></div>
+       <p class="empty-note" data-sla-result>${days ? `${breached.length} card(s) breached the ${days}-day SLA.` : 'Set an SLA to see breaches.'}</p>
+       <div class="dialog-actions"><button class="btn ghost" data-save-sla>Save SLA</button><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          $('[data-save-sla]', dialog).addEventListener('click', () => {
+            board.slaDays = Math.max(0, Number($('[data-sla-days]', dialog).value) || 0);
+            save('SLA updated');
+            toast('SLA saved');
+            $('[data-close]', dialog)?.click();
+          });
+        },
+      }
+    );
+  }
+
+  function openRefineDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    const list = visibleLists(board)[0];
+    if (!list) return toast('Add a list first.');
+    openDialog(
+      `<h2>Backlog refinement</h2>
+       <p>Quickly set points, labels, and due dates on ${esc(list.title)}.</p>
+       <div class="template-list">${visibleCards(list).map((c) => `<div class="template-row"><span class="grow"><strong>${esc(c.title)}</strong></span>
+         <input type="number" min="0" data-refine-points="${c.id}" value="${c.points || 0}" title="Points" style="width:60px" />
+         <select data-refine-label="${c.id}"><option value="">No label</option>${board.labels.map((l) => `<option value="${l.id}" ${c.labels.includes(l.id) ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>
+         <input type="date" data-refine-due="${c.id}" value="${c.due ? toISODate(c.due) : ''}" />
+       </div>`).join('')}</div>
+       <div class="dialog-actions"><button class="btn primary" data-save-refine>Save</button></div>`,
+      {
+        onMount(dialog) {
+          $('[data-save-refine]', dialog).addEventListener('click', () => {
+            visibleCards(list).forEach((c) => {
+              c.points = Math.max(0, Number($(`[data-refine-points="${c.id}"]`, dialog).value) || 0);
+              const label = $(`[data-refine-label="${c.id}"]`, dialog).value;
+              c.labels = label ? [label] : [];
+              const due = $(`[data-refine-due="${c.id}"]`, dialog).value;
+              c.due = due ? new Date(`${due}T12:00:00`).getTime() : null;
+              c.updatedAt = Date.now();
+            });
+            save('Backlog refined');
+            render();
+            $('[data-close]', dialog)?.click();
+            toast('Backlog updated');
           });
         },
       }
