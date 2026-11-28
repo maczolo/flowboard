@@ -1366,6 +1366,9 @@ body.presentation .board-head { justify-content: center; }
 .chat-message .comment-time { font-size: 10px; color: var(--muted); }
 .goal-cards { max-height: 140px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; }
 .timer-display { font: 700 48px/1 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; padding: 18px 0 24px; font-variant-numeric: tabular-nums; }
+.whiteboard { position: relative; width: 100%; height: 420px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); overflow: hidden; touch-action: none; }
+.wb-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.wb-card { position: absolute; width: 160px; padding: 8px; border-radius: 8px; background: var(--card-bg); box-shadow: var(--card-shadow); font-size: 12px; cursor: grab; user-select: none; }
 body.sr-mode { font-size: 17px; }
 body.sr-mode *, body.sr-mode *::before, body.sr-mode *::after { animation: none !important; transition: none !important; }
 body.sr-mode :focus { outline: 3px solid var(--accent) !important; outline-offset: 3px !important; }

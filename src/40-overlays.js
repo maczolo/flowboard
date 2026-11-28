@@ -227,6 +227,10 @@
       { label: 'Goals…', icon: 'star', onSelect: () => openGoalsDialog(board) },
       { label: 'Sprints…', icon: 'activity', onSelect: () => openSprintsDialog(board) },
       { label: 'Epics', icon: 'check-square', onSelect: () => openEpicsDialog(board) },
+      { label: 'Huddle', icon: 'users', onSelect: () => openHuddleDialog(board) },
+      { label: 'Standup', icon: 'message', onSelect: () => openStandupDialog(board) },
+      { label: 'Whiteboard', icon: 'grid', onSelect: () => openWhiteboardDialog(board) },
+      { label: 'Approval inbox', icon: 'check', onSelect: () => openApprovalInbox(board) },
       { label: 'Board copilot', icon: 'activity', onSelect: () => openCopilotDialog(board) },
       { label: 'Text to cards', icon: 'inbox', onSelect: () => openTextToCardsDialog(board) },
       { label: 'Run triage agent', icon: 'alert', onSelect: () => runTriageAgent(board) },
@@ -2821,6 +2825,144 @@
             $('[data-sprint-title]', dialog).value = '';
             paint();
           });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ collaboration 2.0 ------------------------------ */
+  function openHuddleDialog(board) {
+    if (!ui.server.connected) return toast('Connect to the shared workspace to huddle.');
+    postCollab('focus', '');
+    const people = ui.server.presence.map((p) => `<span class="avatar" style="--av:#6366f1;width:28px;height:28px;font-size:11px">${esc(initials(p.name))}</span>`).join('');
+    openDialog(
+      `<h2>Board huddle</h2>
+       <p>Live presence for ${esc(board.title)}. Audio/video transport is a scaffold — wire WebRTC in your deployment.</p>
+       <div class="presence">${people || '<span class="empty-note">No one online yet.</span>'}</div>
+       <div class="dialog-actions"><button class="btn ghost" data-mic>Mute mic</button><button class="btn ghost" data-cam>Camera off</button><button class="btn primary" data-close>Leave</button></div>`,
+      {
+        onMount(dialog) {
+          $('[data-mic]', dialog).addEventListener('click', (e) => (e.target.textContent = e.target.textContent.includes('Mute') ? 'Unmute mic' : 'Mute mic'));
+          $('[data-cam]', dialog).addEventListener('click', (e) => (e.target.textContent = e.target.textContent.startsWith('Camera') ? 'Camera on' : 'Camera off'));
+        },
+      }
+    );
+  }
+
+  function openStandupDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    if (!Array.isArray(board.standups)) board.standups = [];
+    openDialog(
+      `<h2>Async standup</h2>
+       <p>Share what you did, what's next, and what's blocked.</p>
+       <div class="field"><label>Done</label><textarea data-standup-done rows="2"></textarea></div>
+       <div class="field"><label>Next</label><textarea data-standup-next rows="2"></textarea></div>
+       <div class="field"><label>Blockers</label><textarea data-standup-blocked rows="2"></textarea></div>
+       <div class="field"><label>History</label><div class="template-list">${board.standups.slice(-10).reverse().map((s) => `<div class="template-row"><span class="grow"><strong>${esc(s.author)} · ${esc(fmtDue(s.ts))}</strong><small>${esc(s.done)} · ${esc(s.next)}${s.blocked ? ` · blocked: ${esc(s.blocked)}` : ''}</small></span></div>`).join('') || '<span class="empty-note">No standups yet.</span>'}</div></div>
+       <div class="dialog-actions"><button class="btn primary" data-post-standup>Post standup</button></div>`,
+      {
+        onMount(dialog) {
+          $('[data-post-standup]', dialog).addEventListener('click', () => {
+            board.standups.push({
+              id: uid('standup'), ts: Date.now(), author: ui.server.user?.name || 'You',
+              done: $('[data-standup-done]', dialog).value.trim(),
+              next: $('[data-standup-next]', dialog).value.trim(),
+              blocked: $('[data-standup-blocked]', dialog).value.trim(),
+            });
+            logActivity(board, 'You posted an async standup', 'message');
+            save('Standup posted');
+            $('[data-close]', dialog)?.click();
+            toast('Standup posted');
+          });
+        },
+      }
+    );
+  }
+
+  function openWhiteboardDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    board.whiteboard ||= {};
+    const cards = board.lists.flatMap((l) => l.cards).filter((c) => !c.archived).slice(0, 60);
+    cards.forEach((c, i) => {
+      if (!board.whiteboard[c.id]) board.whiteboard[c.id] = { x: 20 + (i % 5) * 190, y: 20 + Math.floor(i / 5) * 110 };
+    });
+    const lines = cards.flatMap((c) => (c.links || []).filter((id) => cards.some((x) => x.id === id)).map((id) => {
+      const a = board.whiteboard[c.id];
+      const b = board.whiteboard[id];
+      return `<line x1="${a.x + 80}" y1="${a.y + 25}" x2="${b.x + 80}" y2="${b.y + 25}" stroke="#a855f7" stroke-width="2" />`;
+    })).join('');
+    openDialog(
+      `<h2>Whiteboard</h2>
+       <p>Drag cards to arrange them; links show as connectors.</p>
+       <div class="whiteboard" data-whiteboard>
+         <svg class="wb-lines">${lines}</svg>
+         ${cards.map((c) => `<div class="wb-card" data-wb-card="${c.id}" style="left:${board.whiteboard[c.id].x}px;top:${board.whiteboard[c.id].y}px">${esc(c.title)}</div>`).join('')}
+       </div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          const surface = $('[data-whiteboard]', dialog);
+          let dragging = null;
+          surface.addEventListener('pointerdown', (e) => {
+            const card = e.target.closest('[data-wb-card]');
+            if (!card) return;
+            const pos = board.whiteboard[card.dataset.wbCard];
+            dragging = { card, pos, dx: e.clientX - surface.getBoundingClientRect().left - pos.x, dy: e.clientY - surface.getBoundingClientRect().top - pos.y };
+            card.setPointerCapture(e.pointerId);
+          });
+          surface.addEventListener('pointermove', (e) => {
+            if (!dragging) return;
+            const r = surface.getBoundingClientRect();
+            dragging.pos.x = Math.max(0, e.clientX - r.left - dragging.dx);
+            dragging.pos.y = Math.max(0, e.clientY - r.top - dragging.dy);
+            dragging.card.style.left = `${dragging.pos.x}px`;
+            dragging.card.style.top = `${dragging.pos.y}px`;
+          });
+          surface.addEventListener('pointerup', () => {
+            if (!dragging) return;
+            save('Whiteboard updated');
+            dragging = null;
+          });
+        },
+      }
+    );
+  }
+
+  function openApprovalInbox(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    const pending = board.lists.flatMap((l) => l.cards).filter((c) => !c.archived && board.approvalRequired && !(c.approvals || []).length);
+    const unresolved = board.lists.flatMap((l) => l.cards).flatMap((c) => c.comments.filter((x) => !x.resolved).map((x) => ({ card: c, comment: x })));
+    openDialog(
+      `<h2>Approval inbox</h2>
+       <p>Everything waiting on a decision.</p>
+       <div class="popover-title">Needs approval <span class="muted-count">${pending.length}</span></div>
+       <div class="template-list">${pending.map((c) => `<div class="template-row">${icon('check')}<span class="grow"><strong>${esc(c.title)}</strong></span><button class="btn sm" data-approve-card="${c.id}">Approve</button></div>`).join('') || '<span class="empty-note">All caught up.</span>'}</div>
+       <div class="popover-title" style="padding-top:10px">Unresolved comments <span class="muted-count">${unresolved.length}</span></div>
+       <div class="template-list">${unresolved.slice(0, 20).map(({ card, comment }) => `<div class="template-row">${icon('message')}<span class="grow"><strong>${esc(card.title)}</strong><small>${esc(comment.text.slice(0, 100))}</small></span><button class="btn sm" data-resolve-inbox="${card.id}|${comment.id}">Resolve</button></div>`).join('') || '<span class="empty-note">No unresolved comments.</span>'}</div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          $$('[data-approve-card]', dialog).forEach((b) => b.addEventListener('click', () => {
+            const c = board.lists.flatMap((l) => l.cards).find((x) => x.id === b.dataset.approveCard);
+            if (!c) return;
+            c.approvals = [ui.server.user?.id || 'm_you'];
+            logCard(c, 'Approved from the inbox', 'check');
+            save('Card approved');
+            b.closest('.template-row')?.remove();
+          }));
+          $$('[data-resolve-inbox]', dialog).forEach((b) => b.addEventListener('click', () => {
+            const [cardId, commentId] = b.dataset.resolveInbox.split('|');
+            const c = board.lists.flatMap((l) => l.cards).find((x) => x.id === cardId);
+            const comment = c?.comments.find((x) => x.id === commentId);
+            if (!comment) return;
+            comment.resolved = true;
+            logCard(c, 'A comment was resolved from the inbox', 'check');
+            save('Comment resolved');
+            b.closest('.template-row')?.remove();
+          }));
         },
       }
     );

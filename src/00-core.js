@@ -852,6 +852,8 @@
       b.memberAvailability ||= {};
       b.dashboardWidgets ||= [];
       b.savedQueries ||= [];
+      b.standups ||= [];
+      b.whiteboard ||= {};
       b.lists.forEach((l) => {
         l.cards ||= [];
         l.cards.forEach((c) => {
