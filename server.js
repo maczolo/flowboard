@@ -20,6 +20,7 @@ const PORT = Number(process.env.PORT || 3000);
 const DATA_FILE = path.join(ROOT, 'server-data.json');
 const USERS_FILE = path.join(ROOT, 'server-users.json');
 const AUDIT_FILE = path.join(ROOT, 'server-audit.log');
+const EVENT_FILE = path.join(ROOT, 'server-events.log');
 
 function audit(user, action, detail = '') {
   try {
@@ -48,6 +49,12 @@ const loginAttempts = new Map();
 
 function saveUsers() {
   fs.writeFileSync(USERS_FILE, JSON.stringify(Object.fromEntries(users), null, 2));
+}
+
+function recordEvent(type, payload) {
+  try {
+    fs.appendFileSync(EVENT_FILE, `${JSON.stringify({ ts: Date.now(), type, payload })}\n`);
+  } catch (err) { /* ignore */ }
 }
 /* token -> ServerResponse[] */
 const listeners = new Map();
@@ -146,6 +153,47 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { token, user, state });
   }
 
+  if (url.pathname === '/api/graphql' && req.method === 'POST') {
+    const body = await readBody(req);
+    const query = String(body.query || '');
+    const fields = (line) => (line.match(/\{([^}]*)\}/)?.[1] || '').split(/\s+/).filter(Boolean);
+    if (/boards/.test(query)) {
+      const boardFields = fields(query.slice(query.indexOf('boards')));
+      const boards = (state?.boards || []).map((b) => {
+        const out = {};
+        boardFields.forEach((f) => {
+          if (f === 'id' || f === 'title' || f === 'bg') out[f] = b[f];
+          if (f === 'cards') out.cards = b.lists.flatMap((l) => l.cards).map((c) => ({ id: c.id, title: c.title, points: c.points || 0 }));
+          if (f === 'lists') out.lists = b.lists.map((l) => ({ id: l.id, title: l.title, count: l.cards.length }));
+        });
+        return out;
+      });
+      return send(res, 200, { data: { boards } });
+    }
+    return send(res, 400, { errors: [{ message: 'Unsupported query' }] });
+  }
+
+  if (url.pathname === '/api/events/log' && req.method === 'GET') {
+    const { user } = auth(req);
+    if (!user || user.role !== 'owner') return send(res, 403, { error: 'Owner only' });
+    let events = [];
+    try {
+      events = fs.readFileSync(EVENT_FILE, 'utf8').trim().split('\n').filter(Boolean).slice(-200).map((l) => JSON.parse(l));
+    } catch (err) { events = []; }
+    return send(res, 200, { events });
+  }
+
+  if (url.pathname === '/api/recipes' && req.method === 'GET') {
+    return send(res, 200, {
+      recipes: [
+        { id: 'slack', name: 'Slack channel', url: 'https://hooks.slack.com/services/…', events: ['card.created', 'card.moved', 'comment.added'] },
+        { id: 'teams', name: 'Teams incoming webhook', url: 'https://outlook.office.com/webhook/…', events: ['card.moved', 'comment.added'] },
+        { id: 'discord', name: 'Discord webhook', url: 'https://discord.com/api/webhooks/…', events: ['card.created', 'card.moved'] },
+        { id: 'audit', name: 'Audit sink', url: 'https://your-siem.example/flowboard', events: ['card.updated', 'comment.added'] },
+      ],
+    });
+  }
+
   if (url.pathname === '/api/plan' && req.method === 'GET') {
     const { user } = auth(req);
     if (!user) return send(res, 401, { error: 'Login required' });
@@ -218,6 +266,7 @@ const server = http.createServer(async (req, res) => {
     const fresh = state.boards.flatMap((b) => (b.activity || []).filter((a) => !previousActivity.has(a.id)));
     fresh.forEach((a) => {
       const event = /comment/i.test(a.text) ? 'comment.added' : /added|created/i.test(a.text) ? 'card.created' : /moved/i.test(a.text) ? 'card.moved' : 'card.updated';
+      recordEvent(event, { text: a.text });
       emitWebhooks(event, { text: a.text, board: state.boards.find((b) => b.activity?.includes(a))?.title || '' });
     });
     saveData();

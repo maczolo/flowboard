@@ -206,6 +206,7 @@
     if (!board) return;
     openMenu(anchor, [
       { label: 'Rename & background', icon: 'edit', onSelect: () => openBoardDialog(board) },
+      ...getPlugins().map((p) => p.boardMenu?.(board)).filter(Boolean),
       {
         label: board.starred ? 'Remove star' : 'Star board',
         icon: 'star',
@@ -217,6 +218,7 @@
       },
       { label: 'Duplicate board', icon: 'copy', onSelect: () => duplicateBoard(board) },
       { label: 'Save as starter', icon: 'inbox', onSelect: () => saveAsStarter(board) },
+      { label: 'Event history', icon: 'activity', onSelect: () => openEventHistory() },
       { label: 'Permissions…', icon: 'users', onSelect: () => openPermissionsDialog(board) },
       { label: 'Integrations…', icon: 'link', onSelect: () => openIntegrationsDialog(board) },
       { label: 'Board chat', icon: 'message', onSelect: () => openBoardChat(board) },
@@ -1644,6 +1646,21 @@
     );
   }
 
+  /* ------------------------------ developer ecosystem ------------------------------ */
+  async function openEventHistory() {
+    if (!ui.server.connected || ui.server.user?.role !== 'owner') return toast('Owner access to a server is required.');
+    try {
+      const res = await fetch(`${ui.server.url}/api/events/log?token=${encodeURIComponent(ui.server.token)}`);
+      const { events } = await res.json();
+      openDialog(
+        `<h2>Event history</h2>
+         <p>Append-only record of recent board events.</p>
+         <div class="template-list">${events.length ? events.slice().reverse().slice(0, 60).map((e) => `<div class="template-row">${icon('activity')}<span class="grow"><strong>${esc(e.type)}</strong><small>${esc(JSON.stringify(e.payload || {}).slice(0, 100))}</small></span><span class="muted-count">${timeAgo(e.ts)}</span></div>`).join('') : '<p class="empty-note">No events recorded.</p>'}</div>
+         <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`
+      );
+    } catch (err) { toast('Could not load event history.'); }
+  }
+
   /* ------------------------------ governance ------------------------------ */
   async function openPermissionsDialog(board) {
     if (!ui.server.connected || ui.server.user?.role !== 'owner') return toast('Connect as the server owner to manage permissions.');
@@ -1699,6 +1716,7 @@
          <p>Outbound webhooks work with Slack, Teams, Discord, or any JSON endpoint.</p>
          <div class="template-list">${webhooks.length ? webhooks.map((h) => `<div class="template-row">${icon('link')}<span class="grow"><strong>${esc(h.url)}</strong><small>${(h.events || []).join(', ')}</small></span><button class="btn danger sm" data-remove-hook="${h.id}">${icon('trash')}</button></div>`).join('') : '<p class="empty-note">No webhooks configured.</p>'}</div>
          <div class="field"><label for="hookUrl">Webhook URL</label><input id="hookUrl" data-hook-url placeholder="https://hooks.slack.com/services/…" /></div>
+         <div class="field"><label>Recipes</label><div class="goal-cards" data-hook-recipes>Loading…</div></div>
          <div class="field"><label>Events</label><div class="goal-cards">
            ${['card.created', 'card.moved', 'comment.added', 'card.updated'].map((e) => `<label class="check-row"><input type="checkbox" data-hook-event="${e}" checked /><span>${e}</span></label>`).join('')}
          </div></div>
@@ -1706,7 +1724,20 @@
          <div class="dialog-actions"><button class="btn ghost" data-add-hook>Add webhook</button><button class="btn primary" data-close>Done</button></div>`,
         {
           onMount(dialog) {
-            const send = async (payload) => {
+            fetch(`${ui.server.url}/api/recipes`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data) => {
+              const host = $('[data-hook-recipes]', dialog);
+              if (!data || !host || !dialog.isConnected) return;
+              host.innerHTML = data.recipes.map((r) => `<button class="menu-item" data-recipe-url="${esc(r.url)}" data-recipe-events="${esc((r.events || []).join(','))}">${icon('link')}<span>${esc(r.name)}</span></button>`).join('');
+              $$('[data-recipe-url]', dialog).forEach((btn) => btn.addEventListener('click', () => {
+                $('[data-hook-url]', dialog).value = btn.dataset.recipeUrl;
+                const events = btn.dataset.recipeEvents.split(',').filter(Boolean);
+                $$('[data-hook-event]', dialog).forEach((cb) => (cb.checked = events.includes(cb.dataset.hookEvent)));
+              }));
+            })
+            .catch(() => {});
+          const send = async (payload) => {
               const r = await fetch(`${ui.server.url}/api/webhooks?token=${encodeURIComponent(ui.server.token)}`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
               });
@@ -2413,6 +2444,7 @@
       { label: 'Review sync conflicts', icon: 'alert', run: () => openConflictsDialog() },
       { label: 'Settings', icon: 'settings', run: () => openSettingsDialog() },
       { label: 'Keyboard shortcuts', icon: 'help', run: () => openShortcutsDialog() },
+      ...getPlugins().flatMap((p) => p.commands?.() || []),
       ...(ui.modal && board?.macros ? board.macros.map((m) => ({
         label: `Run macro: ${m.name}`,
         icon: 'activity',

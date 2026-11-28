@@ -262,6 +262,16 @@
     <button type="button" data-md="code" title="Inline code">&lt;/&gt;</button>
   </div>`;
 
+  /* ------------------------------ plugins ------------------------------ */
+  const plugins = [];
+  function registerPlugin(plugin) {
+    if (!plugin?.id || plugins.some((p) => p.id === plugin.id)) return;
+    plugins.push(plugin);
+  }
+  function getPlugins() {
+    return plugins;
+  }
+
   /* ------------------------------ CRDT text ------------------------------ */
   const crdtDocs = new Map();
 
