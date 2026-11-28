@@ -365,6 +365,13 @@
   /* ------------------------------ init ------------------------------ */
   applyThemeSettings();
   purgeExpiredTrash();
+  try {
+    (JSON.parse(localStorage.getItem('flowboard.plugins') || '[]')).forEach((src) => {
+      const script = document.createElement('script');
+      script.src = src;
+      document.body.appendChild(script);
+    });
+  } catch (err) { /* ignore invalid plugin list */ }
   const cardParam = new URLSearchParams(location.search).get('card');
   const boardParam = new URLSearchParams(location.search).get('board');
   if (cardParam && boardParam && state.boards.some((b) => b.id === boardParam)) {

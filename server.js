@@ -167,14 +167,24 @@ function recordEvent(type, payload) {
 /* token -> ServerResponse[] */
 const listeners = new Map();
 
+const webhookDeliveries = [];
+
 async function emitWebhooks(event, payload) {
   const hooks = state?.webhooks || [];
   const matching = hooks.filter((h) => (h.events || []).includes(event));
-  await Promise.all(matching.map((h) => fetch(h.url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: `Flowboard: ${event}`, event, payload }),
-  }).catch(() => {})));
+  await Promise.all(matching.map(async (h) => {
+    let ok = false;
+    try {
+      const res = await fetch(h.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: `Flowboard: ${event}`, event, payload }),
+      });
+      ok = res.ok;
+    } catch (err) { ok = false; }
+    webhookDeliveries.unshift({ ts: Date.now(), url: h.url, event, ok });
+    if (webhookDeliveries.length > 200) webhookDeliveries.pop();
+  }));
 }
 /* token -> { name, role, boardId, cardId, x, y, ts } */
 const cursors = new Map();
@@ -495,6 +505,42 @@ const server = http.createServer(async (req, res) => {
         return send(res, 404, { error: 'Blob not found' });
       }
     }
+  }
+
+  if (url.pathname === '/api/openapi.json' && req.method === 'GET') {
+    const paths = {
+      '/api/login': { post: { summary: 'Login by name', responses: { 200: { description: 'Token and state' } } } },
+      '/api/auth/register': { post: { summary: 'Create email account' } },
+      '/api/auth/login-email': { post: { summary: 'Login with email and password' } },
+      '/api/auth/magic-link': { post: { summary: 'Send magic link' } },
+      '/api/auth/phone/request': { post: { summary: 'Send phone OTP' } },
+      '/api/auth/phone/verify': { post: { summary: 'Verify phone OTP' } },
+      '/api/state': { get: { summary: 'Get state' }, post: { summary: 'Save state' } },
+      '/api/crdt': { post: { summary: 'Relay Yjs update' } },
+      '/api/rtc/signal': { post: { summary: 'WebRTC signaling' } },
+      '/api/blobs/{id}': { get: { summary: 'Download attachment blob' }, put: { summary: 'Upload attachment blob' } },
+      '/api/webhooks': { get: { summary: 'List webhooks' }, post: { summary: 'Add or remove webhook' } },
+      '/api/webhooks/deliveries': { get: { summary: 'Recent webhook deliveries' } },
+      '/api/graphql': { post: { summary: 'Query boards and cards' } },
+      '/api/warehouse/export': { get: { summary: 'Flat card rows for BI' } },
+      '/api/marketplace': { get: { summary: 'Template marketplace' } },
+      '/api/plugin-registry': { get: { summary: 'Available plugins' } },
+      '/metrics': { get: { summary: 'Prometheus metrics' } },
+    };
+    return send(res, 200, {
+      openapi: '3.0.3',
+      info: { title: 'Flowboard API', version: '1.0.0', description: 'Optional collaboration server for Flowboard.' },
+      servers: [{ url: url.origin }],
+      paths,
+    });
+  }
+
+  if (url.pathname === '/api/plugin-registry' && req.method === 'GET') {
+    return send(res, 200, {
+      plugins: [
+        { id: 'example-plugin', name: 'Card counter', description: 'Adds a board menu item that counts cards.', url: `${url.origin}/plugins/example.js` },
+      ],
+    });
   }
 
   if (url.pathname === '/api/warehouse/export' && req.method === 'GET') {
@@ -829,6 +875,12 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === '/api/public/starters' && req.method === 'GET') {
     return send(res, 200, { starters: state?.starters || [] });
+  }
+
+  if (url.pathname === '/api/webhooks/deliveries' && req.method === 'GET') {
+    const { user } = auth(req);
+    if (!user || user.role !== 'owner') return send(res, 403, { error: 'Owner only' });
+    return send(res, 200, { deliveries: webhookDeliveries });
   }
 
   if (url.pathname === '/api/webhooks' && req.method === 'GET') {

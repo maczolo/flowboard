@@ -46,8 +46,25 @@ async function api(path, method = 'GET', body) {
             await api('/api/state', 'POST', { state: typed });
             console.log('Card added');
         }
+        else if (command === 'templates') {
+            const data = await api('/api/marketplace');
+            data.templates.forEach((t) => console.log(`${t.title}\t★${t.rating}`));
+        }
+        else if (command === 'warehouse') {
+            const data = await api('/api/warehouse/export');
+            console.log(JSON.stringify(data.rows, null, 2));
+        }
+        else if (command === 'openapi') {
+            const data = await api('/api/openapi.json');
+            console.log(JSON.stringify(data, null, 2));
+        }
+        else if (command === 'sync') {
+            const { state } = await api('/api/state');
+            await api('/api/state', 'POST', { state });
+            console.log('State synced');
+        }
         else {
-            console.log('Commands: login <name> | boards | add-card <boardId> <listIndex> <title…>');
+            console.log('Commands: login <name> | boards | add-card <boardId> <listIndex> <title…> | templates | warehouse | openapi | sync');
         }
     }
     catch (err) {

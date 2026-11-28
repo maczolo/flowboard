@@ -1936,6 +1936,84 @@
     } catch (err) { toast('Could not load plans.'); }
   }
 
+  /* ------------------------------ developer tools ------------------------------ */
+  function openApiPlayground() {
+    if (!ui.server.connected) return toast('Connect to the server first.');
+    openDialog(
+      `<h2>API playground</h2>
+       <p>Call an endpoint with your current token.</p>
+       <div class="field"><label>Method</label><select data-api-method><option>GET</option><option>POST</option><option>PUT</option></select></div>
+       <div class="field"><label>Path</label><input data-api-path value="/api/state" /></div>
+       <div class="field"><label>Body (JSON)</label><textarea data-api-body rows="4" placeholder='{}'></textarea></div>
+       <pre class="ai-preview" data-api-result>Response will appear here.</pre>
+       <div class="dialog-actions"><button class="btn ghost" data-openapi>OpenAPI spec</button><button class="btn primary" data-api-send>Send</button></div>`,
+      {
+        onMount(dialog) {
+          $('[data-openapi]', dialog).addEventListener('click', () => window.open(`${ui.server.url}/api/openapi.json`, '_blank'));
+          $('[data-api-send]', dialog).addEventListener('click', async () => {
+            const path = $('[data-api-path]', dialog).value.trim();
+            const method = $('[data-api-method]', dialog).value;
+            const body = $('[data-api-body]', dialog).value.trim();
+            try {
+              const res = await fetch(`${ui.server.url}${path}${path.includes('?') ? '&' : '?'}token=${encodeURIComponent(ui.server.token)}`, {
+                method, headers: { 'Content-Type': 'application/json' },
+                body: method === 'GET' ? undefined : body || '{}',
+              });
+              const text = await res.text();
+              let pretty = text;
+              try { pretty = JSON.stringify(JSON.parse(text), null, 2); } catch (err) { /* plain text */ }
+              $('[data-api-result]', dialog).textContent = `${res.status} ${res.statusText}\n${pretty.slice(0, 4000)}`;
+            } catch (err) {
+              $('[data-api-result]', dialog).textContent = String(err);
+            }
+          });
+        },
+      }
+    );
+  }
+
+  async function openWebhookInspector() {
+    if (!ui.server.connected) return toast('Connect to the server first.');
+    try {
+      const res = await fetch(`${ui.server.url}/api/webhooks/deliveries?token=${encodeURIComponent(ui.server.token)}`);
+      const { deliveries } = await res.json();
+      openDialog(
+        `<h2>Webhook deliveries</h2>
+         <div class="template-list">${deliveries.length ? deliveries.map((d) => `<div class="template-row">${icon(d.ok ? 'check' : 'alert')}<span class="grow"><strong>${esc(d.event)}</strong><small>${esc(d.url)}</small></span><span class="muted-count">${timeAgo(d.ts)}</span></div>`).join('') : '<p class="empty-note">No deliveries yet.</p>'}</div>
+         <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`
+      );
+    } catch (err) { toast('Could not load deliveries.'); }
+  }
+
+  async function openPluginMarketplace() {
+    try {
+      const origin = ui.server.url || (location.protocol === 'file:' ? 'http://localhost:3000' : location.origin);
+      const res = await fetch(`${origin}/api/plugin-registry`);
+      const { plugins: available } = await res.json();
+      openDialog(
+        `<h2>Plugin marketplace</h2>
+         <div class="template-list">${available.map((p) => `<div class="template-row">${icon('grid')}<span class="grow"><strong>${esc(p.name)}</strong><small>${esc(p.description)}</small></span><button class="btn sm" data-install-plugin="${esc(p.url)}">Install</button></div>`).join('')}</div>
+         <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+        {
+          onMount(dialog) {
+            $$('[data-install-plugin]', dialog).forEach((btn) => btn.addEventListener('click', () => {
+              const url = btn.dataset.installPlugin;
+              let list = [];
+              try { list = JSON.parse(localStorage.getItem('flowboard.plugins') || '[]'); } catch (err) { /* ignore */ }
+              if (list.includes(url)) return toast('Plugin already installed.');
+              list.push(url);
+              localStorage.setItem('flowboard.plugins', JSON.stringify(list));
+              const script = document.createElement('script');
+              script.src = url;
+              document.body.appendChild(script);
+              toast('Plugin installed — reload to activate.');
+            }));
+          },
+        }
+      );
+    } catch (err) { toast('Plugin registry unavailable.'); }
+  }
+
   /* ------------------------------ governance ------------------------------ */
   async function openPermissionsDialog(board) {
     if (!ui.server.connected || ui.server.user?.role !== 'owner') return toast('Connect as the server owner to manage permissions.');
@@ -2755,6 +2833,10 @@
       { label: 'Sign in / create account', icon: 'user', run: () => openAuthDialog() },
       { label: 'Server audit log', icon: 'activity', run: () => openAuditDialog() },
       { label: 'Review sync conflicts', icon: 'alert', run: () => openConflictsDialog() },
+      { label: 'API playground', icon: 'activity', run: () => openApiPlayground() },
+      { label: 'Webhook deliveries', icon: 'link', run: () => openWebhookInspector() },
+      { label: 'Plugin marketplace', icon: 'grid', run: () => openPluginMarketplace() },
+      { label: 'Download OpenAPI spec', icon: 'download', run: () => ui.server.connected && window.open(`${ui.server.url}/api/openapi.json`, '_blank') },
       { label: 'Settings', icon: 'settings', run: () => openSettingsDialog() },
       { label: 'Keyboard shortcuts', icon: 'help', run: () => openShortcutsDialog() },
       ...getPlugins().flatMap((p) => p.commands?.() || []),
