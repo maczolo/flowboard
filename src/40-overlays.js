@@ -219,6 +219,7 @@
       { label: 'Duplicate board', icon: 'copy', onSelect: () => duplicateBoard(board) },
       { label: 'Save as starter', icon: 'inbox', onSelect: () => saveAsStarter(board) },
       { label: 'Event history', icon: 'activity', onSelect: () => openEventHistory() },
+      { label: board.public ? 'Unpublish board' : 'Publish board', icon: 'link', onSelect: () => toggleBoardPublic(board) },
       { label: 'Permissions…', icon: 'users', onSelect: () => openPermissionsDialog(board) },
       { label: 'Integrations…', icon: 'link', onSelect: () => openIntegrationsDialog(board) },
       { label: 'Board chat', icon: 'message', onSelect: () => openBoardChat(board) },
@@ -1540,7 +1541,7 @@
     openDialog(
       `<h2>Settings</h2>
        <p>Appearance and AI are stored only in this browser.</p>
-       ${ui.server.connected ? '<p class="connected-note" data-plan-badge>Plan: loading…</p>' : ''}
+       ${ui.server.connected ? '<p class="connected-note" data-plan-badge>Plan: loading…</p><p class="empty-note" data-referral-link>Referral link: loading…</p><div class="dialog-actions" style="justify-content:flex-start"><button class="btn ghost sm" data-open-plans>Plans</button></div>' : ''}
        <div class="field"><label for="langSelect">Language</label><select id="langSelect" data-language>
          <option value="en" ${currentLang === 'en' ? 'selected' : ''}>English</option>
          <option value="es" ${currentLang === 'es' ? 'selected' : ''}>Español</option>
@@ -1571,6 +1572,14 @@
       {
         onMount(dialog, close) {
           if (ui.server.connected) {
+            $('[data-open-plans]', dialog)?.addEventListener('click', () => openPlansDialog());
+            fetch(`${ui.server.url}/api/referral?token=${encodeURIComponent(ui.server.token)}`)
+              .then((r) => (r.ok ? r.json() : null))
+              .then((d) => {
+                const el = $('[data-referral-link]', dialog);
+                if (d && el) el.textContent = `Referral link: ${d.link} · ${d.referrals} referrals`;
+              })
+              .catch(() => {});
             fetch(`${ui.server.url}/api/plan?token=${encodeURIComponent(ui.server.token)}`)
               .then((r) => (r.ok ? r.json() : null))
               .then((data) => {
@@ -1705,6 +1714,119 @@
          <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`
       );
     } catch (err) { toast('Could not load event history.'); }
+  }
+
+  /* ------------------------------ product & growth ------------------------------ */
+  async function openMarketplaceDialog() {
+    try {
+      const origin = ui.server.url || (location.protocol === 'file:' ? 'http://localhost:3000' : location.origin);
+      const res = await fetch(`${origin}/api/marketplace`);
+      if (!res.ok) throw new Error('offline');
+      const { templates } = await res.json();
+      openDialog(
+        `<h2>Template marketplace</h2>
+         <p>Install a starter board from the community.</p>
+         <div class="template-list">${templates.map((t) => `<div class="template-row"><span class="starter-swatch bg-${esc(t.bg || 'slate')}"></span><span class="grow"><strong>${esc(t.title)}</strong><small>★ ${t.rating} · ${t.installs} installs · ${esc(t.description || '')}</small></span><button class="btn primary sm" data-install-template="${esc(t.id)}">Install</button></div>`).join('')}</div>
+         <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+        {
+          onMount(dialog) {
+            $$('[data-install-template]', dialog).forEach((btn) => btn.addEventListener('click', async () => {
+              const t = templates.find((x) => x.id === btn.dataset.installTemplate);
+              if (!t) return;
+              const lists = t.lists || [
+                { title: 'To do', cards: ['Define scope', 'Gather resources'] },
+                { title: 'In progress', cards: ['First draft'] },
+                { title: 'Done', cards: [] },
+              ];
+              const board = makeBoardFromStarter({ title: t.title, bg: t.bg, lists });
+              state.boards.unshift(board);
+              ui.view = 'board'; ui.boardId = board.id; ui.q = ''; ui.selection.clear();
+              resetFilters();
+              save(`Board “${board.title}” installed`);
+              render();
+              $('[data-close]', dialog)?.click();
+              toast(`Installed “${board.title}”`);
+              void origin;
+            }));
+          },
+        }
+      );
+    } catch (err) {
+      toast('The marketplace needs a server connection.');
+    }
+  }
+
+  async function openCommunityBoards() {
+    try {
+      const origin = ui.server.url || (location.protocol === 'file:' ? 'http://localhost:3000' : location.origin);
+      const res = await fetch(`${origin}/api/public/boards`);
+      if (!res.ok) throw new Error('offline');
+      const { boards } = await res.json();
+      openDialog(
+        `<h2>Community boards</h2>
+         <p>Public, read-only boards shared by other users.</p>
+         <div class="template-list">${boards.length ? boards.map((b) => `<div class="template-row">${icon('board')}<span class="grow"><strong>${esc(b.title)}</strong><small>${b.cards} cards</small></span><button class="btn sm" data-view-public="${b.id}">View</button></div>`).join('') : '<p class="empty-note">No public boards yet.</p>'}</div>
+         <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+        {
+          onMount(dialog) {
+            $$('[data-view-public]', dialog).forEach((btn) => btn.addEventListener('click', async () => {
+              const detail = await fetch(`${origin}/api/public/boards/${encodeURIComponent(btn.dataset.viewPublic)}`);
+              if (!detail.ok) return toast('Board unavailable');
+              const data = await detail.json();
+              state = normalizeState({ version: 2, workspaces: [{ id: 'ws_public', title: 'Community' }], boards: [data.board] });
+              ui.publicShare = true;
+              ui.view = 'board';
+              ui.boardId = data.board.id;
+              render();
+              $('[data-close]', dialog)?.click();
+              toast('Viewing a public board (read-only)');
+            }));
+          },
+        }
+      );
+    } catch (err) {
+      toast('Community boards need a server connection.');
+    }
+  }
+
+  async function toggleBoardPublic(board) {
+    if (!ui.server.connected) return toast('Connect to the shared workspace first.');
+    try {
+      const res = await fetch(`${ui.server.url}/api/board/public?token=${encodeURIComponent(ui.server.token)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ boardId: board.id, public: !board.public }),
+      });
+      const data = await res.json();
+      board.public = data.public;
+      save(data.public ? 'Board published' : 'Board unpublished');
+      render();
+      toast(data.public ? 'Board is now public' : 'Board is private again');
+    } catch (err) { toast('Could not update visibility.'); }
+  }
+
+  async function openPlansDialog() {
+    if (!ui.server.connected) return toast('Connect to the shared workspace first.');
+    try {
+      const res = await fetch(`${ui.server.url}/api/plans`);
+      const { plans } = await res.json();
+      openDialog(
+        `<h2>Plans</h2>
+         <div class="template-list">${plans.map((p) => `<div class="template-row">${icon('star')}<span class="grow"><strong>${esc(p.name)} · $${p.price}/mo</strong><small>${p.seats} seats · ${esc(p.features.join(', '))}</small></span><button class="btn primary sm" data-upgrade="${p.id}">Choose</button></div>`).join('')}</div>
+         <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+        {
+          onMount(dialog) {
+            $$('[data-upgrade]', dialog).forEach((btn) => btn.addEventListener('click', async () => {
+              const res2 = await fetch(`${ui.server.url}/api/billing/checkout?token=${encodeURIComponent(ui.server.token)}`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plan: btn.dataset.upgrade }),
+              });
+              const data = await res2.json();
+              if (data.dev) toast(`Dev checkout for ${btn.dataset.upgrade}`);
+              else if (data.url) window.open(data.url, '_blank');
+            }));
+          },
+        }
+      );
+    } catch (err) { toast('Could not load plans.'); }
   }
 
   /* ------------------------------ governance ------------------------------ */

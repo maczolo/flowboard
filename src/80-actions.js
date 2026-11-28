@@ -304,6 +304,14 @@
         render();
         return true;
 
+      case 'marketplace':
+        openMarketplaceDialog();
+        return true;
+
+      case 'community-boards':
+        openCommunityBoards();
+        return true;
+
       case 'import-trello':
         openTrelloImportDialog();
         return true;

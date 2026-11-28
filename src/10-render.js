@@ -91,6 +91,8 @@
           <div class="home-actions">
             <button class="workspace-chip" data-action="workspace-menu" title="Switch workspace">${icon('folder')}<span>${esc(state.workspaces.find((w) => w.id === ui.workspaceId)?.title || 'Workspace')}</span>${icon('chevron')}</button>
             <button class="btn ghost sm" data-action="new-workspace">${icon('plus')} Workspace</button>
+            <button class="btn ghost sm" data-action="marketplace">${icon('grid')} Marketplace</button>
+            <button class="btn ghost sm" data-action="community-boards">${icon('users')} Community</button>
             <button class="btn ghost sm" data-action="import-trello" title="Import a Trello JSON export">${icon('folder')} Import Trello</button>
             <button class="btn ghost sm" data-action="board-starters" title="Create a board from a starter">${icon('inbox')} From template</button>
             <button class="btn ghost sm" data-action="export-all" title="Download all boards as JSON">${icon('download')} Export all</button>

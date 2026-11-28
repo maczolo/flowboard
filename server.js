@@ -142,6 +142,23 @@ async function sendWhatsApp(to, body) {
   }
 }
 
+const ONBOARDING = [
+  { after: 0, subject: 'Welcome to Flowboard', body: 'Create your first board and add a few cards.' },
+  { after: 24 * 60 * 60 * 1000, subject: 'Invite a teammate', body: 'Flowboard is better together — invite someone from Settings.' },
+  { after: 3 * 24 * 60 * 60 * 1000, subject: 'Try the board copilot', body: 'Open the command palette and ask “What is at risk?”' },
+];
+
+async function sendOnboarding(user) {
+  if (!user.email || !user.joinedAt) return;
+  for (let i = user.onboardingStep || 0; i < ONBOARDING.length; i++) {
+    const step = ONBOARDING[i];
+    if (Date.now() - user.joinedAt < step.after) break;
+    await sendEmail(user.email, step.subject, step.body);
+    user.onboardingStep = i + 1;
+    saveUsers();
+  }
+}
+
 function recordEvent(type, payload) {
   try {
     fs.appendFileSync(EVENT_FILE, `${JSON.stringify({ ts: Date.now(), type, payload })}\n`);
@@ -274,10 +291,19 @@ const server = http.createServer(async (req, res) => {
       email: cleanEmail,
       passwordHash: bcrypt.hashSync(String(password), 10),
       verified: false,
+      joinedAt: Date.now(),
+      onboardingStep: 0,
       role: users.size === 0 ? 'owner' : 'member',
       whatsapp: String(body.whatsapp || ''),
     };
     users.set(`pending_${user.id}`, user);
+    if (body.referralCode) {
+      const referrer = [...users.values()].find((u) => u.referralCode === body.referralCode.toUpperCase());
+      if (referrer) {
+        referrer.referrals = (referrer.referrals || 0) + 1;
+        audit(referrer, 'referral', cleanEmail);
+      }
+    }
     saveUsers();
     const code = crypto.randomBytes(3).toString('hex').toUpperCase();
     verifications.set(cleanEmail, { code, ts: Date.now(), email: cleanEmail, attempts: 0 });
@@ -301,6 +327,7 @@ const server = http.createServer(async (req, res) => {
     verifications.delete(pending.email);
     saveUsers();
     const result = issueToken(user);
+    sendOnboarding(user);
     return send(res, 200, { token: result.token, user: result.user, state });
   }
 
@@ -313,6 +340,7 @@ const server = http.createServer(async (req, res) => {
     if (!user.verified) return send(res, 403, { error: 'Verify your email first' });
     const result = issueToken(user);
     audit(user, 'login-email', user.email);
+    sendOnboarding(user);
     return send(res, 200, { token: result.token, user: result.user, state });
   }
 
@@ -467,6 +495,61 @@ const server = http.createServer(async (req, res) => {
         return send(res, 404, { error: 'Blob not found' });
       }
     }
+  }
+
+  if (url.pathname === '/api/marketplace' && req.method === 'GET') {
+    const builtins = [
+      { id: 'project_launch', title: 'Project launch', description: 'Backlog to done with launch checklist', bg: 'aurora', rating: 4.8, installs: 1240 },
+      { id: 'content_calendar', title: 'Content calendar', description: 'Ideas through published', bg: 'candy', rating: 4.6, installs: 870 },
+      { id: 'personal_routine', title: 'Personal routine', description: 'Today, this week, someday', bg: 'forest', rating: 4.9, installs: 2100 },
+    ];
+    const community = (state?.starters || []).map((s) => ({ ...s, rating: s.rating || 4.5, installs: s.installs || 0 }));
+    return send(res, 200, { templates: [...builtins, ...community] });
+  }
+
+  if (url.pathname === '/api/plans' && req.method === 'GET') {
+    return send(res, 200, {
+      plans: [
+        { id: 'free', name: 'Free', price: 0, seats: 3, features: ['Local boards', 'Offline sync', '3 collaborators'] },
+        { id: 'pro', name: 'Pro', price: 12, seats: 20, features: ['20 collaborators', 'Public boards', 'AI copilot', 'Priority support'] },
+        { id: 'team', name: 'Team', price: 29, seats: 100, features: ['Unlimited boards', 'SAML/SSO', 'Audit export', 'Custom roles'] },
+      ],
+    });
+  }
+
+  if (url.pathname === '/api/billing/checkout' && req.method === 'POST') {
+    const { user } = auth(req);
+    if (!user) return send(res, 401, { error: 'Login required' });
+    const body = await readBody(req);
+    if (!process.env.STRIPE_SECRET_KEY) {
+      return send(res, 200, { dev: true, url: `${url.origin}/?plan=${encodeURIComponent(body.plan || 'pro')}` });
+    }
+    // Production checkout would create a Stripe session here.
+    return send(res, 200, { url: `${url.origin}/?plan=${encodeURIComponent(body.plan || 'pro')}` });
+  }
+
+  if (url.pathname === '/api/referral' && req.method === 'GET') {
+    const { user } = auth(req);
+    if (!user) return send(res, 401, { error: 'Login required' });
+    user.referralCode ||= crypto.randomBytes(4).toString('hex').toUpperCase();
+    saveUsers();
+    return send(res, 200, { code: user.referralCode, link: `${url.origin}/?ref=${user.referralCode}`, referrals: user.referrals || 0 });
+  }
+
+  if (url.pathname === '/api/board/public' && req.method === 'POST') {
+    const { user } = auth(req);
+    if (!user || user.role === 'viewer') return send(res, 403, { error: 'Cannot publish boards' });
+    const body = await readBody(req);
+    const board = state?.boards?.find((b) => b.id === body.boardId);
+    if (!board) return send(res, 404, { error: 'Board not found' });
+    board.public = !!body.public;
+    saveData();
+    broadcast('state', state);
+    return send(res, 200, { public: board.public });
+  }
+
+  if (url.pathname === '/api/public/boards' && req.method === 'GET') {
+    return send(res, 200, { boards: (state?.boards || []).filter((b) => b.public).map((b) => ({ id: b.id, title: b.title, bg: b.bg, cards: b.lists.reduce((n, l) => n + l.cards.length, 0) })) });
   }
 
   if (url.pathname === '/api/plan' && req.method === 'GET') {
