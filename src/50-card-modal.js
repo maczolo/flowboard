@@ -191,6 +191,11 @@
                   : ''
               }
 
+              ${(card.embeds || []).length ? `<section>
+                <div class="section-title">${icon('link')} Embeds</div>
+                ${card.embeds.map((url, i) => `<div class="embed-wrap"><iframe src="${esc(url)}" loading="lazy" title="Embed ${i + 1}" allow="fullscreen; camera; microphone"></iframe><button class="btn danger sm" data-action="remove-embed" data-embed-index="${i}">Remove</button></div>`).join('')}
+              </section>` : ''}
+
               <section>
                 <div class="section-title">${icon('heart')} Votes & reactions</div>
                 <div class="vote-row">
@@ -322,6 +327,7 @@
               </button>
               <button class="side-btn" data-action="card-cover">${icon('image')} Cover</button>
               <button class="side-btn" data-action="card-attachment">${icon('paperclip')} Attachment</button>
+              <button class="side-btn" data-action="card-embed">${icon('link')} Embed link</button>
               <button class="side-btn" data-action="popout-card">${icon('link')} Pop out card</button>
               <button class="side-btn" data-action="focus-checklist">${icon('check-square')} Checklist</button>
               <button class="side-btn" data-action="card-time">${icon('clock')} Time ${cardTimeTotal(card) ? `· ${fmtDuration(cardTimeTotal(card))}` : ''}</button>

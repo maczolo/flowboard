@@ -238,6 +238,7 @@
       { label: 'Run triage agent', icon: 'alert', onSelect: () => runTriageAgent(board) },
       { label: 'Ask your board', icon: 'help', onSelect: () => openBoardQueryDialog(board) },
       { label: 'Weekly report', icon: 'activity', onSelect: () => openWeeklyReportDialog(board) },
+      { label: 'Leaderboard', icon: 'star', onSelect: () => openLeaderboardDialog(board) },
       { label: 'Dashboard', icon: 'grid', onSelect: () => openDashboardDialog(board) },
       { label: 'Saved queries', icon: 'search', onSelect: () => openSavedQueriesDialog(board) },
       { label: 'BI export (CSV)', icon: 'download', onSelect: () => exportBiCsv(board) },
@@ -1547,6 +1548,7 @@
        </select></div>
        <div class="popover-title" style="padding:8px 0 6px">Appearance</div>
        <label class="check-row"><input type="checkbox" data-setting-sr ${ui.screenReaderMode ? 'checked' : ''} /> Screen-reader friendly mode (larger text, stronger focus)</label>
+       <label class="check-row"><input type="checkbox" data-setting-ambient ${document.body.classList.contains('ambient') ? 'checked' : ''} /> Ambient background animation</label>
        <div class="field"><label for="accentColor">Accent colour</label><input id="accentColor" type="color" data-setting-accent value="${esc(theme.accent || '#5b5bd6')}" /></div>
        <div class="field"><label for="radiusRange">Corner radius: <span data-radius-label>${esc(theme.radius || 12)}px</span></label><input id="radiusRange" type="range" min="0" max="24" value="${esc(theme.radius || 12)}" data-setting-radius /></div>
        <div class="popover-title" style="padding:8px 0 6px">Retention</div>
@@ -1592,6 +1594,7 @@
                 accent: $('[data-setting-accent]', dialog).value,
                 radius: Number($('[data-setting-radius]', dialog).value),
                 screenReader: $('[data-setting-sr]', dialog).checked,
+                ambient: $('[data-setting-ambient]', dialog).checked,
               }));
               localStorage.setItem('flowboard.ai', JSON.stringify({
                 endpoint: $('[data-ai-endpoint]', dialog).value.trim(),
@@ -2022,11 +2025,46 @@
     };
   }
 
+  function normalizeImport(source, data) {
+    if (source === 'trello') return data;
+    if (source === 'jira') {
+      const statuses = [...new Set((data.issues || []).map((i) => i.fields?.status?.name || 'To do'))];
+      return {
+        name: data.name || 'Jira board',
+        lists: statuses.map((status) => ({
+          name: status,
+          cards: (data.issues || []).filter((i) => (i.fields?.status?.name || 'To do') === status).map((i) => ({
+            name: i.fields?.summary || i.key || 'Issue', desc: i.fields?.description || '', due: i.fields?.duedate || null,
+          })),
+        })),
+      };
+    }
+    if (source === 'asana') {
+      return {
+        name: data.name || 'Asana board',
+        lists: (data.sections || []).map((s) => ({
+          name: s.name || 'Section',
+          cards: (s.tasks || []).map((t) => ({ name: t.name || 'Task', desc: t.notes || '', due: t.due_on || null })),
+        })),
+      };
+    }
+    if (source === 'todoist') {
+      return {
+        name: data.name || 'Todoist board',
+        lists: [{ name: 'Tasks', cards: (data.items || []).map((i) => ({ name: i.content || 'Task', desc: '', due: i.due?.date || null })) }],
+      };
+    }
+    return data;
+  }
+
   function openTrelloImportDialog() {
     openDialog(
-      `<h2>Import from Trello</h2>
-       <p>Paste a Trello board JSON export, or choose the exported file.</p>
-       <div class="field"><label for="trelloJson">Trello JSON</label><textarea id="trelloJson" data-trello-json rows="6" placeholder='{"name":"Board","lists":[...]}'></textarea></div>
+      `<h2>Import a board</h2>
+       <p>Paste a JSON export, or choose the exported file.</p>
+       <div class="field"><label for="importSource">Source</label><select id="importSource" data-import-source>
+         <option value="trello">Trello</option><option value="jira">Jira</option><option value="asana">Asana</option><option value="todoist">Todoist</option>
+       </select></div>
+       <div class="field"><label for="trelloJson">JSON</label><textarea id="trelloJson" data-trello-json rows="6" placeholder='{"name":"Board","lists":[...]}'></textarea></div>
        <div class="dialog-actions">
          <button class="btn ghost" data-trello-file>${icon('folder')} Choose file</button>
          <button class="btn primary" data-trello-import>Import board</button>
@@ -2046,7 +2084,9 @@
           $('[data-trello-file]', dialog).addEventListener('click', () => input.click());
           $('[data-trello-import]', dialog).addEventListener('click', () => {
             try {
-              const data = JSON.parse($('[data-trello-json]', dialog).value);
+              const source = $('[data-import-source]', dialog).value;
+              const original = JSON.parse($('[data-trello-json]', dialog).value);
+              const data = normalizeImport(source, original);
               if (!Array.isArray(data.lists)) throw new Error('No lists');
               const board = trelloToBoard(data);
               state.boards.unshift(board);
@@ -2603,6 +2643,9 @@
       /* storage optional */
     }
     if (data.state && Array.isArray(data.state.boards)) applyExternalState(data.state);
+    fetch(`${url}/api/flags`).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (d?.flags) ui.flags = d.flags;
+    }).catch(() => {});
     connectEvents();
     render();
     toast(`Connected as ${data.user.name} (${data.user.role})`);
@@ -2877,6 +2920,24 @@
           });
         },
       }
+    );
+  }
+
+  /* ------------------------------ gamification ------------------------------ */
+  function openLeaderboardDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    board.gamification ||= { enabled: true, pointsPerCard: 10 };
+    const perMember = board.members.map((m) => {
+      const cards = board.lists.flatMap((l) => l.cards).filter((c) => !c.archived && (c.assignee === m.id || c.members.includes(m.id)));
+      const done = cards.filter((c) => (c.activity || []).some((a) => /done|complete/i.test(a.text)));
+      return { member: m, done: done.length, points: done.reduce((n, c) => n + (c.points || board.gamification.pointsPerCard), 0) };
+    }).sort((a, b) => b.points - a.points);
+    openDialog(
+      `<h2>Leaderboard</h2>
+       <p>Points from completed cards assigned to each member.</p>
+       <div class="template-list">${perMember.map((r, i) => `<div class="template-row"><span class="muted-count">#${i + 1}</span>${avatar(r.member, 28)}<span class="grow"><strong>${esc(r.member.name)}</strong><small>${r.done} completed</small></span><span class="muted-count">${r.points} pts</span></div>`).join('')}</div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`
     );
   }
 

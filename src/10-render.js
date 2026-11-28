@@ -302,6 +302,15 @@
     </div>`;
   }
 
+  function renderTv(board) {
+    const lists = visibleLists(board);
+    const list = lists[ui.tvList % Math.max(1, lists.length)];
+    return `<div class="tv-view">
+      <h1>${esc(board.title)} <small>${list ? esc(list.title) : 'No lists'}</small></h1>
+      <div class="tv-cards">${list ? visibleCards(list).slice(0, 12).map((c) => `<div class="tv-card"><strong>${esc(c.title)}</strong>${c.due ? `<span>${fmtDue(c.due)}</span>` : ''}${cardTimeTotal(c) ? `<span>${fmtDuration(cardTimeTotal(c))}</span>` : ''}</div>`).join('') : ''}</div>
+    </div>`;
+  }
+
   function renderBoard() {
     const board = activeBoard();
     const total = boardCardCount(board);
@@ -326,6 +335,7 @@
               <button class="btn glass sm ${ui.viewMode === 'calendar' ? 'active' : ''}" data-action="set-view" data-mode="calendar">${icon('calendar')}<span class="label">Calendar</span></button>
               <button class="btn glass sm ${ui.viewMode === 'table' ? 'active' : ''}" data-action="set-view" data-mode="table">${icon('align')}<span class="label">Table</span></button>
               <button class="btn glass sm ${ui.viewMode === 'timeline' ? 'active' : ''}" data-action="set-view" data-mode="timeline">${icon('activity')}<span class="label">Timeline</span></button>
+              <button class="btn glass sm ${ui.viewMode === 'tv' ? 'active' : ''}" data-action="set-view" data-mode="tv">${icon('image')}<span class="label">TV</span></button>
             </div>
             <div class="board-members" data-action="open-members" role="button" tabindex="0" title="Board members">${shownMembers}${extra}</div>
             <button class="btn glass sm" data-action="open-members">${icon('users')}<span class="label">Invite</span></button>
@@ -339,7 +349,7 @@
           </div>
         </div>
         <div id="filter-bar-slot">${filterChips(board)}</div>
-        <div class="board-canvas ${ui.viewMode === 'calendar' ? 'calendar-canvas' : ''} ${ui.viewMode === 'table' ? 'table-canvas' : ''} ${ui.viewMode === 'timeline' ? 'table-canvas' : ''}" id="canvas">
+        <div class="board-canvas ${ui.viewMode === 'calendar' ? 'calendar-canvas' : ''} ${ui.viewMode === 'table' ? 'table-canvas' : ''} ${ui.viewMode === 'timeline' ? 'table-canvas' : ''} ${ui.viewMode === 'tv' ? 'tv-canvas' : ''}" id="canvas">
           ${
             ui.viewMode === 'calendar'
               ? renderCalendar(board)
@@ -347,6 +357,8 @@
                 ? renderTable(board)
                 : ui.viewMode === 'timeline'
                   ? renderTimeline(board)
+                  : ui.viewMode === 'tv'
+                    ? renderTv(board)
                 : ui.swimlane
                   ? renderSwimlanes(board)
                   : `${visibleLists(board).map((l) => renderList(board, l)).join('')}

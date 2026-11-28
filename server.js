@@ -13,6 +13,14 @@ const vapid = process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY
 webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:admin@localhost', vapid.publicKey, vapid.privateKey);
 const pushSubscriptions = new Map();
 
+const metrics = { requests: 0, errors: 0, starts: {} };
+const featureFlags = Object.fromEntries(
+  (process.env.FEATURE_FLAGS || '').split(',').filter(Boolean).map((f) => {
+    const [name, value] = f.split('=');
+    return [name.trim(), value !== 'false'];
+  })
+);
+
 const uid = (prefix = 'id') => `${prefix}_${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`;
 
 const ROOT = __dirname;
@@ -128,6 +136,7 @@ function broadcastPresence() {
 }
 
 function send(res, code, body, type = 'application/json') {
+  if (code >= 400) metrics.errors++;
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
   res.end(Buffer.isBuffer(body) ? body : typeof body === 'string' ? body : JSON.stringify(body));
 }
@@ -156,6 +165,22 @@ function auth(req) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
+  metrics.requests++;
+  metrics.starts[url.pathname] = (metrics.starts[url.pathname] || 0) + 1;
+
+  if (url.pathname === '/metrics' && req.method === 'GET') {
+    return send(res, 200, [
+      '# HELP flowboard_requests_total Total API requests',
+      `# TYPE flowboard_requests_total counter`,
+      `flowboard_requests_total ${metrics.requests}`,
+      `flowboard_errors_total ${metrics.errors}`,
+      ...Object.entries(metrics.starts).map(([path, n]) => `flowboard_path_requests{path="${path}"} ${n}`),
+    ].join('\n'), 'text/plain');
+  }
+
+  if (url.pathname === '/api/flags' && req.method === 'GET') {
+    return send(res, 200, { flags: featureFlags });
+  }
 
   const allowlist = (process.env.IP_ALLOWLIST || '').split(',').map((s) => s.trim()).filter(Boolean);
   if (url.pathname.startsWith('/api/') && allowlist.length) {

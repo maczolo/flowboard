@@ -166,6 +166,14 @@
   );
   setInterval(() => { recordSnapshots(); runScheduledRules(); }, 60 * 60 * 1000);
   setInterval(() => {
+    if (ui.viewMode !== 'tv' || ui.view !== 'board') return;
+    const lists = visibleLists(activeBoard() || { lists: [] });
+    if (lists.length > 1) {
+      ui.tvList = (ui.tvList + 1) % lists.length;
+      render();
+    }
+  }, 15000);
+  setInterval(() => {
     const due = state.boards.some((b) => b.lists.some((l) => l.cards.some((c) => c.snoozedUntil && c.snoozedUntil <= Date.now())));
     if (due) render();
   }, 30000);

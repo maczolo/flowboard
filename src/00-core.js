@@ -864,6 +864,8 @@
       b.savedQueries ||= [];
       b.standups ||= [];
       b.whiteboard ||= {};
+      b.gamification ||= { enabled: false, pointsPerCard: 10 };
+      b.embeds ||= [];
       b.lists.forEach((l) => {
         l.cards ||= [];
         l.cards.forEach((c) => {
@@ -887,6 +889,7 @@
           c.sprintId ||= null;
           c.crdt ||= null;
           c.points ||= 0;
+          c.embeds ||= [];
         });
       });
     });
@@ -979,6 +982,8 @@
     presentation: false,
     online: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
     publicShare: false,
+    flags: {},
+    tvList: 0,
     conflicts: [],
     commentReply: null,
     screenReaderMode: false,
@@ -1248,6 +1253,7 @@
     root.style.setProperty('--radius', s.radius ? `${s.radius}px` : '');
     ui.screenReaderMode = !!s.screenReader;
     document.body.classList.toggle('sr-mode', ui.screenReaderMode);
+    document.body.classList.toggle('ambient', !!s.ambient);
   }
 
   async function aiComplete(prompt) {

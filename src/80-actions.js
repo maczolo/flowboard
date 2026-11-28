@@ -269,7 +269,7 @@
       }
 
       case 'set-view':
-        ui.viewMode = ['calendar', 'table', 'timeline'].includes(el.dataset.mode) ? el.dataset.mode : 'board';
+        ui.viewMode = ['calendar', 'table', 'timeline', 'tv'].includes(el.dataset.mode) ? el.dataset.mode : 'board';
         render();
         return true;
 
@@ -795,6 +795,43 @@
       case 'duplicate-card':
         duplicateCard();
         return true;
+
+      case 'card-embed': {
+        const ctx = modalContext();
+        if (!ctx) return true;
+        openDialog(
+          `<h2>Embed a link</h2>
+           <p>Figma, Zoom, Google Meet, YouTube, and other HTTPS pages can be embedded.</p>
+           <div class="field"><label for="embedUrl">URL</label><input id="embedUrl" data-embed-url placeholder="https://…" /></div>
+           <div class="dialog-actions"><button class="btn primary" data-save-embed>Embed</button></div>`,
+          {
+            onMount(dialog, close) {
+              $('[data-save-embed]', dialog).addEventListener('click', () => {
+                const url = $('[data-embed-url]', dialog).value.trim();
+                if (!/^https?:\/\//i.test(url)) return toast('Enter an http(s) URL.');
+                ctx.card.embeds ||= [];
+                ctx.card.embeds.push(url);
+                logCard(ctx.card, 'You embedded a link', 'link');
+                close();
+                save('Embed added');
+                render();
+                renderModal();
+              });
+            },
+          }
+        );
+        return true;
+      }
+
+      case 'remove-embed': {
+        const ctx = modalContext();
+        if (!ctx) return true;
+        ctx.card.embeds = (ctx.card.embeds || []).filter((_, i) => i !== Number(el.dataset.embedIndex));
+        save('Embed removed');
+        render();
+        renderModal();
+        return true;
+      }
 
       case 'popout-card': {
         const ctx = modalContext();
