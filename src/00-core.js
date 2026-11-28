@@ -842,6 +842,7 @@
   const STORAGE_KEY = 'flowboard.v2';
   const THEME_KEY = 'flowboard.theme';
   const LAST_BOARD_KEY = 'flowboard.lastBoard';
+  const SYNC_FLAG = 'flowboard.needsSync';
   const STATE_VERSION = 2;
 
   function normalizeState(data) {
@@ -903,6 +904,7 @@
           c.crdt ||= null;
           c.points ||= 0;
           c.embeds ||= [];
+          (c.attachments || []).forEach((a) => { if (a.syncPending == null) a.syncPending = false; });
         });
       });
     });
@@ -996,6 +998,7 @@
     online: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
     publicShare: false,
     flags: {},
+    pendingSync: false,
     tvList: 0,
     editingComment: null,
     conflicts: [],
@@ -1009,6 +1012,7 @@
 
   try {
     ui.theme = localStorage.getItem(THEME_KEY) || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    ui.pendingSync = localStorage.getItem(SYNC_FLAG) === '1';
     const lastBoard = localStorage.getItem(LAST_BOARD_KEY);
     if (lastBoard && state.boards.some((b) => b.id === lastBoard)) {
       ui.boardId = lastBoard;
@@ -1056,12 +1060,70 @@
         /* ignore */
       }
     }
-    if (ui.server.connected && ui.server.token && ui.server.user?.role !== 'viewer') {
+    if (!navigator.onLine) {
+      markDirty();
+    } else if (ui.server.connected && ui.server.token && ui.server.user?.role !== 'viewer') {
       fetch(`${ui.server.url}/api/state?token=${encodeURIComponent(ui.server.token)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ state: JSON.parse(json) }),
-      }).catch(() => {});
+      }).then((res) => {
+        if (res.ok) clearDirty();
+        else markDirty();
+      }).catch(() => markDirty());
+    }
+  }
+
+  function markDirty() {
+    if (ui.pendingSync) return;
+    ui.pendingSync = true;
+    try { localStorage.setItem(SYNC_FLAG, '1'); } catch (err) { /* ignore */ }
+    renderSyncBadge();
+  }
+
+  function clearDirty() {
+    if (!ui.pendingSync) return;
+    ui.pendingSync = false;
+    try { localStorage.removeItem(SYNC_FLAG); } catch (err) { /* ignore */ }
+    renderSyncBadge();
+  }
+
+  async function flushSync() {
+    if (!ui.server.connected || !ui.server.token || !navigator.onLine) return false;
+    try {
+      // Upload binary attachments first so metadata always has a backing blob.
+      for (const board of state.boards) {
+        for (const list of board.lists) {
+          for (const card of list.cards) {
+            for (const att of card.attachments || []) {
+              if (!att.syncPending && !ui.pendingSync) continue;
+              const blob = await idbGet(att.blobKey || att.id);
+              if (!blob) continue;
+              const put = await fetch(`${ui.server.url}/api/blobs/${encodeURIComponent(att.blobKey || att.id)}?token=${encodeURIComponent(ui.server.token)}`, {
+                method: 'PUT', headers: { 'Content-Type': att.type || 'application/octet-stream' }, body: blob,
+              });
+              if (put.ok) att.syncPending = false;
+            }
+          }
+        }
+      }
+      if (!ui.pendingSync) {
+        clearDirty();
+        return true;
+      }
+      const res = await fetch(`${ui.server.url}/api/state?token=${encodeURIComponent(ui.server.token)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ state }),
+      });
+      if (!res.ok) return false;
+      const remote = await fetch(`${ui.server.url}/api/state?token=${encodeURIComponent(ui.server.token)}`);
+      if (remote.ok) applyExternalState((await remote.json()).state);
+      clearDirty();
+      toast('Offline changes synced');
+      return true;
+    } catch (err) {
+      return false;
     }
   }
 
@@ -1183,7 +1245,14 @@
     if (!key) return '';
     if (blobUrls.has(key)) return blobUrls.get(key);
     try {
-      const blob = await idbGet(key);
+      let blob = await idbGet(key);
+      if (!blob && ui.server.connected && ui.server.token) {
+        const res = await fetch(`${ui.server.url}/api/blobs/${encodeURIComponent(key)}?token=${encodeURIComponent(ui.server.token)}`);
+        if (res.ok) {
+          blob = await res.blob();
+          await idbPut(key, blob);
+        }
+      }
       if (!blob) return '';
       const url = URL.createObjectURL(blob);
       blobUrls.set(key, url);

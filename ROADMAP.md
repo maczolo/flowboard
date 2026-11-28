@@ -51,6 +51,15 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Storage schema versioning and migrations (`normalizeState`)
 - [x] Progressive rendering for lists over 150 cards
 
+## Step 14 — Offline-first sync
+- [x] Dirty-state outbox flag persisted across reloads
+- [x] Sync queue flushes state and pending attachment blobs on reconnect
+- [x] Server blob upload/download endpoints; fresh devices fetch missing blobs
+- [x] Reconnect logic keeps saved server config and retries on `online`/SSE open
+- [x] Sync status badge + manual Sync now button
+- [x] Service worker caches Yjs and plugin assets for offline use
+- [x] `docs/OFFLINE.md` documents the flow
+
 ## Step 13 — Ecosystem & delight
 - [x] AI rule builder, text-to-cards, triage agent, board copilot
 - [x] Story points, velocity, what-if impact, SLA, backlog refinement

@@ -2580,6 +2580,8 @@
     ui.server.source?.close();
     const source = new EventSource(`${url}/api/events?token=${encodeURIComponent(token)}`);
     ui.server.source = source;
+    source.onerror = () => markDirty();
+    source.onopen = () => flushSync();
     source.addEventListener('state', (e) => {
       try {
         applyExternalState(JSON.parse(e.data));
@@ -2636,6 +2638,23 @@
     });
   }
 
+  async function reconnectServer() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('flowboard.server') || 'null');
+      if (!saved?.url || !saved?.token) return false;
+      const res = await fetch(`${saved.url}/api/state?token=${encodeURIComponent(saved.token)}`);
+      if (!res.ok) return false;
+      const data = await res.json();
+      Object.assign(ui.server, { url: saved.url, token: saved.token, user: saved.user, connected: true });
+      if (data.state) applyExternalState(data.state);
+      connectEvents();
+      render();
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
   async function loginToServer(url, name) {
     const res = await fetch(`${url}/api/login`, {
       method: 'POST',
@@ -2660,6 +2679,7 @@
     connectEvents();
     render();
     toast(`Connected as ${data.user.name} (${data.user.role})`);
+    flushSync();
   }
 
   function disconnectServer() {

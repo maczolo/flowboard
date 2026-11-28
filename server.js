@@ -29,6 +29,8 @@ const DATA_FILE = path.join(ROOT, 'server-data.json');
 const USERS_FILE = path.join(ROOT, 'server-users.json');
 const AUDIT_FILE = path.join(ROOT, 'server-audit.log');
 const EVENT_FILE = path.join(ROOT, 'server-events.log');
+const BLOB_DIR = path.join(ROOT, 'server-blobs');
+try { fs.mkdirSync(BLOB_DIR, { recursive: true }); } catch (err) { /* ignore */ }
 
 function audit(user, action, detail = '') {
   try {
@@ -137,7 +139,13 @@ function broadcastPresence() {
 
 function send(res, code, body, type = 'application/json') {
   if (code >= 400) metrics.errors++;
-  res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+  res.writeHead(code, {
+    'Content-Type': type,
+    'Cache-Control': 'no-store',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  });
   res.end(Buffer.isBuffer(body) ? body : typeof body === 'string' ? body : JSON.stringify(body));
 }
 
@@ -167,6 +175,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   metrics.requests++;
   metrics.starts[url.pathname] = (metrics.starts[url.pathname] || 0) + 1;
+  if (req.method === 'OPTIONS') return send(res, 204, '');
 
   if (url.pathname === '/metrics' && req.method === 'GET') {
     return send(res, 200, [
@@ -245,6 +254,27 @@ const server = http.createServer(async (req, res) => {
         { id: 'audit', name: 'Audit sink', url: 'https://your-siem.example/flowboard', events: ['card.updated', 'comment.added'] },
       ],
     });
+  }
+
+  const blobMatch = url.pathname.match(/^\/api\/blobs\/([^/]+)$/);
+  if (blobMatch) {
+    const { user } = auth(req);
+    if (!user) return send(res, 401, { error: 'Login required' });
+    const file = path.join(BLOB_DIR, blobMatch[1].replace(/[^a-zA-Z0-9_-]/g, ''));
+    if (req.method === 'PUT') {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      fs.writeFileSync(file, Buffer.concat(chunks));
+      return send(res, 200, { ok: true });
+    }
+    if (req.method === 'GET') {
+      try {
+        const data = fs.readFileSync(file);
+        return send(res, 200, data, 'application/octet-stream');
+      } catch (err) {
+        return send(res, 404, { error: 'Blob not found' });
+      }
+    }
   }
 
   if (url.pathname === '/api/plan' && req.method === 'GET') {

@@ -9,7 +9,7 @@ open index.html      # macOS
 # or just double-click index.html in your file manager
 ```
 
-Everything is stored in your browser's `localStorage`, so your boards are there the next time you open the same file in the same browser.
+Everything is stored in your browser's `localStorage`, so your boards are there the next time you open the same file in the same browser. The app is fully offline-first: edits queue locally, attachments stay in IndexedDB, and the service worker caches the app shell. When connectivity returns (or you press Sync now), pending changes and blobs flush to the optional server and reconcile via card-level merging. See `docs/OFFLINE.md`.
 
 ## Features
 

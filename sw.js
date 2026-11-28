@@ -7,6 +7,8 @@ const ASSETS = [
   './styles.css',
   './icon.svg',
   './manifest.webmanifest',
+  './vendor/yjs.js',
+  './plugins/example.js',
   './src/00-core.js',
   './src/10-render.js',
   './src/20-ui.js',

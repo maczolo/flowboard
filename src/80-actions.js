@@ -340,6 +340,12 @@
         openLabelsDialog();
         return true;
 
+      case 'sync-now':
+        flushSync().then((ok) => {
+          if (!ok) toast('Still offline — changes will sync later.');
+        });
+        return true;
+
       case 'connect-server':
         openConnectDialog();
         return true;

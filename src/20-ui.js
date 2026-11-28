@@ -51,6 +51,14 @@
     $('[data-sel-count]', bar).textContent = ui.selection.size;
   }
 
+  /* ------------------------------ sync status ------------------------------ */
+  function renderSyncBadge() {
+    const badge = $('#sync-badge');
+    if (badge) badge.textContent = ui.pendingSync ? 'Sync pending' : 'Synced';
+    const btn = $('[data-action="sync-now"]');
+    if (btn) btn.hidden = !ui.pendingSync;
+  }
+
   /* ------------------------------ collaboration indicators ------------------------------ */
   function renderCollabIndicators() {
     $$('.collab-indicator').forEach((el) => el.remove());

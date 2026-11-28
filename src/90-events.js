@@ -300,12 +300,15 @@
   window.addEventListener('online', () => {
     ui.online = true;
     render();
-    toast('Back online');
+    toast('Back online — syncing changes');
+    if (ui.server.token && !ui.server.connected) reconnectServer();
+    flushSync();
   });
   window.addEventListener('offline', () => {
     ui.online = false;
+    markDirty();
     render();
-    toast('Offline — changes are saved locally');
+    toast('Offline — changes are saved locally and will sync later');
   });
 
   /* ------------------------------ multi-tab sync ------------------------------ */
@@ -423,9 +426,12 @@
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error('stale token'))))
         .then((data) => {
           if (data.state) applyExternalState(data.state);
-          else disconnectServer();
+          else ui.server.connected = false;
         })
-        .catch(() => disconnectServer());
+        .catch(() => {
+          // Keep the saved connection for the next online event.
+          ui.server.connected = false;
+        });
     }
   } catch (err) {
     /* ignore saved connection errors */

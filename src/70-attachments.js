@@ -37,6 +37,7 @@
           card.attachments.push({
             id: key,
             blobKey: key,
+            syncPending: true,
             name: file.name,
             size: file.size,
             type: file.type || 'application/octet-stream',
@@ -51,6 +52,7 @@
         card.updatedAt = Date.now();
         logCard(card, `You added ${added} attachment${added === 1 ? '' : 's'}`, 'paperclip');
         logActivity(board, `You added ${added} attachment${added === 1 ? '' : 's'} to “${card.title}”`, 'paperclip');
+        markDirty();
         save();
         render();
         renderModal();
