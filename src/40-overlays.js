@@ -796,7 +796,7 @@
     if (!Array.isArray(board.rules)) board.rules = [];
     openDialog(
       `<h2>Automation rules</h2>
-       <p>When a trigger happens to a card, an action is applied automatically.</p>
+       <p>When a trigger happens to a card, an action is applied automatically. Scheduled rules run while Flowboard is open.</p>
        <div class="template-list" data-rule-list></div>
        <div class="field"><label for="ruleName">Name</label><input id="ruleName" data-rule-name placeholder="e.g. Archive on completion" maxlength="50" /></div>
        <div class="field"><label for="ruleTrigger">When</label>
@@ -804,6 +804,7 @@
            <option value="created">A card is created in…</option>
            <option value="moved">A card is moved to…</option>
            <option value="label">A label is added…</option>
+           <option value="schedule">On a schedule (every…)</option>
          </select>
        </div>
        <div class="field"><label for="ruleTarget">Target</label><select id="ruleTarget" data-rule-target></select></div>
@@ -814,10 +815,12 @@
            <option value="due-done">Mark due date complete</option>
            <option value="archive">Archive the card</option>
            <option value="due-offset">Set due date in N days</option>
+           <option value="create-card">Create a card</option>
          </select>
        </div>
        <div class="field" data-rule-action-wrap><label for="ruleActionTarget">Action target</label><select id="ruleActionTarget" data-rule-action-target></select></div>
        <div class="field" data-rule-value-wrap hidden><label for="ruleValue">Days</label><input id="ruleValue" data-rule-value type="number" value="3" min="0" max="365" /></div>
+       <div class="field" data-rule-title-wrap hidden><label for="ruleTitle">New card title</label><input id="ruleTitle" data-rule-title placeholder="e.g. Weekly review" maxlength="120" /></div>
        <div class="dialog-actions">
          <button class="btn ghost" data-add-rule>${icon('plus')} Add rule</button>
          <button class="btn primary" data-close>Done</button>
@@ -831,15 +834,23 @@
           const actionTarget = $('[data-rule-action-target]', dialog);
           const actionWrap = $('[data-rule-action-wrap]', dialog);
           const valueWrap = $('[data-rule-value-wrap]', dialog);
+          const titleWrap = $('[data-rule-title-wrap]', dialog);
           const fill = (el, items) => {
             el.innerHTML = items.map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join('');
           };
-          const syncTrigger = () =>
-            fill(target, trigger.value === 'label' ? board.labels.map((l) => [l.id, l.name]) : board.lists.map((l) => [l.id, l.title]));
+          const weekdays = Array.from({ length: 7 }, (_, i) => {
+            const name = new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: 'long' }).toLowerCase();
+            return [name, name.charAt(0).toUpperCase() + name.slice(1)];
+          });
+          const syncTrigger = () => {
+            if (trigger.value === 'schedule') fill(target, weekdays);
+            else fill(target, trigger.value === 'label' ? board.labels.map((l) => [l.id, l.name]) : board.lists.map((l) => [l.id, l.title]));
+          };
           const syncAction = () => {
-            const needsTarget = action.value === 'label' || action.value === 'move';
+            const needsTarget = ['label', 'move', 'create-card'].includes(action.value);
             actionWrap.hidden = !needsTarget;
             valueWrap.hidden = action.value !== 'due-offset';
+            titleWrap.hidden = action.value !== 'create-card';
             if (needsTarget) fill(actionTarget, action.value === 'label' ? board.labels.map((l) => [l.id, l.name]) : board.lists.map((l) => [l.id, l.title]));
           };
           trigger.addEventListener('change', syncTrigger);
@@ -850,11 +861,15 @@
           const host = $('[data-rule-list]', dialog);
           const paint = () => {
             const describe = (rule) => {
-              const trig = { created: 'Card created in', moved: 'Card moved to', label: 'Label added' }[rule.trigger];
-              const src = [...board.lists, ...board.labels].find((x) => x.id === rule.targetId);
-              const act = { label: 'add label', move: 'move to', 'due-done': 'mark due complete', archive: 'archive', 'due-offset': `set due in ${rule.value} days` }[rule.action];
+              const trig = { created: 'Card created in', moved: 'Card moved to', label: 'Label added', schedule: 'Every' }[rule.trigger] || rule.trigger;
+              const src = rule.trigger === 'schedule'
+                ? (rule.targetId ? rule.targetId.charAt(0).toUpperCase() + rule.targetId.slice(1) : '?')
+                : ([...board.lists, ...board.labels].find((x) => x.id === rule.targetId)?.title || [...board.lists, ...board.labels].find((x) => x.id === rule.targetId)?.name || '?');
+              const act = { label: 'add label', move: 'move to', 'due-done': 'mark due complete', archive: 'archive', 'due-offset': `set due in ${rule.value} days`, 'create-card': 'create card' }[rule.action] || rule.action;
               const dst = [...board.lists, ...board.labels].find((x) => x.id === rule.actionId);
-              return `${trig} ${src?.title || src?.name || '?'} → ${act}${dst ? ` ${dst.title || dst.name}` : ''}`;
+              const detail = rule.action === 'create-card' ? ` “${rule.value}”` : dst ? ` ${dst.title || dst.name}` : '';
+              const last = rule.trigger === 'schedule' && rule.lastRun ? ` · last run ${rule.lastRun}` : '';
+              return `${trig} ${src} → ${act}${detail}${last}`;
             };
             host.innerHTML =
               board.rules
@@ -876,6 +891,10 @@
           $('[data-add-rule]', dialog).addEventListener('click', () => {
             const name = $('[data-rule-name]', dialog).value.trim();
             if (!name) return $('[data-rule-name]', dialog).focus();
+            if (trigger.value === 'schedule' && action.value !== 'create-card') {
+              return toast('Scheduled rules can only create cards.');
+            }
+            const creating = action.value === 'create-card';
             const rule = {
               id: uid('rule'),
               name,
@@ -883,12 +902,15 @@
               targetId: target.value,
               action: action.value,
               actionId: actionWrap.hidden ? '' : actionTarget.value,
-              value: Number($('[data-rule-value]', dialog).value || 0),
+              value: creating
+                ? $('[data-rule-title]', dialog).value.trim() || 'Scheduled card'
+                : Number($('[data-rule-value]', dialog).value || 0),
             };
             board.rules.push(rule);
             save('Automation rule added');
             render();
             $('[data-rule-name]', dialog).value = '';
+            if (creating) $('[data-rule-title]', dialog).value = '';
             paint();
           });
         },

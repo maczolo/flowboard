@@ -1527,7 +1527,7 @@
       (board.rules || []).forEach((rule) => {
         if (rule.trigger !== 'schedule' || rule.lastRun === today) return;
         if (String(rule.targetId).toLowerCase() !== weekday) return;
-        runRules(board, { type: 'scheduled' });
+        runRules(board, { type: 'scheduled', ruleId: rule.id });
         rule.lastRun = today;
         changed = true;
       });
@@ -1629,10 +1629,10 @@
         (rule.trigger === 'created' && event.type === 'card-created' && event.list?.id === rule.targetId) ||
         (rule.trigger === 'moved' && event.type === 'card-moved' && event.to?.id === rule.targetId) ||
         (rule.trigger === 'label' && event.type === 'label-added' && event.label?.id === rule.targetId) ||
-        (rule.trigger === 'schedule' && event.type === 'scheduled');
+        (rule.trigger === 'schedule' && event.type === 'scheduled' && (!event.ruleId || rule.id === event.ruleId));
       if (!matches) return;
       const card = event.card;
-      if (!card && rule.trigger !== 'schedule') return;
+      if (!card && rule.action !== 'create-card') return;
       switch (rule.action) {
         case 'label': {
           const label = board.labels.find((l) => l.id === rule.actionId);

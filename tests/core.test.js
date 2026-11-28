@@ -243,3 +243,18 @@ test('retargetCard remaps board-scoped data when sending a card to another board
   assert.equal(moved.id, card.id);
   assert.equal(moved.checklist[0].id, 'chk1');
 });
+
+test('scheduled rules run only the rule that is due', () => {
+  const board = makeBoard([]);
+  board.rules = [
+    { id: 'r1', trigger: 'schedule', targetId: 'monday', action: 'create-card', actionId: 'l1', value: 'Weekly review' },
+    { id: 'r2', trigger: 'schedule', targetId: 'tuesday', action: 'create-card', actionId: 'l1', value: 'Other' },
+  ];
+  api.runRules(board, { type: 'scheduled', ruleId: 'r1' });
+  assert.equal(board.lists[0].cards.length, 1);
+  assert.equal(board.lists[0].cards[0].title, 'Weekly review');
+
+  board.rules = [{ id: 'r3', trigger: 'schedule', targetId: 'monday', action: 'archive' }];
+  api.runRules(board, { type: 'scheduled', ruleId: 'r3' });
+  assert.equal(board.lists[0].cards.length, 1, 'card actions are skipped without a card');
+});

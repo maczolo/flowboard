@@ -39,6 +39,7 @@ Everything is stored in your browser's `localStorage`, so your boards are there 
 - **Ecosystem** — plugins, custom dashboards, saved queries, BI export, sprints/velocity, SLA, story points, whiteboard, standups, leaderboard, TV/ambient modes, and Jira/Asana/Todoist migration.
 - **Platform extras** — template marketplace, plans, referrals, public boards, voice input, AI commands/digests, approval chains, incident mode, polls, QR codes, focus dock, backups, DR drills, session control and compliance exports.
 - **Card handoff** — send a card to another board (move or copy) with label/member matching, promote checklist items into cards, and archive/restore whole boards.
+- **Scheduled automation** — weekly rules that create cards automatically, with last-run tracking and a manual engine that also runs at startup.
 - **Members** — add/remove board members and assign them to cards.
 - **Theme** — light/dark toggle, persisted across reloads.
 - **Multi-tab sync** — changes propagate to other open tabs via `BroadcastChannel` and `storage` events.
