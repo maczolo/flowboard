@@ -196,6 +196,7 @@
        <label class="check-row"><input type="checkbox" data-due-remind ${card.remind ? 'checked' : ''} /> Remind me before due</label>
        <div class="popover-actions">
          <button class="btn primary sm" data-due-save>Save</button>
+         <button class="btn ghost sm" data-due-suggest>Suggest date</button>
          <button class="btn ghost sm" data-due-remove>Remove</button>
        </div>`,
       {
@@ -204,6 +205,14 @@
           const done = $('[data-due-done]', pop);
           input.addEventListener('change', () => {
             done.disabled = !input.value;
+          });
+          $('[data-due-suggest]', pop).addEventListener('click', async () => {
+            toast('Predicting…');
+            const ai = await aiComplete(`Card: ${card.title}\nBoard: ${board.title}\nCurrent due: ${card.due ? toISODate(card.due) : 'none'}\nSuggest a realistic due date (YYYY-MM-DD) based on typical cycles.`);
+            const match = ai?.match(/\d{4}-\d{2}-\d{2}/);
+            const stamp = match ? new Date(`${match[0]}T12:00:00`).getTime() : predictDue(board, card);
+            input.value = toISODate(stamp);
+            toast(`Suggested ${toISODate(stamp)}`);
           });
           $('[data-due-save]', pop).addEventListener('click', () => {
             if (!input.value) {

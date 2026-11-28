@@ -1360,6 +1360,15 @@
     }
   }
 
+  function predictDue(board, card) {
+    const done = board.lists.flatMap((l) => l.cards).flatMap((c) => (c.activity || []).filter((a) => /done|complete/i.test(a.text)).map((a) => ({
+      days: Math.max(0, (a.ts - (c.createdAt || a.ts)) / DAY),
+    }))).filter((d) => d.days > 0 && d.days < 90);
+    const avg = done.length ? done.reduce((n, d) => n + d.days, 0) / done.length : 7;
+    const days = Math.max(1, Math.round(avg));
+    return startOfDay(Date.now() + days * DAY) + 12 * 3600000;
+  }
+
   function cardRisk(board, card) {
     let score = 0;
     const reasons = [];

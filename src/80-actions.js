@@ -750,6 +750,28 @@
         return true;
       }
 
+      case 'voice-card': {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) return toast('Voice input is not supported in this browser.');
+        const recognition = new SR();
+        recognition.lang = navigator.language || 'en-US';
+        recognition.interimResults = false;
+        recognition.onstart = () => toast('Listening…');
+        recognition.onresult = (event) => {
+          const transcript = event.results[0][0].transcript;
+          const composer = $('.composer');
+          const ta = composer && $('textarea', composer);
+          if (ta) {
+            ta.value = transcript;
+            autosize(ta, 200);
+            ta.focus();
+          }
+        };
+        recognition.onerror = () => toast('Could not hear you — try again.');
+        recognition.start();
+        return true;
+      }
+
       case 'card-sprint':
         openSprintPicker(el);
         return true;

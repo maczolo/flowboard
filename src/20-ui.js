@@ -299,6 +299,7 @@
         <div class="composer-actions">
           <button class="btn primary sm" data-action="commit-card" data-list-id="${listId}">Add card</button>
           <button class="btn ghost sm" data-action="use-template" data-list-id="${listId}">${icon('copy')} Template</button>
+          <button class="btn ghost sm" data-action="voice-card" data-list-id="${listId}" title="Dictate a card">${icon('message')} Voice</button>
           <button class="icon-btn small" data-action="cancel-composer" aria-label="Cancel">${icon('x')}</button>
         </div>
       </div>`;

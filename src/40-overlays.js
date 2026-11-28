@@ -1049,6 +1049,55 @@
     );
   }
 
+  /* ------------------------------ natural language commands ------------------------------ */
+  function runNaturalCommand(text) {
+    const board = activeBoard();
+    if (!board) return toast('Open a board first.');
+    const q = String(text || '').toLowerCase();
+    let targetList = board.lists.find((l) => q.includes(l.title.toLowerCase()));
+    const cards = queryBoard(board, targetList ? text.replace(new RegExp(targetList.title, 'i'), '') : text);
+    const label = board.labels.find((l) => q.includes(l.name.toLowerCase()));
+    const member = board.members.find((m) => q.includes(m.name.toLowerCase()));
+    if (/move/.test(q) && targetList && cards.length) {
+      cards.forEach((c) => {
+        const from = board.lists.find((l) => l.cards.includes(c));
+        if (from === targetList) return;
+        from.cards = from.cards.filter((x) => x.id !== c.id);
+        targetList.cards.push(c);
+        logCard(c, `Natural command moved this card to ${targetList.title}`, 'move');
+      });
+      save(`Moved ${cards.length} cards to ${targetList.title}`);
+      render();
+      return toast(`Moved ${cards.length} cards to ${targetList.title}`);
+    }
+    if (/label/.test(q) && label && cards.length) {
+      cards.forEach((c) => {
+        if (!c.labels.includes(label.id)) c.labels.push(label.id);
+        logCard(c, `Natural command added label “${label.name}”`, 'tag');
+      });
+      save(`Labeled ${cards.length} cards`);
+      render();
+      return toast(`Labeled ${cards.length} cards`);
+    }
+    if (/(assign|assignee)/.test(q) && member && cards.length) {
+      cards.forEach((c) => {
+        c.assignee = member.id;
+        if (!c.members.includes(member.id)) c.members.push(member.id);
+        logCard(c, `Natural command assigned ${member.name}`, 'user');
+      });
+      save(`Assigned ${cards.length} cards to ${member.name}`);
+      render();
+      return toast(`Assigned ${cards.length} cards to ${member.name}`);
+    }
+    if (/archive/.test(q) && cards.length) {
+      cards.forEach((c) => { c.archived = true; logCard(c, 'Natural command archived this card', 'archive'); });
+      save(`Archived ${cards.length} cards`);
+      render();
+      return toast(`Archived ${cards.length} cards`);
+    }
+    toast(`I found ${cards.length} matching card(s), but could not parse an action.`);
+  }
+
   /* ------------------------------ AI assistant actions ------------------------------ */
   function openNlRuleDialog(targetBoard) {
     const board = targetBoard || activeBoard();
@@ -1481,9 +1530,28 @@
              <button class="btn sm" data-keep-mine="${c.cardId}">Keep mine</button>
              <button class="btn sm" data-use-theirs="${c.cardId}">Use theirs</button></div>`).join('')}
          </div>
-         <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+         <div class="dialog-actions"><button class="btn ghost" data-ai-merge>AI merge all</button><button class="btn primary" data-close>Done</button></div>`,
         {
           onMount(dialog) {
+            $('[data-ai-merge]', dialog).addEventListener('click', async () => {
+              toast('Asking AI to merge…');
+              for (const conflict of [...ui.conflicts]) {
+                const merged = await aiComplete(`Merge these two card descriptions into one coherent version:\nMINE:\n${conflict.local.desc || ''}\n\nTHEIRS:\n${conflict.remote.desc || ''}`);
+                if (!merged) continue;
+                const board = state.boards.find((b) => b.id === conflict.boardId);
+                const list = board?.lists.find((l) => l.cards.some((c) => c.id === conflict.cardId));
+                const card = list?.cards.find((c) => c.id === conflict.cardId);
+                if (card) {
+                  card.desc = merged;
+                  logCard(card, 'AI merged conflicting descriptions', 'activity');
+                }
+                ui.conflicts = ui.conflicts.filter((c) => c.cardId !== conflict.cardId);
+              }
+              save('AI merged conflicts');
+              render();
+              $('[data-close]', dialog)?.click();
+              toast('AI merge complete');
+            });
             const resolve = (id, chooseRemote) => {
               const conflict = ui.conflicts.find((c) => c.cardId === id);
               if (!conflict) return;
@@ -2681,13 +2749,16 @@
                     (c, i) => `<button class="cmd-item ${i === active ? 'active' : ''}" data-cmd="${commands.indexOf(c)}">${icon(c.icon)}<span>${esc(c.label)}</span></button>`
                   )
                   .join('')
-              : '<p class="empty-note">No matching command.</p>';
+              : input.value.trim()
+                ? `<button class="cmd-item active" data-cmd="natural"><span class="icon">${icon('activity')}</span><span>Run: ${esc(input.value.trim())}</span></button>`
+                : '<p class="empty-note">Type a command or a sentence like “move overdue cards to Review”.</p>';
             list.querySelector('.cmd-item.active')?.scrollIntoView({ block: 'nearest' });
           };
           const run = (index) => {
-            const command = commands[index];
+            const text = input.value.trim();
             close();
-            command?.run();
+            if (index === 'natural') runNaturalCommand(text);
+            else commands[index]?.run();
           };
           const filter = () => {
             const q = input.value.trim().toLowerCase();
@@ -2707,12 +2778,12 @@
               paint();
             } else if (e.key === 'Enter') {
               e.preventDefault();
-              run(shown.length ? commands.indexOf(shown[active]) : -1);
+              run(shown.length ? commands.indexOf(shown[active]) : 'natural');
             }
           });
           list.addEventListener('click', (e) => {
             const btn = e.target.closest('[data-cmd]');
-            if (btn) run(Number(btn.dataset.cmd));
+            if (btn) run(btn.dataset.cmd === 'natural' ? 'natural' : Number(btn.dataset.cmd));
           });
           paint();
           input.focus();
@@ -3337,9 +3408,26 @@
        <div class="field"><label>Next</label><textarea data-standup-next rows="2"></textarea></div>
        <div class="field"><label>Blockers</label><textarea data-standup-blocked rows="2"></textarea></div>
        <div class="field"><label>History</label><div class="template-list">${board.standups.slice(-10).reverse().map((s) => `<div class="template-row"><span class="grow"><strong>${esc(s.author)} · ${esc(fmtDue(s.ts))}</strong><small>${esc(s.done)} · ${esc(s.next)}${s.blocked ? ` · blocked: ${esc(s.blocked)}` : ''}</small></span></div>`).join('') || '<span class="empty-note">No standups yet.</span>'}</div></div>
-       <div class="dialog-actions"><button class="btn primary" data-post-standup>Post standup</button></div>`,
+       <div class="dialog-actions"><button class="btn ghost" data-summarize-standup>${icon('activity')} AI digest</button><button class="btn primary" data-post-standup>Post standup</button></div>`,
       {
         onMount(dialog) {
+          $('[data-summarize-standup]', dialog).addEventListener('click', async () => {
+            const recent = board.standups.slice(-5);
+            const source = recent.map((s) => `${s.author}: done ${s.done}; next ${s.next}; blocked ${s.blocked || 'none'}`).join('\n');
+            const summary = await aiComplete(`Summarize these standups into a short team status update:\n${source}`) || `Standup summary: ${recent.length} updates. Blockers: ${recent.filter((s) => s.blocked).map((s) => s.blocked).join('; ') || 'none'}.`;
+            const list = visibleLists(board)[0];
+            if (!list) return toast('Add a list first.');
+            const now = Date.now();
+            list.cards.push({
+              id: uid('c'), title: 'Standup digest', desc: summary, labels: [], due: null, dueDone: false, members: [],
+              checklist: [], comments: [], attachments: [], activity: [], fieldValues: {}, time: { estimate: 0, entries: [] },
+              links: [], votes: [], reactions: {}, approvals: [], parentId: null, sprintId: null, snoozedUntil: null,
+              crdt: null, cover: null, createdAt: now, updatedAt: now,
+            });
+            save('Standup digest created');
+            render();
+            toast('Digest created as a card');
+          });
           $('[data-post-standup]', dialog).addEventListener('click', () => {
             board.standups.push({
               id: uid('standup'), ts: Date.now(), author: ui.server.user?.name || 'You',
@@ -3610,7 +3698,7 @@
        <div class="field"><label>Card</label><select data-impact-card>${cards.map((c) => `<option value="${c.id}">${esc(c.title)}</option>`).join('')}</select></div>
        <div class="field"><label>Slip (days)</label><input type="number" data-impact-days value="3" min="1" max="90" /></div>
        <p class="empty-note" data-impact-result>Select a card to preview impact.</p>
-       <div class="dialog-actions"><button class="btn ghost" data-apply-impact>Apply shift</button><button class="btn primary" data-close>Done</button></div>`,
+       <div class="dialog-actions"><button class="btn ghost" data-apply-impact>Apply shift</button><button class="btn ghost" data-smart-plan>Smart plan</button><button class="btn primary" data-close>Done</button></div>`,
       {
         onMount(dialog) {
           const select = $('[data-impact-card]', dialog);
@@ -3625,6 +3713,22 @@
           };
           select.addEventListener('change', preview);
           preview();
+          $('[data-smart-plan]', dialog).addEventListener('click', async () => {
+            const list = affected();
+            if (!list.length) return toast('Nothing to reschedule.');
+            const suggestion = await aiComplete(`Suggest realistic sequential due dates (YYYY-MM-DD) for these dependent cards starting today: ${list.map((c) => c.title).join(', ')}`);
+            const dates = suggestion?.match(/\d{4}-\d{2}-\d{2}/g) || [];
+            list.forEach((c, i) => {
+              const stamp = dates[i] ? new Date(`${dates[i]}T12:00:00`).getTime() : Date.now() + (i + 1) * 3 * DAY;
+              if (c.due !== stamp) {
+                c.due = stamp;
+                logCard(c, 'Smart plan set a new due date', 'calendar');
+              }
+            });
+            save('Smart plan applied');
+            render();
+            toast('Smart plan applied');
+          });
           $('[data-apply-impact]', dialog).addEventListener('click', () => {
             const days = Math.max(1, Number($('[data-impact-days]', dialog).value) || 3);
             affected().forEach((c) => {
