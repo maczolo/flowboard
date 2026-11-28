@@ -3,6 +3,7 @@ node_modules/
 coverage/
 playwright-report/
 test-results/
+build-ts/
 *.log
 server-data.json
 server-users.json

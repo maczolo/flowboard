@@ -44,12 +44,19 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 
 ## Step 5 — Engineering quality
 - [x] Split `app.js` into modules (done in Step 0)
-- [x] Editor typings via `types.d.ts` + `jsconfig.json` (no build step; full TS migration documented in `docs/TYPESCRIPT.md`)
+- [x] TypeScript typings + `npm run build:ts` compiles `ts/cli.ts` to `cli.js`; browser scripts remain zero-build JS
 - [x] Unit tests for pure logic (`node --test`, no dependencies)
 - [x] Playwright E2E smoke tests (`npm run test:e2e`)
 - [x] Lighthouse accessibility pass (100/100; fixed accessible-name mismatches)
 - [x] Storage schema versioning and migrations (`normalizeState`)
 - [x] Progressive rendering for lists over 150 cards
+
+## Step 12 — Remaining gaps closed
+- [x] Yjs CRDT co-editing for card descriptions (vendored IIFE, Y.Text diff sync across tabs/server)
+- [x] LDAP login scaffold (`/api/sso/ldap`, env-configured)
+- [x] Web Push with VAPID keys and service-worker push handler
+- [x] Stripe-style billing webhook with signature verification and seat gating
+- [x] TypeScript build for the CLI (`ts/cli.ts` → `cli.js`)
 
 ## Step 11 — Production quality
 - [x] Incremental list rendering (150-card pages loaded on demand)
@@ -66,7 +73,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Custom accent/radius themes and minimal i18n (EN/ES/FR)
 - [x] Server hardening: persisted users, expiring invites, rate limits, board roles, backup/restore
 - [x] Public read-only board links
-- [x] System notifications via service worker `showNotification` (while the app is open; external push service not configured); focus/typing presence indicators
+- [x] System notifications via service worker + Web Push/VAPID (`/api/push/*`, subscribe in Settings); focus/typing presence indicators
 - [x] Offline conflict review UI (keep mine / use theirs)
 - [x] Capacitor config and native integration guide
 

@@ -1,6 +1,6 @@
-# Types without a build step
+# Types and the optional TS build
 
-Flowboard is deliberately zero-build and `file://`-friendly, so the source stays plain JavaScript loaded as classic scripts. `types.d.ts` documents the state model and the shared globals for editors (VS Code reads `jsconfig.json` automatically); it is not loaded by the browser.
+The browser app stays zero-build and `file://`-friendly: `src/*.js` are classic scripts, and `types.d.ts` documents the state model and shared globals for editors. The Node-side CLI has a real TypeScript source at `ts/cli.ts`; `npm run build:ts` compiles it to `cli.js`, while `npm run typecheck` validates the whole repo.
 
 ## What is typed
 - `AppState`, `FlowBoard`, `FlowList`, `FlowCard` and all nested models (labels, members, checklist items, comments, attachments, fields, rules, templates)

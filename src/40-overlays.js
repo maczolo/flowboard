@@ -1366,6 +1366,7 @@
     openDialog(
       `<h2>Settings</h2>
        <p>Appearance and AI are stored only in this browser.</p>
+       ${ui.server.connected ? '<p class="connected-note" data-plan-badge>Plan: loading…</p>' : ''}
        <div class="field"><label for="langSelect">Language</label><select id="langSelect" data-language>
          <option value="en" ${currentLang === 'en' ? 'selected' : ''}>English</option>
          <option value="es" ${currentLang === 'es' ? 'selected' : ''}>Español</option>
@@ -1383,10 +1384,21 @@
        <div class="field"><label for="aiModel">Model</label><input id="aiModel" data-ai-model value="${esc(ai.model || 'gpt-4o-mini')}" /></div>
        <div class="field"><label for="aiKey">API key</label><input id="aiKey" type="password" data-ai-key value="${esc(ai.key || '')}" placeholder="sk-..." /></div>
        <p class="empty-note">Leave the key empty to use the built-in offline suggestions.</p>
-       <div class="dialog-actions"><button class="btn ghost" data-reset-settings>Reset</button><button class="btn primary" data-save-settings>Save</button></div>`,
+       <div class="dialog-actions">
+         <button class="btn ghost" data-enable-push>${icon('bell')} Enable push</button>
+         <button class="btn ghost" data-reset-settings>Reset</button>
+         <button class="btn primary" data-save-settings>Save</button>
+       </div>`,
       {
         onMount(dialog, close) {
           if (ui.server.connected) {
+            fetch(`${ui.server.url}/api/plan?token=${encodeURIComponent(ui.server.token)}`)
+              .then((r) => (r.ok ? r.json() : null))
+              .then((data) => {
+                const badge = $('[data-plan-badge]', dialog);
+                if (data && badge) badge.textContent = `Plan: ${data.plan} · ${data.seats} seats`;
+              })
+              .catch(() => {});
             fetch(`${ui.server.url}/api/retention?token=${encodeURIComponent(ui.server.token)}`)
               .then((r) => (r.ok ? r.json() : null))
               .then((data) => {
@@ -1427,6 +1439,25 @@
             }
             close();
             toast('Settings saved');
+          });
+          $('[data-enable-push]', dialog).addEventListener('click', async () => {
+            if (!ui.server.connected) return toast('Connect to the shared workspace first.');
+            try {
+              if (typeof Notification === 'undefined' || Notification.permission === 'denied') return toast('Notifications are blocked.');
+              if (Notification.permission === 'default') await Notification.requestPermission();
+              const reg = await navigator.serviceWorker.ready;
+              const keyRes = await fetch(`${ui.server.url}/api/push/key`);
+              const { publicKey } = await keyRes.json();
+              const bytes = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+              const subscription = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
+              await fetch(`${ui.server.url}/api/push/subscribe?token=${encodeURIComponent(ui.server.token)}`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ subscription }),
+              });
+              toast('Push notifications enabled');
+            } catch (err) {
+              toast('Could not enable push notifications.');
+            }
           });
           $('[data-reset-settings]', dialog).addEventListener('click', () => {
             try {
@@ -2299,6 +2330,16 @@
       } catch (err) {
         /* ignore */
       }
+    });
+    source.addEventListener('crdt', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        const found = findCardById(state, data.cardId);
+        if (found && applyCrdtUpdate(found.card, data.update) && ui.modal?.cardId === found.card.id) {
+          const area = $('[data-role="card-desc"]');
+          if (area) area.value = found.card.desc;
+        }
+      } catch (err) { /* ignore */ }
     });
     source.addEventListener('focus', (e) => {
       try {

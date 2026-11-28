@@ -1,6 +1,6 @@
 # Billing / subscriptions (integration notes)
 
-Flowboard has no built-in payments. The app is local-first and the optional server is dependency-free, so billing is intentionally an integration point rather than a bundled feature.
+Flowboard has no payment collection UI, but the server implements the billing integration points: `GET /api/plan`, seat gating on invite, and `POST /api/billing/webhook` with Stripe-style HMAC signature verification. Set `STRIPE_WEBHOOK_SECRET` to enable it.
 
 ## Recommended integration
 1. Put the collaboration server behind your existing auth/billing gateway.

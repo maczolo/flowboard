@@ -371,11 +371,31 @@
 
     const descEl = $('[data-role="card-desc"]', root);
     if (descEl) {
+      let crdtSyncing = false;
       descEl.addEventListener('input', () => {
-        card.desc = descEl.value;
+        if (!applyCrdtText(card, descEl.value)) card.desc = descEl.value;
         card.updatedAt = Date.now();
         save();
+        postCrdt(card);
+        const doc = crdtDocs.get(card.id);
+        if (doc && channel) {
+          try {
+            channel.postMessage({ type: 'crdt', cardId: card.id, update: crdtSnapshot(card) });
+          } catch (err) { /* ignore */ }
+        }
       });
+      const text = crdtText(card);
+      if (text) {
+        text.observe(() => {
+          if (crdtSyncing) return;
+          card.desc = text.toString();
+          card.crdt = crdtSnapshot(card);
+          crdtSyncing = true;
+          descEl.value = card.desc;
+          autosize(descEl, 400);
+          crdtSyncing = false;
+        });
+      }
       descEl.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
           e.stopPropagation(); // blur only — don't let the global handler close the card

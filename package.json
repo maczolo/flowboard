@@ -8,10 +8,18 @@
     "test:e2e": "playwright test tests/e2e.spec.js --config playwright.chromium.config.js",
     "test:visual": "playwright test tests/visual.spec.js --config playwright.chromium.config.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build:ts": "tsc -p tsconfig.build.json && cp build-ts/cli.js cli.js",
     "test:cross-browser": "playwright test --config playwright.config.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.55.0",
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
     "typescript": "^5.9.0"
+  },
+  "dependencies": {
+    "ldapts": "^9.3.6",
+    "web-push": "^4.0.0",
+    "yjs": "^13.6.33"
   }
 }

@@ -1,51 +1,57 @@
-#!/usr/bin/env node
-/* Tiny CLI for the optional collaboration server.
-   FLOWBOARD_URL and FLOWBOARD_TOKEN environment variables are required. */
+/* TypeScript source for the CLI. Build with `npm run build:ts`. */
 const url = (process.env.FLOWBOARD_URL || 'http://localhost:3000').replace(/\/$/, '');
 const token = process.env.FLOWBOARD_TOKEN || '';
 const [command, ...args] = process.argv.slice(2);
-
 async function api(path, method = 'GET', body) {
-  const res = await fetch(`${url}${path}${path.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  return data;
+    const target = `${url}${path}${path.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
+    const res = await fetch(target, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok)
+        throw new Error(String(data.error || `HTTP ${res.status}`));
+    return data;
 }
-
 (async () => {
-  try {
-    if (command === 'login') {
-      const data = await api('/api/login', 'POST', { name: args[0] || 'CLI' });
-      console.log(`TOKEN=${data.token}`);
-      console.log(`ROLE=${data.user.role}`);
-    } else if (command === 'boards') {
-      const { state } = await api('/api/state');
-      (state?.boards || []).forEach((b) => console.log(`${b.id}\t${b.title}`));
-    } else if (command === 'add-card') {
-      const [boardId, listIndex, ...titleParts] = args;
-      const { state } = await api('/api/state');
-      const board = state.boards.find((b) => b.id === boardId);
-      const list = board?.lists[Number(listIndex || 0)];
-      if (!board || !list) throw new Error('Board/list not found');
-      const now = Date.now();
-      list.cards.push({
-        id: `c_${now.toString(36)}`, title: titleParts.join(' ') || 'New card', desc: '', labels: [], due: null,
-        dueDone: false, members: [], checklist: [], comments: [], attachments: [], activity: [], fieldValues: {},
-        time: { estimate: 0, entries: [] }, links: [], votes: [], reactions: {}, approvals: [], parentId: null,
-        sprintId: null, snoozedUntil: null, cover: null, createdAt: now, updatedAt: now,
-      });
-      board.activity.unshift({ id: `a_${now.toString(36)}`, ts: now, icon: 'plus', text: `CLI added “${titleParts.join(' ')}”` });
-      await api('/api/state', 'POST', { state });
-      console.log('Card added');
-    } else {
-      console.log('Commands: login <name> | boards | add-card <boardId> <listIndex> <title…>');
+    try {
+        if (command === 'login') {
+            const data = await api('/api/login', 'POST', { name: args[0] || 'CLI' });
+            const user = data.user;
+            console.log(`TOKEN=${String(data.token)}`);
+            console.log(`ROLE=${user.role}`);
+        }
+        else if (command === 'boards') {
+            const { state } = await api('/api/state');
+            const boards = state.boards;
+            boards.forEach((b) => console.log(`${b.id}\t${b.title}`));
+        }
+        else if (command === 'add-card') {
+            const [boardId, listIndex, ...titleParts] = args;
+            const { state } = await api('/api/state');
+            const typed = state;
+            const board = typed.boards.find((b) => b.id === boardId);
+            const list = board?.lists[Number(listIndex || 0)];
+            if (!board || !list)
+                throw new Error('Board/list not found');
+            const now = Date.now();
+            list.cards.push({
+                id: `c_${now.toString(36)}`, title: titleParts.join(' ') || 'New card', desc: '', labels: [], due: null,
+                dueDone: false, members: [], checklist: [], comments: [], attachments: [], activity: [], fieldValues: {},
+                time: { estimate: 0, entries: [] }, links: [], votes: [], reactions: {}, approvals: [], parentId: null,
+                sprintId: null, snoozedUntil: null, cover: null, createdAt: now, updatedAt: now,
+            });
+            board.activity.unshift({ id: `a_${now.toString(36)}`, ts: now, icon: 'plus', text: `CLI added “${titleParts.join(' ')}”` });
+            await api('/api/state', 'POST', { state: typed });
+            console.log('Card added');
+        }
+        else {
+            console.log('Commands: login <name> | boards | add-card <boardId> <listIndex> <title…>');
+        }
     }
-  } catch (err) {
-    console.error(`Error: ${err.message}`);
-    process.exitCode = 1;
-  }
+    catch (err) {
+        console.error(`Error: ${err.message}`);
+        process.exitCode = 1;
+    }
 })();

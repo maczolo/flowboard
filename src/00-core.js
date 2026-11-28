@@ -262,6 +262,73 @@
     <button type="button" data-md="code" title="Inline code">&lt;/&gt;</button>
   </div>`;
 
+  /* ------------------------------ CRDT text ------------------------------ */
+  const crdtDocs = new Map();
+
+  function crdtDoc(card) {
+    if (typeof Yjs === 'undefined' || !card) return null;
+    if (!crdtDocs.has(card.id)) {
+      const doc = new Yjs.Doc();
+      if (card.crdt) {
+        try {
+          Yjs.applyUpdate(doc, Uint8Array.from(atob(card.crdt), (c) => c.charCodeAt(0)));
+        } catch (err) {
+          doc.getText('desc').insert(0, card.desc || '');
+        }
+      } else if (card.desc) {
+        doc.getText('desc').insert(0, card.desc);
+      }
+      crdtDocs.set(card.id, doc);
+    }
+    return crdtDocs.get(card.id);
+  }
+
+  function crdtText(card) {
+    const doc = crdtDoc(card);
+    return doc ? doc.getText('desc') : null;
+  }
+
+  function crdtSnapshot(card) {
+    const doc = crdtDocs.get(card.id);
+    return doc ? btoa(String.fromCharCode(...Yjs.encodeStateAsUpdate(doc))) : null;
+  }
+
+  function applyCrdtText(card, value) {
+    const text = crdtText(card);
+    if (!text) return false;
+    const before = text.toString();
+    if (before === value) return false;
+    let start = 0;
+    while (start < before.length && start < value.length && before[start] === value[start]) start++;
+    let endBefore = before.length;
+    let endValue = value.length;
+    while (endBefore > start && endValue > start && before[endBefore - 1] === value[endValue - 1]) {
+      endBefore--;
+      endValue--;
+    }
+    const doc = crdtDocs.get(card.id);
+    doc.transact(() => {
+      if (endBefore > start) text.delete(start, endBefore - start);
+      if (endValue > start) text.insert(start, value.slice(start, endValue));
+    });
+    card.desc = text.toString();
+    card.crdt = crdtSnapshot(card);
+    return true;
+  }
+
+  function applyCrdtUpdate(card, update) {
+    const doc = crdtDoc(card);
+    if (!doc || !update) return false;
+    try {
+      Yjs.applyUpdate(doc, Uint8Array.from(atob(update), (c) => c.charCodeAt(0)));
+      card.desc = doc.getText('desc').toString();
+      card.crdt = crdtSnapshot(card);
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
   /* ------------------------------ icons ------------------------------ */
   const ICONS = {
     plus: '<path d="M12 5v14M5 12h14"/>',
@@ -802,6 +869,7 @@
           c.approvals ||= [];
           c.parentId ||= null;
           c.sprintId ||= null;
+          c.crdt ||= null;
         });
       });
     });
@@ -1138,6 +1206,15 @@
     }
   }
 
+  function postCrdt(card) {
+    const doc = crdtDocs.get(card.id);
+    if (!doc || !ui.server.connected || !ui.server.token) return;
+    fetch(`${ui.server.url}/api/crdt?token=${encodeURIComponent(ui.server.token)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ boardId: ui.boardId, cardId: card.id, update: crdtSnapshot(card) }),
+    }).catch(() => {});
+  }
+
   function postCollab(kind, cardId) {
     if (!ui.server.connected || !ui.server.token) return;
     fetch(`${ui.server.url}/api/${kind}?token=${encodeURIComponent(ui.server.token)}`, {
@@ -1292,9 +1369,15 @@
           };
           try {
             if (navigator.serviceWorker?.controller) navigator.serviceWorker.controller.postMessage(payload);
-            else new Notification(payload.title, { body: payload.body, tag: payload.tag });
+            else if (typeof Notification !== 'undefined') new Notification(payload.title, { body: payload.body, tag: payload.tag });
           } catch (err) {
             /* notifications can be blocked by the browser */
+          }
+          if (ui.server.connected && ui.server.token) {
+            fetch(`${ui.server.url}/api/push/send?token=${encodeURIComponent(ui.server.token)}`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            }).catch(() => {});
           }
           logActivity(board, `Reminder sent for “${card.title}”`, 'bell');
         });

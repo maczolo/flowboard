@@ -29,6 +29,19 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (err) { data = {}; }
+  event.waitUntil(self.registration.showNotification(data.title || 'Flowboard', {
+    body: data.body || '', tag: data.tag || 'flowboard', icon: './icon.svg', badge: './icon.svg',
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(clients.openWindow('./index.html'));
+});
+
 self.addEventListener('message', (event) => {
   const data = event.data;
   if (data?.type === 'notify') {

@@ -5,6 +5,13 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const webpush = require('web-push');
+
+const vapid = process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY
+  ? { publicKey: process.env.VAPID_PUBLIC_KEY, privateKey: process.env.VAPID_PRIVATE_KEY }
+  : webpush.generateVAPIDKeys();
+webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:admin@localhost', vapid.publicKey, vapid.privateKey);
+const pushSubscriptions = new Map();
 
 const uid = (prefix = 'id') => `${prefix}_${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`;
 
@@ -139,11 +146,41 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { token, user, state });
   }
 
+  if (url.pathname === '/api/plan' && req.method === 'GET') {
+    const { user } = auth(req);
+    if (!user) return send(res, 401, { error: 'Login required' });
+    return send(res, 200, { plan: user.plan || 'free', seats: user.plan === 'pro' ? 20 : 3 });
+  }
+
+  if (url.pathname === '/api/billing/webhook' && req.method === 'POST') {
+    const secret = process.env.STRIPE_WEBHOOK_SECRET;
+    if (!secret) return send(res, 501, { error: 'Billing not configured' });
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    const signature = req.headers['stripe-signature'] || '';
+    const timestamp = signature.match(/t=(\d+)/)?.[1];
+    const expected = signature.match(/v1=([a-f0-9]+)/i)?.[1];
+    const computed = timestamp ? crypto.createHmac('sha256', secret).update(`${timestamp}.${raw}`).digest('hex') : '';
+    if (!expected || expected !== computed) return send(res, 400, { error: 'Invalid signature' });
+    const event = JSON.parse(raw);
+    const session = event.data?.object || {};
+    const userId = session.client_reference_id || session.metadata?.userId;
+    const user = [...users.values()].find((u) => u.id === userId);
+    if (!user) return send(res, 200, { received: true });
+    user.plan = session.metadata?.plan || (event.type.includes('checkout') ? 'pro' : 'free');
+    saveUsers();
+    audit(user, 'plan-change', user.plan);
+    broadcast('state', state);
+    return send(res, 200, { received: true });
+  }
+
   if (url.pathname === '/api/invite' && req.method === 'POST') {
     const { token } = auth(req);
     const actor = users.get(token);
     if (!actor) return send(res, 401, { error: 'Login required' });
     if (actor.role !== 'owner') return send(res, 403, { error: 'Only the owner can invite' });
+    const seats = actor.plan === 'pro' ? 20 : 3;
+    if (users.size >= seats) return send(res, 403, { error: 'Seat limit reached — upgrade your plan' });
     const { name, role } = await readBody(req);
     const chosen = role === 'viewer' ? 'viewer' : 'member';
     const newToken = crypto.randomBytes(16).toString('hex');
@@ -222,6 +259,65 @@ const server = http.createServer(async (req, res) => {
     } catch (err) {
       return send(res, 502, { error: 'SSO exchange failed' });
     }
+  }
+
+  if (url.pathname === '/api/sso/ldap' && req.method === 'POST') {
+    const { url: ldapUrl, bindDN, bindPassword, searchBase } = process.env;
+    if (!ldapUrl || !bindDN || !bindPassword || !searchBase) return send(res, 501, { error: 'LDAP not configured' });
+    try {
+      const { Client } = require('ldapts');
+      const body = await readBody(req);
+      const client = new Client({ url: ldapUrl });
+      await client.bind(bindDN, bindPassword);
+      const escaped = String(body.username || '').replace(/[\\*()\x00]/g, '\\$&');
+      const search = await client.search(searchBase, {
+        scope: 'sub',
+        filter: `(uid=${escaped})`,
+        attributes: ['uid', 'cn', 'mail'],
+      });
+      await client.unbind();
+      const entry = search.searchEntries?.[0];
+      if (!entry) return send(res, 401, { error: 'Invalid credentials' });
+      const verify = new Client({ url: ldapUrl });
+      await verify.bind(entry.dn, String(body.password || ''));
+      await verify.unbind();
+      const token = crypto.randomBytes(16).toString('hex');
+      const user = { id: `u_${crypto.randomBytes(5).toString('hex')}`, name: entry.cn?.[0] || body.username, email: entry.mail?.[0] || '', role: users.size === 0 ? 'owner' : 'member' };
+      users.set(token, user);
+      saveUsers();
+      audit(user, 'ldap-login', user.email);
+      return send(res, 200, { token, user, state });
+    } catch (err) {
+      return send(res, 401, { error: 'LDAP authentication failed' });
+    }
+  }
+
+  if (url.pathname === '/api/push/key' && req.method === 'GET') {
+    return send(res, 200, { publicKey: vapid.publicKey });
+  }
+
+  if (url.pathname === '/api/push/subscribe' && req.method === 'POST') {
+    const { token, user } = auth(req);
+    if (!user) return send(res, 401, { error: 'Login required' });
+    const body = await readBody(req);
+    if (!body.subscription?.endpoint) return send(res, 400, { error: 'Invalid subscription' });
+    if (!pushSubscriptions.has(token)) pushSubscriptions.set(token, []);
+    const list = pushSubscriptions.get(token);
+    if (!list.some((s) => s.endpoint === body.subscription.endpoint)) list.push(body.subscription);
+    return send(res, 200, { ok: true, count: list.length });
+  }
+
+  if (url.pathname === '/api/push/send' && req.method === 'POST') {
+    const { token, user } = auth(req);
+    if (!user) return send(res, 401, { error: 'Login required' });
+    const body = await readBody(req);
+    const payload = JSON.stringify({ title: body.title || 'Flowboard', body: body.body || '', tag: body.tag || 'flowboard' });
+    let sent = 0;
+    for (const [subToken, subs] of pushSubscriptions) {
+      if (token && subToken !== token && !body.all) continue;
+      await Promise.all(subs.map((s) => webpush.sendNotification(s, payload).then(() => sent++).catch(() => {})));
+    }
+    return send(res, 200, { sent });
   }
 
   if (url.pathname === '/api/retention' && req.method === 'GET') {
@@ -382,6 +478,14 @@ const server = http.createServer(async (req, res) => {
       }, 4000);
     }
     broadcast('focus', { focus: focusState.focus || {}, typing: focusState.typing }, token);
+    return send(res, 200, { ok: true });
+  }
+
+  if (url.pathname === '/api/crdt' && req.method === 'POST') {
+    const { token, user } = auth(req);
+    if (!user) return send(res, 401, { error: 'Login required' });
+    const body = await readBody(req);
+    broadcast('crdt', { cardId: body.cardId, boardId: body.boardId, update: body.update }, token);
     return send(res, 200, { ok: true });
   }
 

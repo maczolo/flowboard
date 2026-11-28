@@ -305,6 +305,9 @@
     if (!next || !Array.isArray(next.boards)) return;
     if (dragState) return;
     state = ui.server.connected ? mergeStates(state, next) : normalizeState(next) || next;
+    state.boards.forEach((b) => b.lists.forEach((l) => l.cards.forEach((c) => {
+      if (c.crdt) applyCrdtUpdate(c, c.crdt);
+    })));
     historyCurrent = JSON.stringify(state);
     if (ui.boardId && !state.boards.some((b) => b.id === ui.boardId)) {
       ui.view = 'home';
@@ -315,7 +318,19 @@
   }
 
   if (channel) {
-    channel.onmessage = () => applyExternalState(loadState());
+    channel.onmessage = (e) => {
+      if (e.data?.type === 'crdt') {
+        const found = findCardById(state, e.data.cardId);
+        if (found && applyCrdtUpdate(found.card, e.data.update)) {
+          if (ui.modal?.cardId === found.card.id) {
+            const area = $('[data-role="card-desc"]');
+            if (area) area.value = found.card.desc;
+          }
+        }
+        return;
+      }
+      applyExternalState(loadState());
+    };
   }
 
   window.addEventListener('storage', (e) => {

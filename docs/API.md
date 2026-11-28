@@ -10,6 +10,11 @@ The optional server (`node server.js`) exposes a small JSON API. Pass the login 
 - `GET /api/events` → SSE stream of `state`, `presence`, `cursor`, `focus`, `connect` events
 - `POST /api/cursor` `{boardId, cardId, x, y}`
 - `POST /api/focus` / `POST /api/typing` `{boardId, cardId}`
+- `POST /api/crdt` `{boardId, cardId, update}` → relay Yjs description updates
+- `GET /api/sso/google`, `POST /api/sso/ldap` → SSO hooks (env-configured)
+- `GET /api/push/key`, `POST /api/push/subscribe`, `POST /api/push/send` → Web Push/VAPID
+- `GET /api/plan` → plan and seat limit
+- `POST /api/billing/webhook` → Stripe-style signed subscription event
 - `GET /api/public/boards/:id` → read-only board
 - `GET /api/backup`, `POST /api/restore` (owner only)
 - `GET /api/audit` (owner only)
