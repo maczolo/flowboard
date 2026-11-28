@@ -227,6 +227,9 @@
       { label: 'Goals…', icon: 'star', onSelect: () => openGoalsDialog(board) },
       { label: 'Sprints…', icon: 'activity', onSelect: () => openSprintsDialog(board) },
       { label: 'Epics', icon: 'check-square', onSelect: () => openEpicsDialog(board) },
+      { label: 'Board copilot', icon: 'activity', onSelect: () => openCopilotDialog(board) },
+      { label: 'Text to cards', icon: 'inbox', onSelect: () => openTextToCardsDialog(board) },
+      { label: 'Run triage agent', icon: 'alert', onSelect: () => runTriageAgent(board) },
       { label: 'Ask your board', icon: 'help', onSelect: () => openBoardQueryDialog(board) },
       { label: 'Weekly report', icon: 'activity', onSelect: () => openWeeklyReportDialog(board) },
       { label: 'Risk report', icon: 'alert', onSelect: () => openRiskReportDialog(board) },
@@ -238,6 +241,7 @@
       { label: 'Import calendar (.ics)', icon: 'calendar', onSelect: () => pickCalendarFile(board) },
       { label: 'Card templates…', icon: 'inbox', onSelect: () => openTemplatesDialog(board) },
       { label: 'Custom fields…', icon: 'align', onSelect: () => openFieldsDialog(board) },
+      { label: 'AI rule builder…', icon: 'activity', onSelect: () => openNlRuleDialog(board) },
       { label: 'Automation rules…', icon: 'activity', onSelect: () => openRulesDialog(board) },
       { label: 'AI board summary', icon: 'activity', onSelect: () => openAISummary(board) },
       { label: 'Share read-only link', icon: 'link', onSelect: () => openShareDialog(board) },
@@ -1024,6 +1028,161 @@
               toast('Select the text to copy it.');
             }
           });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ AI assistant actions ------------------------------ */
+  function openNlRuleDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    openDialog(
+      `<h2>AI rule builder</h2>
+       <p>Describe a rule in plain English, or ask the configured AI to translate it.</p>
+       <div class="field"><textarea data-nl-rule rows="3" placeholder="Every Monday create a card titled Weekly review"></textarea></div>
+       <p class="empty-note" data-nl-preview>No rule parsed yet.</p>
+       <div class="dialog-actions"><button class="btn ghost" data-nl-ask>Ask AI</button><button class="btn primary" data-nl-save>Save rule</button></div>`,
+      {
+        onMount(dialog) {
+          const input = $('[data-nl-rule]', dialog);
+          const preview = $('[data-nl-preview]', dialog);
+          let rule = null;
+          const parse = (text) => {
+            const q = text.toLowerCase();
+            const weekday = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'].find((d) => q.includes(d));
+            const list = board.lists.find((l) => q.includes(l.title.toLowerCase()));
+            const label = board.labels.find((l) => q.includes(l.name.toLowerCase()));
+            if (weekday && /create|add/.test(q)) {
+              const title = text.match(/titled?\s+(.+)/i)?.[1]?.trim() || 'Scheduled card';
+              return { id: uid('rule'), name: text.slice(0, 50), trigger: 'schedule', targetId: weekday, action: 'create-card', actionId: board.lists[0]?.id || '', value: title, lastRun: '' };
+            }
+            if (list && label && /label/.test(q)) {
+              return { id: uid('rule'), name: text.slice(0, 50), trigger: /moved/.test(q) ? 'moved' : 'created', targetId: list.id, action: 'add-label', actionId: label.id, value: 0 };
+            }
+            if (list && /due|complete|done/.test(q)) {
+              return { id: uid('rule'), name: text.slice(0, 50), trigger: 'moved', targetId: list.id, action: 'due-done', actionId: '', value: 0 };
+            }
+            return null;
+          };
+          const update = () => {
+            rule = parse(input.value);
+            preview.textContent = rule ? `${rule.trigger} → ${rule.action} (${rule.value || rule.actionId || rule.targetId})` : 'No rule parsed yet. Try: “Every Monday create a card titled Weekly review”.';
+          };
+          input.addEventListener('input', update);
+          $('[data-nl-ask]', dialog).addEventListener('click', async () => {
+            toast('Asking AI…');
+            const result = await aiComplete(`Turn this natural language rule into JSON with fields trigger (created|moved|label|schedule), targetId, action (add-label|move|due-done|archive|create-card), actionId, value. Available lists: ${board.lists.map((l) => `${l.id}=${l.title}`).join(', ')}. Labels: ${board.labels.map((l) => `${l.id}=${l.name}`).join(', ')}. Rule: ${input.value}`);
+            if (!result) return toast('No AI endpoint configured.');
+            try {
+              const parsed = JSON.parse(result.replace(/```json|```/g, '').trim());
+              rule = { id: uid('rule'), name: input.value.slice(0, 50), ...parsed };
+              preview.textContent = `AI parsed: ${rule.trigger} → ${rule.action}`;
+            } catch (err) { toast('AI did not return valid JSON.'); }
+          });
+          $('[data-nl-save]', dialog).addEventListener('click', () => {
+            update();
+            if (!rule) return toast('Could not parse that rule.');
+            board.rules ||= [];
+            board.rules.push(rule);
+            save('AI rule created');
+            $('[data-close]', dialog)?.click();
+            toast('Rule saved');
+          });
+        },
+      }
+    );
+  }
+
+  function openTextToCardsDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    const list = visibleLists(board)[0];
+    if (!list) return toast('Add a list first.');
+    openDialog(
+      `<h2>Text to cards</h2>
+       <p>Paste meeting notes or an email thread. Lines become cards; <code>@Name</code> assigns, “due Friday” sets a date.</p>
+       <div class="field"><textarea data-text-cards rows="10" placeholder="Follow up with @Ava due Friday&#10;Draft pricing page"></textarea></div>
+       <div class="dialog-actions"><button class="btn ghost" data-ai-cards>${icon('activity')} Ask AI</button><button class="btn primary" data-make-cards>Create cards</button></div>`,
+      {
+        onMount(dialog) {
+          const input = $('[data-text-cards]', dialog);
+          $('[data-ai-cards]', dialog).addEventListener('click', async () => {
+            toast('Asking AI…');
+            const result = await aiComplete(`Convert these notes into a list of concise action items, one per line. Include @mentions and due dates where present:\n${input.value}`);
+            if (result) input.value = result;
+            else toast('No AI endpoint configured.');
+          });
+          $('[data-make-cards]', dialog).addEventListener('click', () => {
+            const lines = input.value.split('\n').map((l) => l.trim()).filter(Boolean);
+            let added = 0;
+            lines.forEach((line) => {
+              const member = board.members.find((m) => line.toLowerCase().includes(`@${m.name.toLowerCase()}`));
+              const days = ['today', 'tomorrow', 'friday', 'monday'].find((d) => line.toLowerCase().includes(`due ${d}`));
+              const now = Date.now();
+              const due = days === 'today' ? now : days ? now + (days === 'tomorrow' ? 1 : days === 'friday' ? 5 : 7) * DAY : null;
+              list.cards.push({
+                id: uid('c'), title: line.replace(/@\w+/, '').replace(/due \w+/i, '').trim() || line,
+                desc: '', labels: [], due, dueDone: false, members: member ? [member.id] : [], checklist: [],
+                comments: [], attachments: [], activity: [], fieldValues: {}, time: { estimate: 0, entries: [] },
+                links: [], votes: [], reactions: {}, approvals: [], parentId: null, sprintId: null,
+                snoozedUntil: null, crdt: null, cover: null, createdAt: now, updatedAt: now,
+              });
+              added++;
+            });
+            save(`${added} card${added === 1 ? '' : 's'} created`);
+            render();
+            $('[data-close]', dialog)?.click();
+            toast(`${added} cards created`);
+          });
+        },
+      }
+    );
+  }
+
+  function runTriageAgent(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    const urgent = board.labels.find((l) => /urgent|critical/i.test(l.name)) || board.labels[0];
+    let touched = 0;
+    board.lists.flatMap((l) => l.cards).filter((c) => !c.archived).forEach((card) => {
+      const risk = cardRisk(board, card);
+      if (risk.score >= 50) {
+        if (urgent && !card.labels.includes(urgent.id)) card.labels.push(urgent.id);
+        if (!card.assignee && board.members.length) card.assignee = board.members[0].id;
+        card.comments.push({ id: uid('cm'), author: 'Triage agent', text: `Flagged as at risk: ${risk.reasons.join(', ')}.`, ts: Date.now(), mentions: [], parentId: null, resolved: false, reactions: {} });
+        logCard(card, 'Triage agent flagged this card', 'alert');
+        touched++;
+      }
+    });
+    save(`Triage agent updated ${touched} cards`);
+    render();
+    toast(`Triage agent updated ${touched} cards`);
+  }
+
+  function openCopilotDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    openDialog(
+      `<h2>Board copilot</h2>
+       <p>Ask about this board — counts, overdue work, blockers, or workload.</p>
+       <div class="field"><input data-copilot-input placeholder="e.g. What is at risk?" /></div>
+       <pre class="ai-preview" data-copilot-answer>Ask a question to get started.</pre>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          const input = $('[data-copilot-input]', dialog);
+          const answer = $('[data-copilot-answer]', dialog);
+          const reply = async () => {
+            const q = input.value.trim();
+            if (!q) return;
+            const cards = queryBoard(board, q);
+            const local = `I found ${cards.length} matching card${cards.length === 1 ? '' : 's'} on ${board.title}. ${cards.slice(0, 5).map((c) => `• ${c.title}`).join('\n')}`;
+            const ai = await aiComplete(`Question: ${q}\nBoard data: ${JSON.stringify({ title: board.title, cards: board.lists.flatMap((l) => l.cards).map((c) => ({ title: c.title, due: c.due, labels: c.labels })) }).slice(0, 6000)}\nAnswer concisely.`);
+            answer.textContent = ai || local;
+          };
+          input.addEventListener('keydown', (e) => e.key === 'Enter' && reply());
+          input.focus();
         },
       }
     );
@@ -2223,6 +2382,9 @@
       { label: 'Saved views', icon: 'grid', run: () => board && openSavedViewsDialog(board) },
       { label: 'Saved filters', icon: 'filter', run: () => board && openSavedFilters(board) },
       { label: 'Board analytics', icon: 'activity', run: () => board && openAnalyticsDialog() },
+      { label: 'Board copilot', icon: 'activity', run: () => board && openCopilotDialog() },
+      { label: 'Text to cards', icon: 'inbox', run: () => board && openTextToCardsDialog(board) },
+      { label: 'Run triage agent', icon: 'alert', run: runTriageAgent },
       { label: 'Ask your board', icon: 'help', run: () => board && openBoardQueryDialog(board) },
       { label: 'Weekly report', icon: 'activity', run: () => board && openWeeklyReportDialog(board) },
       { label: 'Risk report', icon: 'alert', run: () => board && openRiskReportDialog(board) },

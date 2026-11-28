@@ -1304,6 +1304,22 @@
     return { subs, steps, done, pct: steps ? Math.round((done / steps) * 100) : 0 };
   }
 
+  function runScheduledRules() {
+    const today = toISODate(Date.now());
+    const weekday = new Date().toLocaleDateString(undefined, { weekday: 'long' }).toLowerCase();
+    let changed = false;
+    state.boards.forEach((board) => {
+      (board.rules || []).forEach((rule) => {
+        if (rule.trigger !== 'schedule' || rule.lastRun === today) return;
+        if (String(rule.targetId).toLowerCase() !== weekday) return;
+        runRules(board, { type: 'scheduled' });
+        rule.lastRun = today;
+        changed = true;
+      });
+    });
+    if (changed) save();
+  }
+
   function trashItem(type, data) {
     state.trash ||= [];
     state.trash.push({ id: uid('trash'), type, data, deletedAt: Date.now() });
@@ -1393,10 +1409,11 @@
       const matches =
         (rule.trigger === 'created' && event.type === 'card-created' && event.list?.id === rule.targetId) ||
         (rule.trigger === 'moved' && event.type === 'card-moved' && event.to?.id === rule.targetId) ||
-        (rule.trigger === 'label' && event.type === 'label-added' && event.label?.id === rule.targetId);
+        (rule.trigger === 'label' && event.type === 'label-added' && event.label?.id === rule.targetId) ||
+        (rule.trigger === 'schedule' && event.type === 'scheduled');
       if (!matches) return;
       const card = event.card;
-      if (!card) return;
+      if (!card && rule.trigger !== 'schedule') return;
       switch (rule.action) {
         case 'label': {
           const label = board.labels.find((l) => l.id === rule.actionId);
@@ -1428,6 +1445,20 @@
           card.due = Date.now() + Number(rule.value || 0) * DAY;
           logCard(card, `Automation set the due date ${rule.value} days out`, 'calendar');
           break;
+        case 'create-card': {
+          const list = board.lists.find((l) => l.id === rule.actionId);
+          if (list) {
+            const now = Date.now();
+            list.cards.push({
+              id: uid('c'), title: rule.value || 'Scheduled card', desc: '', labels: [], due: null, dueDone: false,
+              members: [], checklist: [], comments: [], attachments: [], activity: [], fieldValues: {},
+              time: { estimate: 0, entries: [] }, links: [], votes: [], reactions: {}, approvals: [],
+              parentId: null, sprintId: null, snoozedUntil: null, crdt: null, cover: null, createdAt: now, updatedAt: now,
+            });
+            logActivity(board, `Automation created “${rule.value || 'Scheduled card'}”`, 'plus');
+          }
+          break;
+        }
       }
     });
   }
