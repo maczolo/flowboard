@@ -62,7 +62,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] TV/ambient modes, leaderboard, Jira/Asana/Todoist migration, card embeds
 
 ## Step 12 — Remaining gaps closed
-- [x] Yjs CRDT co-editing for card descriptions (vendored IIFE, Y.Text diff sync across tabs/server)
+- [x] Yjs CRDT co-editing for card descriptions and comments (vendored IIFE, Y.Text diff sync across tabs/server)
 - [x] LDAP login scaffold (`/api/sso/ldap`, env-configured)
 - [x] Web Push with VAPID keys and service-worker push handler
 - [x] Stripe-style billing webhook with signature verification and seat gating

@@ -34,7 +34,7 @@ Everything is stored in your browser's `localStorage`, so your boards are there 
 - **Starters & mobile** — create boards from built-in templates; on touch screens swipe a card right for actions or left to archive, popovers become bottom sheets, and an offline badge appears when disconnected.
 - **Workflow extras** — historical board snapshots with sparkline, time reports, recurring cards, Trello/`.ics` import, a richer notification center, keyboard drag (`D` + arrows), and a first-run tour.
 - **Workspaces** — create a workspace first, then boards inside it; switch, rename, or delete workspaces from the home screen.
-- **Platform** — settings for accent/radius, language (EN/ES/FR), optional OpenAI-compatible AI and Web Push; public read-only board links; sync conflict review; CRDT description co-editing.
+- **Platform** — settings for accent/radius, language (EN/ES/FR), optional OpenAI-compatible AI and Web Push; public read-only board links; sync conflict review; CRDT co-editing for descriptions and comments; WebRTC huddles.
 - **Server extras** — Google/LDAP/SAML/SCIM hooks, webhooks + recipes, GitHub/email inbound, GraphQL SDK, event sourcing, VAPID push, Stripe-style billing, SIEM, GDPR, encryption, feature flags and metrics.
 - **Ecosystem** — plugins, custom dashboards, saved queries, BI export, sprints/velocity, SLA, story points, whiteboard, standups, leaderboard, TV/ambient modes, and Jira/Asana/Todoist migration.
 - **Members** — add/remove board members and assign them to cards.

@@ -655,6 +655,14 @@
         return true;
       }
 
+      case 'edit-comment': {
+        const key = `${modalContext()?.card.id}|${el.dataset.commentId}`;
+        ui.editingComment = ui.editingComment === key ? null : key;
+        renderModal();
+        $(`[data-comment-edit="${CSS.escape(el.dataset.commentId)}"]`)?.focus();
+        return true;
+      }
+
       case 'toggle-vote': {
         const ctx = modalContext();
         if (!ctx) return true;

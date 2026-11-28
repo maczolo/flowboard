@@ -177,6 +177,7 @@
     backdrop.innerHTML = `<div class="dialog ${opts.className || ''}" role="dialog" aria-modal="true">${html}</div>`;
     document.body.appendChild(backdrop);
     const dialog = $('.dialog', backdrop);
+    dialog.setAttribute('aria-label', $('h2', dialog)?.textContent?.trim() || 'Dialog');
     const previousFocus = document.activeElement;
     const releaseFocus = trapFocus(dialog);
     const onKey = (e) => {

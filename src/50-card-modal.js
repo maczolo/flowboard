@@ -47,7 +47,7 @@
   function authorAvatar(board, name) {
     const member = board.members.find((m) => m.name === name);
     const color = member?.color || '#6366f1';
-    return `<span class="avatar" style="--av:${color};width:28px;height:28px;font-size:10px">${esc(initials(name))}</span>`;
+    return `<span class="avatar" style="--av:${color};color:${inkFor(color)};width:28px;height:28px;font-size:10px">${esc(initials(name))}</span>`;
   }
 
   function checklistStats(card) {
@@ -280,7 +280,8 @@
                                   <button class="icon-btn small" data-action="resolve-comment" data-comment-id="${c.id}" title="Resolve" aria-label="Resolve">${icon('check')}</button>
                                   <button class="icon-btn small remove-item" data-action="remove-comment" data-comment-id="${c.id}" aria-label="Delete comment" style="margin-left:auto">${icon('x')}</button>
                                 </div>
-                                <div class="comment-text markdown">${markdownToHtml(c.text, board)}</div>
+                                ${ui.editingComment === `${card.id}|${c.id}` ? `<textarea class="comment-edit" data-comment-edit="${c.id}" rows="3" aria-label="Edit comment">${esc(c.text)}</textarea>` : `<div class="comment-text markdown">${markdownToHtml(c.text, board)}</div>`}
+                                <button class="icon-btn small" data-action="edit-comment" data-comment-id="${c.id}" title="Edit comment" aria-label="Edit comment">${icon('edit')}</button>
                                 ${reactionsHtml(c.reactions, 'comment', c.id)}
                               </div>
                             </div>${replies.map((r) => renderComment(r, depth + 1)).join('')}`;
@@ -387,7 +388,7 @@
         const doc = crdtDocs.get(card.id);
         if (doc && channel) {
           try {
-            channel.postMessage({ type: 'crdt', cardId: card.id, update: crdtSnapshot(card) });
+            channel.postMessage({ type: 'crdt', cardId: card.id, docKey: 'desc', update: crdtSnapshot(card, 'desc') });
           } catch (err) { /* ignore */ }
         }
       });
@@ -485,6 +486,24 @@
       renderModal();
     });
 
+    $$('[data-comment-edit]', root).forEach((area) =>
+      area.addEventListener('input', () => {
+        const key = `comment:${area.dataset.commentEdit}`;
+        applyCrdtText(card, area.value, key);
+        const comment = card.comments.find((c) => c.id === area.dataset.commentEdit);
+        if (comment) comment.crdt = crdtSnapshot(card, key);
+        card.updatedAt = Date.now();
+        save();
+        const doc = crdtDocs.get(crdtKey(card, key));
+        if (doc && channel) {
+          try {
+            channel.postMessage({ type: 'crdt', cardId: card.id, docKey: key, update: crdtSnapshot(card, key) });
+          } catch (err) { /* ignore */ }
+        }
+        postCrdt(card, key);
+      })
+    );
+
     const checkForm = $('[data-role="checklist-form"]', root);
     checkForm?.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -518,7 +537,10 @@
           }
         }
         const mentions = [...mentionIds];
-        card.comments.push({ id: uid('cm'), author: 'You', text, ts: Date.now(), mentions, parentId: ui.commentReply || null, resolved: false });
+        const comment = { id: uid('cm'), author: 'You', text, ts: Date.now(), mentions, parentId: ui.commentReply || null, resolved: false };
+        card.comments.push(comment);
+        applyCrdtText(card, text, `comment:${comment.id}`);
+        comment.crdt = crdtSnapshot(card, `comment:${comment.id}`);
         ui.commentReply = null;
         card.updatedAt = Date.now();
         logCard(card, 'You added a comment', 'message');

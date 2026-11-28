@@ -2595,13 +2595,24 @@
         /* ignore */
       }
     });
+    source.addEventListener('rtc', (e) => {
+      try { handleRtcSignal(JSON.parse(e.data)); } catch (err) { /* ignore */ }
+    });
     source.addEventListener('crdt', (e) => {
       try {
         const data = JSON.parse(e.data);
         const found = findCardById(state, data.cardId);
-        if (found && applyCrdtUpdate(found.card, data.update) && ui.modal?.cardId === found.card.id) {
-          const area = $('[data-role="card-desc"]');
-          if (area) area.value = found.card.desc;
+        const key = data.docKey || 'desc';
+        if (found && applyCrdtUpdate(found.card, data.update, key) && ui.modal?.cardId === found.card.id) {
+          if (key === 'desc') {
+            const area = $('[data-role="card-desc"]');
+            if (area) area.value = found.card.desc;
+          } else {
+            const id = key.split(':')[1];
+            const area = $(`[data-comment-edit="${CSS.escape(id)}"]`);
+            const comment = found.card.comments.find((c) => c.id === id);
+            if (area && comment) area.value = comment.text;
+          }
         }
       } catch (err) { /* ignore */ }
     });
@@ -2942,19 +2953,92 @@
   }
 
   /* ------------------------------ collaboration 2.0 ------------------------------ */
+  let rtc = null;
+
+  async function sendRtcSignal(boardId, type, payload) {
+    if (!ui.server.connected) return;
+    await fetch(`${ui.server.url}/api/rtc/signal?token=${encodeURIComponent(ui.server.token)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ boardId, type, payload }),
+    }).catch(() => {});
+  }
+
+  async function handleRtcSignal(data) {
+    if (!rtc || !rtc.pc || data.boardId !== rtc.boardId) return;
+    try {
+      if (data.type === 'offer') {
+        await rtc.pc.setRemoteDescription(data.payload);
+        const answer = await rtc.pc.createAnswer();
+        await rtc.pc.setLocalDescription(answer);
+        await sendRtcSignal(rtc.boardId, 'answer', answer);
+      } else if (data.type === 'answer') {
+        await rtc.pc.setRemoteDescription(data.payload);
+      } else if (data.type === 'ice' && data.payload) {
+        await rtc.pc.addIceCandidate(data.payload);
+      }
+    } catch (err) {
+      toast('Could not complete the peer connection.');
+    }
+  }
+
+  function stopHuddle() {
+    if (!rtc) return;
+    rtc.stream?.getTracks().forEach((t) => t.stop());
+    rtc.pc?.close();
+    rtc = null;
+  }
+
   function openHuddleDialog(board) {
     if (!ui.server.connected) return toast('Connect to the shared workspace to huddle.');
     postCollab('focus', '');
-    const people = ui.server.presence.map((p) => `<span class="avatar" style="--av:#6366f1;width:28px;height:28px;font-size:11px">${esc(initials(p.name))}</span>`).join('');
     openDialog(
       `<h2>Board huddle</h2>
-       <p>Live presence for ${esc(board.title)}. Audio/video transport is a scaffold — wire WebRTC in your deployment.</p>
-       <div class="presence">${people || '<span class="empty-note">No one online yet.</span>'}</div>
-       <div class="dialog-actions"><button class="btn ghost" data-mic>Mute mic</button><button class="btn ghost" data-cam>Camera off</button><button class="btn primary" data-close>Leave</button></div>`,
+       <p>Live audio/video with peers on ${esc(board.title)}.</p>
+       <div class="huddle-videos"><video data-local autoplay muted playsinline></video><video data-remote autoplay playsinline></video></div>
+       <p class="empty-note" data-huddle-status>Not connected yet.</p>
+       <div class="dialog-actions"><button class="btn primary" data-join-huddle>Join huddle</button><button class="btn ghost" data-mic>Mute mic</button><button class="btn ghost" data-cam>Camera off</button><button class="btn danger" data-leave-huddle>Leave</button></div>`,
       {
-        onMount(dialog) {
-          $('[data-mic]', dialog).addEventListener('click', (e) => (e.target.textContent = e.target.textContent.includes('Mute') ? 'Unmute mic' : 'Mute mic'));
-          $('[data-cam]', dialog).addEventListener('click', (e) => (e.target.textContent = e.target.textContent.startsWith('Camera') ? 'Camera on' : 'Camera off'));
+        onMount(dialog, close) {
+          const local = $('[data-local]', dialog);
+          const remote = $('[data-remote]', dialog);
+          const status = $('[data-huddle-status]', dialog);
+          $('[data-join-huddle]', dialog).addEventListener('click', async () => {
+            try {
+              if (!navigator.mediaDevices?.getUserMedia) return toast('Media devices are unavailable.');
+              const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+              local.srcObject = stream;
+              const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+              rtc = { pc, stream, boardId: board.id };
+              stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+              pc.onicecandidate = (e) => { if (e.candidate) sendRtcSignal(board.id, 'ice', e.candidate); };
+              pc.ontrack = (e) => {
+                remote.srcObject = e.streams[0];
+                status.textContent = 'Peer connected.';
+              };
+              const offer = await pc.createOffer();
+              await pc.setLocalDescription(offer);
+              await sendRtcSignal(board.id, 'offer', offer);
+              status.textContent = 'Waiting for peers…';
+            } catch (err) {
+              toast('Could not start the huddle.');
+            }
+          });
+          $('[data-mic]', dialog).addEventListener('click', (e) => {
+            const track = rtc?.stream?.getAudioTracks()[0];
+            if (!track) return;
+            track.enabled = !track.enabled;
+            e.target.textContent = track.enabled ? 'Mute mic' : 'Unmute mic';
+          });
+          $('[data-cam]', dialog).addEventListener('click', (e) => {
+            const track = rtc?.stream?.getVideoTracks()[0];
+            if (!track) return;
+            track.enabled = !track.enabled;
+            e.target.textContent = track.enabled ? 'Camera off' : 'Camera on';
+          });
+          $('[data-leave-huddle]', dialog).addEventListener('click', () => {
+            stopHuddle();
+            close();
+          });
         },
       }
     );

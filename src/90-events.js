@@ -315,6 +315,7 @@
     state = ui.server.connected ? mergeStates(state, next) : normalizeState(next) || next;
     state.boards.forEach((b) => b.lists.forEach((l) => l.cards.forEach((c) => {
       if (c.crdt) applyCrdtUpdate(c, c.crdt);
+      (c.comments || []).forEach((m) => { if (m.crdt) applyCrdtUpdate(c, m.crdt, `comment:${m.id}`); });
     })));
     historyCurrent = JSON.stringify(state);
     if (ui.boardId && !state.boards.some((b) => b.id === ui.boardId)) {
@@ -329,10 +330,18 @@
     channel.onmessage = (e) => {
       if (e.data?.type === 'crdt') {
         const found = findCardById(state, e.data.cardId);
-        if (found && applyCrdtUpdate(found.card, e.data.update)) {
+        const key = e.data.docKey || 'desc';
+        if (found && applyCrdtUpdate(found.card, e.data.update, key)) {
           if (ui.modal?.cardId === found.card.id) {
-            const area = $('[data-role="card-desc"]');
-            if (area) area.value = found.card.desc;
+            if (key === 'desc') {
+              const area = $('[data-role="card-desc"]');
+              if (area) area.value = found.card.desc;
+            } else {
+              const id = key.split(':')[1];
+              const area = $(`[data-comment-edit="${CSS.escape(id)}"]`);
+              const comment = found.card.comments.find((c) => c.id === id);
+              if (area && comment) area.value = comment.text;
+            }
           }
         }
         return;

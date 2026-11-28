@@ -637,6 +637,14 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { ok: true });
   }
 
+  if (url.pathname === '/api/rtc/signal' && req.method === 'POST') {
+    const { token, user } = auth(req);
+    if (!user) return send(res, 401, { error: 'Login required' });
+    const body = await readBody(req);
+    broadcast('rtc', { from: token, name: user.name, boardId: body.boardId, type: body.type, payload: body.payload }, token);
+    return send(res, 200, { ok: true });
+  }
+
   if (url.pathname === '/api/crdt' && req.method === 'POST') {
     const { token, user } = auth(req);
     if (!user) return send(res, 401, { error: 'Login required' });

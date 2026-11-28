@@ -275,36 +275,43 @@
   /* ------------------------------ CRDT text ------------------------------ */
   const crdtDocs = new Map();
 
-  function crdtDoc(card) {
+  function crdtKey(card, docKey = 'desc') {
+    return `${card.id}:${docKey}`;
+  }
+
+  function crdtDoc(card, docKey = 'desc') {
     if (typeof Yjs === 'undefined' || !card) return null;
-    if (!crdtDocs.has(card.id)) {
+    const key = crdtKey(card, docKey);
+    if (!crdtDocs.has(key)) {
       const doc = new Yjs.Doc();
-      if (card.crdt) {
+      const initial = docKey === 'desc' ? card.desc : (card.comments || []).find((c) => `comment:${c.id}` === docKey)?.text || '';
+      const stored = docKey === 'desc' ? card.crdt : (card.comments || []).find((c) => `comment:${c.id}` === docKey)?.crdt;
+      if (stored) {
         try {
-          Yjs.applyUpdate(doc, Uint8Array.from(atob(card.crdt), (c) => c.charCodeAt(0)));
+          Yjs.applyUpdate(doc, Uint8Array.from(atob(stored), (c) => c.charCodeAt(0)));
         } catch (err) {
-          doc.getText('desc').insert(0, card.desc || '');
+          doc.getText('text').insert(0, initial);
         }
-      } else if (card.desc) {
-        doc.getText('desc').insert(0, card.desc);
+      } else if (initial) {
+        doc.getText('text').insert(0, initial);
       }
-      crdtDocs.set(card.id, doc);
+      crdtDocs.set(key, doc);
     }
-    return crdtDocs.get(card.id);
+    return crdtDocs.get(key);
   }
 
-  function crdtText(card) {
-    const doc = crdtDoc(card);
-    return doc ? doc.getText('desc') : null;
+  function crdtText(card, docKey = 'desc') {
+    const doc = crdtDoc(card, docKey);
+    return doc ? doc.getText('text') : null;
   }
 
-  function crdtSnapshot(card) {
-    const doc = crdtDocs.get(card.id);
+  function crdtSnapshot(card, docKey = 'desc') {
+    const doc = crdtDocs.get(crdtKey(card, docKey));
     return doc ? btoa(String.fromCharCode(...Yjs.encodeStateAsUpdate(doc))) : null;
   }
 
-  function applyCrdtText(card, value) {
-    const text = crdtText(card);
+  function applyCrdtText(card, value, docKey = 'desc') {
+    const text = crdtText(card, docKey);
     if (!text) return false;
     const before = text.toString();
     if (before === value) return false;
@@ -316,23 +323,29 @@
       endBefore--;
       endValue--;
     }
-    const doc = crdtDocs.get(card.id);
+    const doc = crdtDocs.get(crdtKey(card, docKey));
     doc.transact(() => {
       if (endBefore > start) text.delete(start, endBefore - start);
       if (endValue > start) text.insert(start, value.slice(start, endValue));
     });
-    card.desc = text.toString();
-    card.crdt = crdtSnapshot(card);
+    if (docKey === 'desc') card.desc = text.toString();
+    else {
+      const comment = (card.comments || []).find((c) => `comment:${c.id}` === docKey);
+      if (comment) comment.text = text.toString();
+    }
     return true;
   }
 
-  function applyCrdtUpdate(card, update) {
-    const doc = crdtDoc(card);
+  function applyCrdtUpdate(card, update, docKey = 'desc') {
+    const doc = crdtDoc(card, docKey);
     if (!doc || !update) return false;
     try {
       Yjs.applyUpdate(doc, Uint8Array.from(atob(update), (c) => c.charCodeAt(0)));
-      card.desc = doc.getText('desc').toString();
-      card.crdt = crdtSnapshot(card);
+      if (docKey === 'desc') card.desc = doc.getText('text').toString();
+      else {
+        const comment = (card.comments || []).find((c) => `comment:${c.id}` === docKey);
+        if (comment) comment.text = doc.getText('text').toString();
+      }
       return true;
     } catch (err) {
       return false;
@@ -984,6 +997,7 @@
     publicShare: false,
     flags: {},
     tvList: 0,
+    editingComment: null,
     conflicts: [],
     commentReply: null,
     screenReaderMode: false,
@@ -1228,12 +1242,12 @@
     }
   }
 
-  function postCrdt(card) {
-    const doc = crdtDocs.get(card.id);
+  function postCrdt(card, docKey = 'desc') {
+    const doc = crdtDocs.get(crdtKey(card, docKey));
     if (!doc || !ui.server.connected || !ui.server.token) return;
     fetch(`${ui.server.url}/api/crdt?token=${encodeURIComponent(ui.server.token)}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ boardId: ui.boardId, cardId: card.id, update: crdtSnapshot(card) }),
+      body: JSON.stringify({ boardId: ui.boardId, cardId: card.id, docKey, update: crdtSnapshot(card, docKey) }),
     }).catch(() => {});
   }
 
