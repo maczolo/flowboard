@@ -293,6 +293,7 @@
                                   <button class="icon-btn small remove-item" data-action="remove-comment" data-comment-id="${c.id}" aria-label="Delete comment" style="margin-left:auto">${icon('x')}</button>
                                 </div>
                                 ${ui.editingComment === `${card.id}|${c.id}` ? `<textarea class="comment-edit" data-comment-edit="${c.id}" rows="3" aria-label="Edit comment">${esc(c.text)}</textarea>` : `<div class="comment-text markdown">${markdownToHtml(c.text, board)}</div>`}
+                                ${c.video ? `<video class="comment-video" src="${c.video}" controls playsinline></video>` : ''}
                                 <button class="icon-btn small" data-action="edit-comment" data-comment-id="${c.id}" title="Edit comment" aria-label="Edit comment">${icon('edit')}</button>
                                 ${reactionsHtml(c.reactions, 'comment', c.id)}
                               </div>
@@ -308,7 +309,7 @@
                   <div class="composer">
                     ${markdownToolbarHtml()}
                     <textarea data-role="comment-input" placeholder="${ui.commentReply ? 'Write a reply…' : 'Write a comment…'}" rows="2" aria-label="Comment"></textarea>
-                    <div class="composer-actions">${ui.commentReply ? `<button class="btn ghost sm" type="button" data-action="cancel-reply">Cancel reply</button>` : ''}<button class="btn primary sm" type="submit">Comment</button></div>
+                    <div class="composer-actions">${ui.commentReply ? `<button class="btn ghost sm" type="button" data-action="cancel-reply">Cancel reply</button>` : ''}<button class="btn ghost sm" type="button" data-action="record-video">${icon('image')} Video</button><button class="btn primary sm" type="submit">Comment</button></div>
                   </div>
                 </form>
               </section>
@@ -348,6 +349,7 @@
               <button class="side-btn" data-action="card-snooze">${icon('clock')} ${card.snoozedUntil ? `Snoozed · ${fmtDue(card.snoozedUntil)}` : 'Snooze'}</button>
               <button class="side-btn ${card.recurring ? 'active' : ''}" data-action="toggle-recurring">${icon('repeat')} ${card.recurring ? `Recurring · ${card.dueRecurrence || 'weekly'}` : 'Make recurring'}</button>
               <button class="side-btn ${card.watching ? 'active' : ''}" data-action="toggle-watch">${icon('bell')} ${card.watching ? 'Watching' : 'Watch card'}</button>
+              <button class="side-btn ${(board.follows?.cards || []).includes(card.id) ? 'active' : ''}" data-action="toggle-follow">${icon('star')} ${(board.follows?.cards || []).includes(card.id) ? 'Following' : 'Follow'}</button>
               <button class="side-btn" data-action="ai-suggest">${icon('activity')} AI suggest</button>
               <button class="side-btn" data-action="card-move">${icon('move')} Move</button>
               <div class="side-title">Actions</div>

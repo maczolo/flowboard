@@ -673,6 +673,50 @@
         return true;
       }
 
+      case 'record-video': {
+        const ctx = modalContext();
+        if (!ctx) return true;
+        if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return toast('Video recording is not supported here.');
+        (async () => {
+          try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+            const chunks = [];
+            const recorder = new MediaRecorder(stream);
+            recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+            recorder.onstop = () => {
+              const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
+              const reader = new FileReader();
+              reader.onload = () => {
+                const now = Date.now();
+                ctx.card.comments.push({
+                  id: uid('cm'), author: ui.server.user?.name || 'You',
+                  text: $('[data-role="comment-input"]')?.value.trim() || 'Video update',
+                  ts: now, mentions: [], parentId: ui.commentReply || null, resolved: false, reactions: {}, video: reader.result,
+                });
+                ui.commentReply = null;
+                logCard(ctx.card, 'You recorded a video reply', 'image');
+                save('Video reply added');
+                render();
+                renderModal();
+              };
+              reader.readAsDataURL(blob);
+              stream.getTracks().forEach((t) => t.stop());
+            };
+            recorder.start();
+            toast('Recording… click the button again to stop.');
+            const stop = () => {
+              if (recorder.state !== 'inactive') recorder.stop();
+              el.removeEventListener('click', stop);
+            };
+            setTimeout(() => el.addEventListener('click', stop), 0);
+            setTimeout(() => { if (recorder.state !== 'inactive') recorder.stop(); }, 60000);
+          } catch (err) {
+            toast('Could not start recording.');
+          }
+        })();
+        return true;
+      }
+
       case 'edit-comment': {
         const key = `${modalContext()?.card.id}|${el.dataset.commentId}`;
         ui.editingComment = ui.editingComment === key ? null : key;
@@ -787,6 +831,20 @@
       case 'card-links':
         openLinkPicker(el);
         return true;
+
+      case 'toggle-follow': {
+        const ctx = modalContext();
+        if (!ctx) return true;
+        const { board, card } = ctx;
+        board.follows ||= { labels: [], cards: [] };
+        board.follows.cards ||= [];
+        const has = board.follows.cards.includes(card.id);
+        board.follows.cards = has ? board.follows.cards.filter((id) => id !== card.id) : [...board.follows.cards, card.id];
+        save(has ? 'Unfollowed card' : 'Following card');
+        render();
+        renderModal();
+        return true;
+      }
 
       case 'toggle-watch': {
         const ctx = modalContext();

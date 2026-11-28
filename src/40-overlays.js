@@ -32,6 +32,7 @@
       <div class="notif-tools">
         <label class="notif-filter"><input type="checkbox" data-only-unread /> Unread only</label>
         <label class="notif-filter"><input type="checkbox" data-only-mentions /> Mentions of me</label>
+        <label class="notif-filter"><input type="checkbox" data-only-following /> Following</label>
         <button class="btn ghost sm" data-mark-all>Mark all read</button>
       </div>
       <div class="notif-list"></div>`;
@@ -50,7 +51,13 @@
     const paint = () => {
       const onlyUnread = $('[data-only-unread]', panel).checked;
       const onlyMentions = $('[data-only-mentions]', panel).checked;
-      let shown = items.filter((a) => (!onlyUnread || unread(a)) && (!onlyMentions || a.target === 'm_you'));
+      const onlyFollowing = $('[data-only-following]', panel).checked;
+      const followed = (board?.follows?.cards || []).map((id) => board.lists.flatMap((l) => l.cards).find((c) => c.id === id)?.title).filter(Boolean);
+      let shown = items.filter((a) =>
+        (!onlyUnread || unread(a)) &&
+        (!onlyMentions || a.target === 'm_you') &&
+        (!onlyFollowing || followed.some((t) => a.text.includes(t)))
+      );
       if (!shown.length) {
         list.innerHTML = `<div class="notif-empty">${onlyMentions ? 'No mentions of you yet.' : onlyUnread ? 'Nothing unread.' : "You're all caught up."}</div>`;
         return;
@@ -65,6 +72,7 @@
     $('[data-close-notif]', panel).addEventListener('click', closeNotifications);
     $('[data-only-unread]', panel).addEventListener('change', paint);
     $('[data-only-mentions]', panel).addEventListener('change', paint);
+    $('[data-only-following]', panel).addEventListener('change', paint);
     $('[data-mark-all]', panel).addEventListener('click', () => {
       items.forEach((a) => {
         const b = state.boards.find((x) => x.id === (a.boardId || board?.id));
@@ -233,6 +241,7 @@
       { label: 'Epics', icon: 'check-square', onSelect: () => openEpicsDialog(board) },
       { label: 'Huddle', icon: 'users', onSelect: () => openHuddleDialog(board) },
       { label: 'Standup', icon: 'message', onSelect: () => openStandupDialog(board) },
+      { label: 'Polls & decisions', icon: 'activity', onSelect: () => openPollsDialog(board) },
       { label: 'Whiteboard', icon: 'grid', onSelect: () => openWhiteboardDialog(board) },
       { label: 'Incident mode', icon: 'alert', onSelect: () => openIncidentDialog(board) },
       { label: 'Approval chain…', icon: 'check', onSelect: () => openApprovalChainDialog(board) },
@@ -3682,6 +3691,49 @@
             logCard(c, 'A comment was resolved from the inbox', 'check');
             save('Comment resolved');
             b.closest('.template-row')?.remove();
+          }));
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ polls ------------------------------ */
+  function openPollsDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    board.polls ||= [];
+    const me = ui.server.user?.id || 'm_you';
+    openDialog(
+      `<h2>Polls & decisions</h2>
+       <div class="template-list">${board.polls.map((p) => {
+         const total = Object.keys(p.votes || {}).length;
+         return `<div class="template-row">${icon('activity')}<span class="grow"><strong>${esc(p.question)}</strong><small>${p.options.map((o, i) => `${esc(o)}: ${Object.values(p.votes || {}).filter((v) => v === i).length}`).join(' · ')} · ${total} votes</small></span>
+           <select data-poll-option="${p.id}">${p.options.map((o, i) => `<option value="${i}" ${p.votes?.[me] === i ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>
+           <button class="btn sm" data-vote-poll="${p.id}">Vote</button></div>`;
+       }).join('') || '<p class="empty-note">No polls yet.</p>'}</div>
+       <div class="field"><label>Question</label><input data-poll-question placeholder="Which approach should we ship?" /></div>
+       <div class="field"><label>Options (one per line)</label><textarea data-poll-options rows="3" placeholder="Option A&#10;Option B"></textarea></div>
+       <div class="dialog-actions"><button class="btn ghost" data-add-poll>Create poll</button><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          $('[data-add-poll]', dialog).addEventListener('click', () => {
+            const question = $('[data-poll-question]', dialog).value.trim();
+            const options = $('[data-poll-options]', dialog).value.split('\n').map((s) => s.trim()).filter(Boolean);
+            if (!question || options.length < 2) return toast('A question and two options are required.');
+            board.polls.push({ id: uid('poll'), question, options, votes: {} });
+            logActivity(board, `You created a poll: ${question}`, 'activity');
+            save('Poll created');
+            $('[data-close]', dialog)?.click();
+            openPollsDialog(board);
+          });
+          $$('[data-vote-poll]', dialog).forEach((b) => b.addEventListener('click', () => {
+            const poll = board.polls.find((p) => p.id === b.dataset.votePoll);
+            if (!poll) return;
+            poll.votes ||= {};
+            poll.votes[me] = Number($(`[data-poll-option="${poll.id}"]`, dialog).value);
+            save('Vote recorded');
+            $('[data-close]', dialog)?.click();
+            openPollsDialog(board);
           }));
         },
       }

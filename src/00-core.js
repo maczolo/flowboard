@@ -877,6 +877,8 @@
       b.dashboardWidgets ||= [];
       b.savedQueries ||= [];
       b.reportSubscriptions ||= [];
+      b.polls ||= [];
+      b.follows ||= { labels: [], cards: [] };
       b.standups ||= [];
       b.whiteboard ||= {};
       b.gamification ||= { enabled: false, pointsPerCard: 10 };
