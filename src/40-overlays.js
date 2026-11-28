@@ -217,6 +217,7 @@
       },
       { label: 'Duplicate board', icon: 'copy', onSelect: () => duplicateBoard(board) },
       { label: 'Save as starter', icon: 'inbox', onSelect: () => saveAsStarter(board) },
+      { label: 'Permissions…', icon: 'users', onSelect: () => openPermissionsDialog(board) },
       { label: 'Integrations…', icon: 'link', onSelect: () => openIntegrationsDialog(board) },
       { label: 'Board chat', icon: 'message', onSelect: () => openBoardChat(board) },
       { label: 'Daily digest', icon: 'activity', onSelect: () => openDigestDialog(board) },
@@ -1374,6 +1375,9 @@
        <label class="check-row"><input type="checkbox" data-setting-sr ${ui.screenReaderMode ? 'checked' : ''} /> Screen-reader friendly mode (larger text, stronger focus)</label>
        <div class="field"><label for="accentColor">Accent colour</label><input id="accentColor" type="color" data-setting-accent value="${esc(theme.accent || '#5b5bd6')}" /></div>
        <div class="field"><label for="radiusRange">Corner radius: <span data-radius-label>${esc(theme.radius || 12)}px</span></label><input id="radiusRange" type="range" min="0" max="24" value="${esc(theme.radius || 12)}" data-setting-radius /></div>
+       <div class="popover-title" style="padding:8px 0 6px">Retention</div>
+       <div class="field"><label for="retentionDays">Trash retention (days)</label><input id="retentionDays" type="number" min="1" max="3650" value="30" data-retention-days /></div>
+       <label class="check-row"><input type="checkbox" data-legal-hold /> Legal hold (pause automatic purge)</label>
        <div class="popover-title" style="padding:8px 0 6px">AI assistant (OpenAI-compatible endpoint)</div>
        <div class="field"><label for="aiEndpoint">Endpoint</label><input id="aiEndpoint" data-ai-endpoint value="${esc(ai.endpoint || '')}" placeholder="https://api.openai.com/v1" /></div>
        <div class="field"><label for="aiModel">Model</label><input id="aiModel" data-ai-model value="${esc(ai.model || 'gpt-4o-mini')}" /></div>
@@ -1382,6 +1386,16 @@
        <div class="dialog-actions"><button class="btn ghost" data-reset-settings>Reset</button><button class="btn primary" data-save-settings>Save</button></div>`,
       {
         onMount(dialog, close) {
+          if (ui.server.connected) {
+            fetch(`${ui.server.url}/api/retention?token=${encodeURIComponent(ui.server.token)}`)
+              .then((r) => (r.ok ? r.json() : null))
+              .then((data) => {
+                if (!data || !dialog.isConnected) return;
+                $('[data-retention-days]', dialog).value = data.retentionDays;
+                $('[data-legal-hold]', dialog).checked = data.legalHold;
+              })
+              .catch(() => {});
+          }
           $('[data-language]', dialog).addEventListener('change', (e) => setLanguage(e.target.value));
           $('[data-setting-radius]', dialog).addEventListener('input', (e) => {
             $('[data-radius-label]', dialog).textContent = `${e.target.value}px`;
@@ -1402,6 +1416,15 @@
               /* storage optional */
             }
             applyThemeSettings();
+            if (ui.server.connected) {
+              fetch(`${ui.server.url}/api/retention?token=${encodeURIComponent(ui.server.token)}`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  retentionDays: Number($('[data-retention-days]', dialog).value),
+                  legalHold: $('[data-legal-hold]', dialog).checked,
+                }),
+              }).catch(() => {});
+            }
             close();
             toast('Settings saved');
           });
@@ -1417,6 +1440,50 @@
         },
       }
     );
+  }
+
+  /* ------------------------------ governance ------------------------------ */
+  async function openPermissionsDialog(board) {
+    if (!ui.server.connected || ui.server.user?.role !== 'owner') return toast('Connect as the server owner to manage permissions.');
+    try {
+      const res = await fetch(`${ui.server.url}/api/backup?token=${encodeURIComponent(ui.server.token)}`);
+      if (!res.ok) throw new Error('denied');
+      const { users: usersObj } = await res.json();
+      const roles = state.boardRoles?.[board.id] || {};
+      const rows = Object.entries(usersObj || {}).map(([token, u]) => {
+        const role = roles[u.id] || u.role;
+        return `<div class="template-row">${icon('user')}<span class="grow"><strong>${esc(u.name)}</strong><small>${esc(u.email || u.id)}</small></span>
+          <select data-board-role="${u.id}">
+            <option value="member" ${role === 'member' ? 'selected' : ''}>Member</option>
+            <option value="viewer" ${role === 'viewer' ? 'selected' : ''}>Viewer</option>
+            <option value="owner" ${role === 'owner' ? 'selected' : ''} disabled>Owner</option>
+          </select></div>`;
+      }).join('');
+      openDialog(
+        `<h2>Board permissions</h2>
+         <p>Per-board roles override a user's global role.</p>
+         <div class="template-list">${rows || '<p class="empty-note">No users yet.</p>'}</div>
+         <div class="dialog-actions"><button class="btn ghost" data-save-permissions>Save</button><button class="btn primary" data-close>Done</button></div>`,
+        {
+          onMount(dialog) {
+            $('[data-save-permissions]', dialog).addEventListener('click', async () => {
+              let saved = 0;
+              for (const select of $$('[data-board-role]', dialog)) {
+                if (select.value === 'owner') continue;
+                const r = await fetch(`${ui.server.url}/api/permissions?token=${encodeURIComponent(ui.server.token)}`, {
+                  method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ boardId: board.id, userId: select.dataset.boardRole, role: select.value }),
+                });
+                if (r.ok) saved++;
+              }
+              toast(`${saved} role${saved === 1 ? '' : 's'} updated`);
+            });
+          },
+        }
+      );
+    } catch (err) {
+      toast('Could not load permissions.');
+    }
   }
 
   /* ------------------------------ integrations ------------------------------ */
@@ -1817,7 +1884,7 @@
     openDialog(
       `<h2>Start from a template</h2>
        <p>Pick a workflow and get a board with example lists and cards.</p>
-       <div class="starter-list">
+       <div class="starter-list" data-starter-list>
          ${starters.map(
            (s) => `<div class="starter-row">
              <span class="starter-swatch bg-${esc(s.bg)}"></span>
@@ -1834,6 +1901,34 @@
       {
         className: 'starter-dialog',
         onMount(dialog, close) {
+          if (ui.server.connected) {
+            fetch(`${ui.server.url}/api/public/starters`)
+              .then((r) => (r.ok ? r.json() : null))
+              .then((data) => {
+                const shared = data?.starters || [];
+                if (!shared.length || !dialog.isConnected) return;
+                const host = $('[data-starter-list]', dialog) || $('[data-use-starter]', dialog)?.closest('.starter-list');
+                if (!host) return;
+                host.insertAdjacentHTML('beforeend', `<div class="popover-title" style="padding:8px 0 4px">Shared by your workspace</div>` + shared.map((s) => `<div class="starter-row"><span class="starter-swatch bg-${esc(s.bg || 'slate')}"></span><span class="grow"><strong>${esc(s.title)}</strong><small>${esc(s.description || '')}</small></span><button class="btn primary sm" data-use-starter="${esc(s.id)}">Use</button></div>`).join(''));
+                $$('[data-use-starter]', dialog).forEach((btn) => {
+                  if (btn.dataset.bound) return;
+                  btn.dataset.bound = '1';
+                  btn.addEventListener('click', (e) => {
+                    const starter = [...BOARD_STARTERS, ...(state.starters || []), ...shared].find((s) => s.id === e.target.closest('[data-use-starter]').dataset.useStarter);
+                    if (!starter) return;
+                    const board = makeBoardFromStarter(starter);
+                    state.boards.unshift(board);
+                    ui.view = 'board'; ui.boardId = board.id; ui.q = ''; ui.selection.clear();
+                    resetFilters();
+                    save('Board created from shared starter');
+                    close();
+                    render();
+                    toast(`Board “${board.title}” created`);
+                  });
+                });
+              })
+              .catch(() => {});
+          }
           $('[data-export-starters]', dialog)?.addEventListener('click', exportStarters);
           $('[data-import-starters]', dialog)?.addEventListener('click', pickStarterFile);
           $$('[data-use-starter]', dialog).forEach((btn) => btn.addEventListener('click', (e) => {

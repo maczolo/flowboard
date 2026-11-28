@@ -1234,7 +1234,9 @@
   }
 
   function purgeExpiredTrash() {
-    state.trash = (state.trash || []).filter((t) => Date.now() - t.deletedAt < 30 * DAY);
+    if (state.legalHold) return;
+    const days = state.retentionDays || 30;
+    state.trash = (state.trash || []).filter((t) => Date.now() - t.deletedAt < days * DAY);
   }
 
   function recordSnapshots() {

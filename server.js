@@ -189,6 +189,63 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { ok: true });
   }
 
+  if (url.pathname === '/api/sso/google' && req.method === 'GET') {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    if (!clientId) return send(res, 501, { error: 'GOOGLE_CLIENT_ID not configured' });
+    const redirect = `${url.origin}/api/sso/google/callback`;
+    const params = new URLSearchParams({
+      client_id: clientId, redirect_uri: redirect, response_type: 'code',
+      scope: 'openid email profile', state: crypto.randomBytes(8).toString('hex'),
+    });
+    res.writeHead(302, { Location: `https://accounts.google.com/o/oauth2/v2/auth?${params}` });
+    return res.end();
+  }
+
+  if (url.pathname === '/api/sso/google/callback' && req.method === 'GET') {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    const secret = process.env.GOOGLE_CLIENT_SECRET;
+    if (!clientId || !secret) return send(res, 501, { error: 'SSO not configured' });
+    try {
+      const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: url.searchParams.get('code'), client_id: clientId, client_secret: secret, redirect_uri: `${url.origin}/api/sso/google/callback`, grant_type: 'authorization_code' }),
+      });
+      const tokens = await tokenRes.json();
+      const profileRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: `Bearer ${tokens.access_token}` } });
+      const profile = await profileRes.json();
+      const token = crypto.randomBytes(16).toString('hex');
+      const user = { id: `u_${crypto.randomBytes(5).toString('hex')}`, name: profile.name || profile.email || 'SSO user', role: users.size === 0 ? 'owner' : 'member', email: profile.email };
+      users.set(token, user);
+      saveUsers();
+      audit(user, 'sso-login', user.email);
+      return send(res, 200, { token, user, state });
+    } catch (err) {
+      return send(res, 502, { error: 'SSO exchange failed' });
+    }
+  }
+
+  if (url.pathname === '/api/retention' && req.method === 'GET') {
+    const { user } = auth(req);
+    if (!user) return send(res, 401, { error: 'Login required' });
+    return send(res, 200, { retentionDays: state?.retentionDays || 30, legalHold: !!state?.legalHold });
+  }
+
+  if (url.pathname === '/api/retention' && req.method === 'POST') {
+    const { user } = auth(req);
+    if (!user || user.role !== 'owner') return send(res, 403, { error: 'Owner only' });
+    const body = await readBody(req);
+    state.retentionDays = Math.max(1, Math.min(3650, Number(body.retentionDays) || 30));
+    state.legalHold = !!body.legalHold;
+    audit(user, 'retention', `${state.retentionDays} days, hold=${state.legalHold}`);
+    saveData();
+    broadcast('state', state);
+    return send(res, 200, { retentionDays: state.retentionDays, legalHold: state.legalHold });
+  }
+
+  if (url.pathname === '/api/public/starters' && req.method === 'GET') {
+    return send(res, 200, { starters: state?.starters || [] });
+  }
+
   if (url.pathname === '/api/webhooks' && req.method === 'GET') {
     const { user } = auth(req);
     if (!user || user.role !== 'owner') return send(res, 403, { error: 'Owner only' });
