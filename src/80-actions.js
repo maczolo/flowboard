@@ -344,6 +344,10 @@
         openArchiveDialog();
         return true;
 
+      case 'archived-boards':
+        openArchivedBoardsDialog();
+        return true;
+
       case 'manage-labels':
         openLabelsDialog();
         return true;
@@ -626,6 +630,10 @@
 
       case 'card-move':
         openMovePicker(el);
+        return true;
+
+      case 'send-card':
+        openSendToBoardDialog();
         return true;
 
       case 'card-time': {
@@ -996,6 +1004,43 @@
       case 'attachment-menu':
         openAttachmentMenu(el, el.dataset.attId);
         return true;
+
+      case 'promote-check': {
+        const ctx = modalContext();
+        if (!ctx) return true;
+        const item = ctx.card.checklist.find((i) => i.id === el.dataset.itemId);
+        if (!item) return true;
+        if (item.cardId) {
+          const found = findCardById(state, item.cardId);
+          if (found) {
+            ui.boardId = found.board.id;
+            ui.workspaceId = found.board.workspaceId || ui.workspaceId;
+            ui.modal = { boardId: found.board.id, cardId: found.card.id };
+            render();
+            renderModal();
+          } else {
+            toast('That card no longer exists.');
+          }
+          return true;
+        }
+        const now = Date.now();
+        const promoted = {
+          id: uid('c'), title: item.text, desc: '', labels: [], due: null, dueDone: false, members: [],
+          checklist: [], comments: [], attachments: [], activity: [], fieldValues: {},
+          time: { estimate: 0, entries: [] }, links: [], votes: [], reactions: {}, approvals: [],
+          parentId: ctx.card.id, sprintId: ctx.card.sprintId || null, snoozedUntil: null,
+          crdt: null, cover: null, createdAt: now, updatedAt: now,
+        };
+        ctx.list.cards.push(promoted);
+        item.done = true;
+        item.cardId = promoted.id;
+        logCard(ctx.card, `You converted “${item.text}” into a card`, 'check-square');
+        save('Checklist item converted to a card');
+        render();
+        renderModal();
+        toast('Checklist item converted to a card');
+        return true;
+      }
 
       case 'remove-check': {
         const ctx = modalContext();

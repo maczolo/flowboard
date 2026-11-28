@@ -60,6 +60,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] OpenAPI spec, API playground, webhook inspector, plugin registry, CLI 2.0
 - [x] Automated backups, DR drill, session policy UI, compliance packs, multi-region guide
 - [x] Home dashboard, focus dock, voice standups, card QR codes, ambient palettes
+- [x] Cross-board card move/copy with label and member matching, board archive/restore, checklist-to-card promotion
 
 ## Step 14 — Offline-first sync
 - [x] Dirty-state outbox flag persisted across reloads

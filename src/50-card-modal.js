@@ -233,6 +233,7 @@
                             (item) => `<div class="check-item ${item.done ? 'done' : ''}">
                         <input type="checkbox" id="chk_${item.id}" data-check-item="${item.id}" ${item.done ? 'checked' : ''} />
                         <label class="check-text" for="chk_${item.id}">${esc(item.text)}</label>
+                        <button class="icon-btn small promote-item" data-action="promote-check" data-item-id="${item.id}" title="${item.cardId ? 'Open the card created from this item' : 'Convert to a card'}" aria-label="${item.cardId ? 'Open card' : 'Convert to card'}">${icon('board')}</button>
                         <button class="icon-btn small remove-item" data-action="remove-check" data-item-id="${item.id}" aria-label="Remove item">${icon('x')}</button>
                       </div>`
                           )
@@ -354,6 +355,7 @@
               <button class="side-btn" data-action="card-qr">${icon('link')} QR code</button>
               <button class="side-btn" data-action="ai-suggest">${icon('activity')} AI suggest</button>
               <button class="side-btn" data-action="card-move">${icon('move')} Move</button>
+              <button class="side-btn" data-action="send-card">${icon('board')} Send to board</button>
               <div class="side-title">Actions</div>
               <button class="side-btn" data-action="duplicate-card">${icon('copy')} Duplicate</button>
               <button class="side-btn" data-action="archive-card">${icon('archive')} Archive</button>

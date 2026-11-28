@@ -30,7 +30,7 @@ function loadCore() {
     'DAY', 'startOfDay', 'todayStart', 'fmtDue', 'dueState', 'nextRecurrence',
     'markdownToHtml', 'highlightMentions', 'mentionAliases', 'cardMatches',
     'runRules', 'visibleLists', 'visibleCards', 'boardCardCount', 'normalizeState', 'mergeStates',
-    'uid', 'esc', 'toISODate', 'readableColor', 'inkFor',
+    'uid', 'esc', 'toISODate', 'readableColor', 'inkFor', 'retargetCard',
   ];
   vm.runInContext(`${source}\n;globalThis.__api = { ${names.join(', ')} };`, ctx);
   return { api: sandbox.__api, store, ctx };
@@ -208,4 +208,38 @@ test('visible lists and cards skip archived items', () => {
   assert.equal(api.visibleLists(board).length, 1);
   assert.equal(api.visibleCards(board.lists[0]).length, 1);
   assert.equal(api.boardCardCount(board), 1);
+});
+
+test('retargetCard remaps board-scoped data when sending a card to another board', () => {
+  const source = makeBoard([]);
+  source.labels = [{ id: 'lab1', name: 'Urgent', color: '#f00' }];
+  source.members = [{ id: 'm1', name: 'Ava' }];
+  const target = makeBoard([]);
+  target.id = 'b2';
+  target.labels = [{ id: 'lab9', name: 'urgent', color: '#00f' }];
+  target.members = [{ id: 'm9', name: 'Ava' }];
+  const card = makeCard({
+    labels: ['lab1'], members: ['m1'], assignee: 'm1', links: ['c2'], parentId: 'p1',
+    checklist: [{ id: 'chk1', text: 'Step', done: false }],
+  });
+
+  const copy = api.retargetCard(card, source, target);
+  assert.notEqual(copy.id, card.id);
+  assert.equal(JSON.stringify(copy.labels), JSON.stringify(['lab9']));
+  assert.equal(JSON.stringify(copy.members), JSON.stringify(['m9']));
+  assert.equal(copy.assignee, 'm9');
+  assert.equal(JSON.stringify(copy.links), '[]');
+  assert.equal(copy.parentId, null);
+  assert.notEqual(copy.checklist[0].id, 'chk1');
+
+  source.labels.push({ id: 'lab2', name: 'Design', color: '#0f0' });
+  card.labels = ['lab2'];
+  const copy2 = api.retargetCard(card, source, target);
+  const created = target.labels.find((l) => l.name === 'Design');
+  assert.ok(created, 'missing label should be created on the destination board');
+  assert.equal(JSON.stringify(copy2.labels), JSON.stringify([created.id]));
+
+  const moved = api.retargetCard(card, source, target, { keepIds: true });
+  assert.equal(moved.id, card.id);
+  assert.equal(moved.checklist[0].id, 'chk1');
 });

@@ -226,6 +226,26 @@
       },
       { label: 'Duplicate board', icon: 'copy', onSelect: () => duplicateBoard(board) },
       { label: 'Save as starter', icon: 'inbox', onSelect: () => saveAsStarter(board) },
+      {
+        label: 'Archive board',
+        icon: 'archive',
+        onSelect: async () => {
+          const ok = await confirmDialog({
+            title: `Archive “${board.title}”?`,
+            message: 'The board is hidden from home but stays on this device. Restore it from the workspace menu.',
+            confirmText: 'Archive board',
+          });
+          if (!ok) return;
+          board.archived = true;
+          if (ui.boardId === board.id) {
+            ui.boardId = null;
+            ui.view = 'home';
+          }
+          save('Board archived');
+          render();
+          toast('Board archived');
+        },
+      },
       { label: 'Event history', icon: 'activity', onSelect: () => openEventHistory() },
       { label: board.public ? 'Unpublish board' : 'Publish board', icon: 'link', onSelect: () => toggleBoardPublic(board) },
       { label: 'Permissions…', icon: 'users', onSelect: () => openPermissionsDialog(board) },
@@ -2259,6 +2279,7 @@
       })),
       { sep: true },
       { label: 'New workspace', icon: 'plus', onSelect: () => openWorkspaceDialog() },
+      { label: 'Archived boards…', icon: 'archive', onSelect: () => openArchivedBoardsDialog() },
       { label: 'Rename this workspace', icon: 'edit', onSelect: () => current && openWorkspaceDialog(current) },
       {
         label: 'Delete this workspace',
@@ -4496,6 +4517,135 @@
               render();
             })
           );
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ cross-board transfer ------------------------------ */
+  function openSendToBoardDialog(mode = 'move') {
+    const ctx = modalContext();
+    if (!ctx) return;
+    const { board, card } = ctx;
+    const targets = state.boards.filter((b) => b.id !== board.id && !b.archived);
+    if (!targets.length) return toast('Create another board first.');
+    const listOptions = (target) => {
+      const lists = visibleLists(target);
+      return lists.length
+        ? lists.map((l) => `<option value="${l.id}">${esc(l.title)}</option>`).join('')
+        : '<option value="">No lists yet</option>';
+    };
+    openDialog(
+      `<h2>Send “${esc(card.title)}” to another board</h2>
+       <p>Labels and members are matched by name. Board-specific data like links and approvals is cleared.</p>
+       <div class="field"><label for="sendMode">Mode</label><select id="sendMode" data-send-mode>
+         <option value="move" ${mode === 'move' ? 'selected' : ''}>Move — remove it from this board</option>
+         <option value="copy" ${mode === 'copy' ? 'selected' : ''}>Copy — keep this card here</option>
+       </select></div>
+       <div class="field"><label for="sendBoard">Board</label><select id="sendBoard" data-send-board>
+         ${targets.map((b) => `<option value="${b.id}">${esc(b.title)}</option>`).join('')}
+       </select></div>
+       <div class="field"><label for="sendList">List</label><select id="sendList" data-send-list>${listOptions(targets[0])}</select></div>
+       <label class="check-row"><input type="checkbox" data-send-open checked /> Open the card on the destination board</label>
+       <div class="dialog-actions"><button class="btn primary" data-send-go>Send card</button></div>`,
+      {
+        onMount(dialog, close) {
+          const boardSel = $('[data-send-board]', dialog);
+          const listSel = $('[data-send-list]', dialog);
+          const syncLists = () => {
+            const target = state.boards.find((b) => b.id === boardSel.value);
+            listSel.innerHTML = target ? listOptions(target) : '';
+          };
+          boardSel.addEventListener('change', syncLists);
+          $('[data-send-go]', dialog).addEventListener('click', () => {
+            const targetBoard = state.boards.find((b) => b.id === boardSel.value);
+            const targetList = targetBoard?.lists.find((l) => l.id === listSel.value);
+            if (!targetBoard || !targetList) return toast('Choose a destination list.');
+            const copying = $('[data-send-mode]', dialog).value === 'copy';
+            let finalCard;
+            if (copying) {
+              finalCard = retargetCard(card, board, targetBoard);
+              targetList.cards.push(finalCard);
+              logActivity(board, `You copied “${card.title}” to ${targetBoard.title}`, 'copy');
+              logActivity(targetBoard, `“${card.title}” was copied from ${board.title}`, 'copy');
+            } else {
+              const sourceList = board.lists.find((l) => l.cards.some((c) => c.id === card.id));
+              Object.assign(card, retargetCard(card, board, targetBoard, { keepIds: true }));
+              if (sourceList) sourceList.cards = sourceList.cards.filter((c) => c.id !== card.id);
+              if (board.follows?.cards) board.follows.cards = board.follows.cards.filter((id) => id !== card.id);
+              targetList.cards.push(card);
+              logActivity(board, `You moved “${card.title}” to ${targetBoard.title}`, 'move');
+              logActivity(targetBoard, `“${card.title}” was moved from ${board.title}`, 'move');
+              finalCard = card;
+            }
+            save(copying ? 'Card copied to another board' : 'Card moved to another board');
+            const openDestination = !!$('[data-send-open]', dialog)?.checked;
+            close();
+            if (openDestination) {
+              ui.workspaceId = targetBoard.workspaceId || ui.workspaceId;
+              ui.boardId = targetBoard.id;
+              ui.view = 'board';
+              ui.modal = { boardId: targetBoard.id, cardId: finalCard.id };
+              render();
+              renderModal();
+            } else {
+              ui.modal = null;
+              render();
+            }
+            toast(copying ? `Copied to ${targetBoard.title}` : `Moved to ${targetBoard.title}`);
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ archived boards ------------------------------ */
+  function openArchivedBoardsDialog() {
+    const archived = state.boards.filter((b) => b.archived);
+    openDialog(
+      `<h2>Archived boards</h2>
+       <p>Archived boards stay on this device but are hidden from your home screen.</p>
+       <div class="template-list" data-archived-boards>
+         ${archived.length
+           ? archived.map((b) => `<div class="template-row">${icon('board')}<span class="grow"><strong>${esc(b.title)}</strong><small>${visibleLists(b).length} lists · ${boardCardCount(b)} cards</small></span>
+               <button class="btn sm" data-restore-board="${b.id}">Restore</button>
+               <button class="btn danger sm" data-delete-archived-board="${b.id}" aria-label="Delete ${esc(b.title)} permanently">${icon('trash')}</button></div>`).join('')
+           : '<p class="empty-note">No archived boards.</p>'}
+       </div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog, close) {
+          const refresh = () => {
+            close();
+            openArchivedBoardsDialog();
+          };
+          $$('[data-restore-board]', dialog).forEach((btn) => btn.addEventListener('click', () => {
+            const board = state.boards.find((b) => b.id === btn.dataset.restoreBoard);
+            if (!board) return;
+            delete board.archived;
+            if (!state.workspaces.some((w) => w.id === board.workspaceId)) board.workspaceId = state.workspaces[0]?.id;
+            save('Board restored');
+            render();
+            refresh();
+            toast(`Restored “${board.title}”`);
+          }));
+          $$('[data-delete-archived-board]', dialog).forEach((btn) => btn.addEventListener('click', async () => {
+            const board = state.boards.find((b) => b.id === btn.dataset.deleteArchivedBoard);
+            if (!board) return;
+            const ok = await confirmDialog({
+              title: `Delete “${board.title}”?`,
+              message: 'The board and all of its cards will move to the trash for 30 days.',
+              confirmText: 'Delete board',
+            });
+            if (!ok) return;
+            const snapshot = JSON.parse(JSON.stringify(board));
+            delete snapshot.archived;
+            trashItem('board', snapshot);
+            state.boards = state.boards.filter((b) => b.id !== board.id);
+            save('Board deleted');
+            render();
+            refresh();
+          }));
         },
       }
     );

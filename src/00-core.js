@@ -858,6 +858,7 @@
       if (!b.workspaceId || !data.workspaces.some((w) => w.id === b.workspaceId)) b.workspaceId = data.workspaces[0].id;
     });
     data.boards.forEach((b) => {
+      b.archived ||= false;
       b.labels ||= [];
       b.members ||= [];
       b.lists ||= [];
@@ -902,7 +903,7 @@
           c.snoozedUntil ||= null;
           c.linkTypes ||= {};
           c.reactions ||= {};
-          c.votes ||= [];
+          if (!Array.isArray(c.votes)) c.votes = [];
           c.resolved ||= false;
           c.assignee ||= null;
           c.approvals ||= [];
@@ -1444,6 +1445,61 @@
     return null;
   }
 
+  /* Rebuild a card for another board: labels and members are matched by name,
+     missing labels are created on the destination, and board-scoped data
+     (links, approvals, votes, sprint, parent) is cleared. */
+  function retargetCard(card, sourceBoard, targetBoard, options = {}) {
+    const keepIds = !!options.keepIds;
+    const clone = JSON.parse(JSON.stringify(card));
+    targetBoard.labels ||= [];
+    targetBoard.members ||= [];
+    if (!keepIds) {
+      const now = Date.now();
+      clone.id = uid('c');
+      clone.checklist = (clone.checklist || []).map((i) => ({ ...i, id: uid('chk'), cardId: null }));
+      clone.attachments = (clone.attachments || []).map((a) => ({ ...a, id: uid('att') }));
+      clone.comments = (clone.comments || []).map((c) => ({ ...c, id: uid('cm'), parentId: null, reactions: {} }));
+      clone.time = {
+        estimate: clone.time?.estimate || 0,
+        entries: (clone.time?.entries || []).map((e) => ({ ...e, id: uid('te') })),
+      };
+      clone.activity = [];
+      clone.createdAt = now;
+      clone.updatedAt = now;
+      clone.crdt = null;
+    }
+    clone.labels = (clone.labels || [])
+      .map((id) => {
+        const source = (sourceBoard?.labels || []).find((l) => l.id === id);
+        if (!source) return null;
+        let target = targetBoard.labels.find((l) => l.name.toLowerCase() === source.name.toLowerCase());
+        if (!target) {
+          target = { ...source, id: uid('lab') };
+          targetBoard.labels.push(target);
+        }
+        return target.id;
+      })
+      .filter(Boolean);
+    const memberFor = (id) => {
+      const source = (sourceBoard?.members || []).find((m) => m.id === id);
+      return source ? targetBoard.members.find((m) => m.name === source.name)?.id || null : null;
+    };
+    clone.members = (clone.members || []).map(memberFor).filter(Boolean);
+    clone.assignee = clone.assignee ? memberFor(clone.assignee) : null;
+    clone.parentId = null;
+    clone.sprintId = null;
+    clone.snoozedUntil = null;
+    clone.watching = false;
+    clone.links = [];
+    clone.linkTypes = {};
+    clone.approvals = [];
+    clone.votes = [];
+    clone.reactions = {};
+    clone.fieldValues = {};
+    delete clone.archived;
+    return clone;
+  }
+
   function blockersOf(board, card) {
     return (card.links || [])
       .filter((id) => (card.linkTypes || {})[id] === 'blocked-by')
@@ -1627,7 +1683,7 @@
   }
 
   /* ------------------------------ filters ------------------------------ */
-  const visibleBoards = () => state.boards.filter((b) => !ui.workspaceId || b.workspaceId === ui.workspaceId);
+  const visibleBoards = () => state.boards.filter((b) => !b.archived && (!ui.workspaceId || b.workspaceId === ui.workspaceId));
   const visibleLists = (board) => board.lists.filter((l) => !l.archived);
   const isSnoozed = (card) => !!card.snoozedUntil && card.snoozedUntil > Date.now();
   const visibleCards = (list) => list.cards.filter((c) => !c.archived && !isSnoozed(c));

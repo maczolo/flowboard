@@ -96,6 +96,7 @@
             <button class="btn ghost sm" data-action="import-trello" title="Import a Trello JSON export">${icon('folder')} Import Trello</button>
             <button class="btn ghost sm" data-action="board-starters" title="Create a board from a starter">${icon('inbox')} From template</button>
             <button class="btn ghost sm" data-action="export-all" title="Download all boards as JSON">${icon('download')} Export all</button>
+            ${state.boards.some((b) => b.archived) ? `<button class="btn ghost sm" data-action="archived-boards" title="Restore archived boards">${icon('archive')} Archived</button>` : ''}
             <button class="btn primary" data-action="new-board">${icon('plus')} Create board</button>
           </div>
         </div>
