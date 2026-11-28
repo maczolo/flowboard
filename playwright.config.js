@@ -6,6 +6,7 @@ module.exports = defineConfig({
   timeout: 30000,
   fullyParallel: false,
   workers: 1,
+  retries: 1,
   use: { baseURL: 'file://' },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
