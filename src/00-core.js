@@ -896,6 +896,7 @@
     publicShare: false,
     conflicts: [],
     commentReply: null,
+    screenReaderMode: false,
     server: { url: '', token: '', user: null, connected: false, source: null, presence: [] },
     remoteCursors: new Map(),
     remoteFocus: {},
@@ -1151,6 +1152,8 @@
     const root = document.documentElement;
     root.style.setProperty('--accent', s.accent || '');
     root.style.setProperty('--radius', s.radius ? `${s.radius}px` : '');
+    ui.screenReaderMode = !!s.screenReader;
+    document.body.classList.toggle('sr-mode', ui.screenReaderMode);
   }
 
   async function aiComplete(prompt) {

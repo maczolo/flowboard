@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Flowboard Quick Add</title>
+<style>
+body { font: 13px system-ui, sans-serif; width: 260px; padding: 12px; color: #172b4d; }
+h1 { font-size: 14px; margin: 0 0 8px; }
+input { width: 100%; box-sizing: border-box; padding: 7px; margin-bottom: 6px; border: 1px solid #cdd3de; border-radius: 6px; }
+button { width: 100%; padding: 8px; border: none; border-radius: 6px; background: #5b5bd6; color: #fff; font-weight: 700; cursor: pointer; }
+p { font-size: 11px; color: #5e6c84; }
+</style></head>
+<body>
+  <h1>Add a card</h1>
+  <input id="server" placeholder="Server URL" value="http://localhost:3000" />
+  <input id="token" type="password" placeholder="API token" />
+  <input id="board" placeholder="Board ID" />
+  <input id="title" placeholder="Card title" />
+  <button id="add">Add card</button>
+  <p id="status">Requires the collaboration server.</p>
+  <script src="popup.js"></script>
+</body>
+</html>

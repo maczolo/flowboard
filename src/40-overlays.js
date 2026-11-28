@@ -1371,6 +1371,7 @@
          <option value="fr" ${currentLang === 'fr' ? 'selected' : ''}>Français</option>
        </select></div>
        <div class="popover-title" style="padding:8px 0 6px">Appearance</div>
+       <label class="check-row"><input type="checkbox" data-setting-sr ${ui.screenReaderMode ? 'checked' : ''} /> Screen-reader friendly mode (larger text, stronger focus)</label>
        <div class="field"><label for="accentColor">Accent colour</label><input id="accentColor" type="color" data-setting-accent value="${esc(theme.accent || '#5b5bd6')}" /></div>
        <div class="field"><label for="radiusRange">Corner radius: <span data-radius-label>${esc(theme.radius || 12)}px</span></label><input id="radiusRange" type="range" min="0" max="24" value="${esc(theme.radius || 12)}" data-setting-radius /></div>
        <div class="popover-title" style="padding:8px 0 6px">AI assistant (OpenAI-compatible endpoint)</div>
@@ -1390,6 +1391,7 @@
               localStorage.setItem('flowboard.settings', JSON.stringify({
                 accent: $('[data-setting-accent]', dialog).value,
                 radius: Number($('[data-setting-radius]', dialog).value),
+                screenReader: $('[data-setting-sr]', dialog).checked,
               }));
               localStorage.setItem('flowboard.ai', JSON.stringify({
                 endpoint: $('[data-ai-endpoint]', dialog).value.trim(),

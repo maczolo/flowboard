@@ -330,6 +330,14 @@
   /* ------------------------------ init ------------------------------ */
   applyThemeSettings();
   purgeExpiredTrash();
+  const cardParam = new URLSearchParams(location.search).get('card');
+  const boardParam = new URLSearchParams(location.search).get('board');
+  if (cardParam && boardParam && state.boards.some((b) => b.id === boardParam)) {
+    ui.boardId = boardParam;
+    ui.view = 'board';
+    render();
+    openCard(cardParam);
+  }
   const shareId = new URLSearchParams(location.search).get('share');
   if (shareId) {
     const origin = location.protocol === 'file:' ? 'http://localhost:3000' : location.origin;

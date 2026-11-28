@@ -796,6 +796,14 @@
         duplicateCard();
         return true;
 
+      case 'popout-card': {
+        const ctx = modalContext();
+        if (!ctx) return true;
+        const base = location.pathname || 'index.html';
+        window.open(`${base}?board=${encodeURIComponent(ctx.board.id)}&card=${encodeURIComponent(ctx.card.id)}`, '_blank', 'width=760,height=900');
+        return true;
+      }
+
       case 'toggle-desc-preview':
         ui.descPreview = !ui.descPreview;
         renderModal();
