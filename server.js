@@ -33,6 +33,8 @@ const USERS_FILE = path.join(ROOT, 'server-users.json');
 const AUDIT_FILE = path.join(ROOT, 'server-audit.log');
 const EVENT_FILE = path.join(ROOT, 'server-events.log');
 const BLOB_DIR = path.join(ROOT, 'server-blobs');
+const BACKUP_DIR = path.join(ROOT, 'backups');
+try { fs.mkdirSync(BACKUP_DIR, { recursive: true }); } catch (err) { /* ignore */ }
 try { fs.mkdirSync(BLOB_DIR, { recursive: true }); } catch (err) { /* ignore */ }
 
 function audit(user, action, detail = '') {
@@ -158,6 +160,20 @@ async function sendOnboarding(user) {
     saveUsers();
   }
 }
+
+function createBackup() {
+  if (!state) return null;
+  const name = `flowboard-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+  const file = path.join(BACKUP_DIR, name);
+  writeEncrypted(file, { createdAt: Date.now(), state, users: Object.fromEntries(users) });
+  const files = fs.readdirSync(BACKUP_DIR).sort();
+  while (files.length > 10) {
+    try { fs.unlinkSync(path.join(BACKUP_DIR, files.shift())); } catch (err) { /* ignore */ }
+  }
+  return name;
+}
+
+setInterval(() => { try { createBackup(); } catch (err) { /* ignore */ } }, 6 * 60 * 60 * 1000);
 
 function recordEvent(type, payload) {
   try {
@@ -944,6 +960,64 @@ const server = http.createServer(async (req, res) => {
     broadcast('state', state);
     emitWebhooks('card.created', { text: `Email created ${body.subject}`, board: board.title });
     return send(res, 200, { ok: true });
+  }
+
+  if (url.pathname === '/api/backups' && req.method === 'GET') {
+    const { user } = auth(req);
+    if (!user || user.role !== 'owner') return send(res, 403, { error: 'Owner only' });
+    return send(res, 200, { backups: fs.readdirSync(BACKUP_DIR).sort().reverse() });
+  }
+
+  if (url.pathname === '/api/backups/create' && req.method === 'POST') {
+    const { user } = auth(req);
+    if (!user || user.role !== 'owner') return send(res, 403, { error: 'Owner only' });
+    return send(res, 200, { name: createBackup() });
+  }
+
+  if (url.pathname === '/api/dr/drill' && req.method === 'POST') {
+    const { user } = auth(req);
+    if (!user || user.role !== 'owner') return send(res, 403, { error: 'Owner only' });
+    const backups = fs.readdirSync(BACKUP_DIR).sort();
+    let ok = false;
+    let checked = null;
+    while (backups.length && !ok) {
+      checked = backups.pop();
+      try {
+        const data = readEncrypted(path.join(BACKUP_DIR, checked));
+        ok = Array.isArray(data.state?.boards);
+      } catch (err) { ok = false; }
+    }
+    audit(user, 'dr-drill', `${checked || 'none'}:${ok}`);
+    return send(res, 200, { ok, backup: checked });
+  }
+
+  if (url.pathname === '/api/sessions' && req.method === 'GET') {
+    const { user } = auth(req);
+    if (!user || user.role !== 'owner') return send(res, 403, { error: 'Owner only' });
+    return send(res, 200, { sessions: [...users.entries()].map(([token, u]) => ({ token: token.slice(0, 8), name: u.name, email: u.email, role: u.role, expires: u.expires })) });
+  }
+
+  if (url.pathname === '/api/sessions/revoke' && req.method === 'POST') {
+    const { user } = auth(req);
+    if (!user || user.role !== 'owner') return send(res, 403, { error: 'Owner only' });
+    const body = await readBody(req);
+    const key = [...users.keys()].find((k) => k.startsWith(body.token));
+    if (key) users.delete(key);
+    saveUsers();
+    audit(user, 'session-revoked', body.token);
+    return send(res, 200, { ok: !!key });
+  }
+
+  if (url.pathname === '/api/compliance/export' && req.method === 'GET') {
+    const { user } = auth(req);
+    if (!user || user.role !== 'owner') return send(res, 403, { error: 'Owner only' });
+    return send(res, 200, {
+      exportedAt: Date.now(),
+      users: [...users.values()].map((u) => publicUser(u)),
+      state,
+      audit: fs.existsSync(AUDIT_FILE) ? fs.readFileSync(AUDIT_FILE, 'utf8').split('\n').filter(Boolean) : [],
+      events: fs.existsSync(EVENT_FILE) ? fs.readFileSync(EVENT_FILE, 'utf8').split('\n').filter(Boolean) : [],
+    });
   }
 
   if (url.pathname === '/api/audit' && req.method === 'GET') {

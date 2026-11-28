@@ -1659,6 +1659,13 @@
        <label class="check-row"><input type="checkbox" data-setting-ambient ${document.body.classList.contains('ambient') ? 'checked' : ''} /> Ambient background animation</label>
        <div class="field"><label for="accentColor">Accent colour</label><input id="accentColor" type="color" data-setting-accent value="${esc(theme.accent || '#5b5bd6')}" /></div>
        <div class="field"><label for="radiusRange">Corner radius: <span data-radius-label>${esc(theme.radius || 12)}px</span></label><input id="radiusRange" type="range" min="0" max="24" value="${esc(theme.radius || 12)}" data-setting-radius /></div>
+       ${ui.server.connected && ui.server.user?.role === 'owner' ? `<div class="popover-title" style="padding:8px 0 6px">Operations</div>
+       <div class="dialog-actions" style="justify-content:flex-start">
+         <button class="btn ghost sm" data-backup-create>Backup now</button>
+         <button class="btn ghost sm" data-dr-drill>DR drill</button>
+         <button class="btn ghost sm" data-sessions>Sessions</button>
+         <button class="btn ghost sm" data-compliance-export>Compliance pack</button>
+       </div>` : ''}
        <div class="popover-title" style="padding:8px 0 6px">Notifications</div>
        <div class="field"><label for="whatsappNumber">WhatsApp number (E.164)</label><input id="whatsappNumber" data-whatsapp placeholder="+15551234567" value="${esc(ui.server.user?.whatsapp || ui.server.user?.phone || '')}" /></div>
        <div class="dialog-actions" style="justify-content:flex-start"><button class="btn ghost sm" data-test-whatsapp>Test WhatsApp</button><button class="btn ghost sm" data-save-contact>Save contact</button></div>
@@ -1746,6 +1753,39 @@
             ui.server.user = (await res.json()).user;
             return true;
           };
+          const opFetch = (path, method = 'GET', body) => fetch(`${ui.server.url}${path}?token=${encodeURIComponent(ui.server.token)}`, {
+            method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined,
+          });
+          $('[data-backup-create]', dialog)?.addEventListener('click', async () => {
+            const data = await (await opFetch('/api/backups/create', 'POST')).json();
+            toast(data.name ? `Backup ${data.name} created` : 'Backup failed');
+          });
+          $('[data-dr-drill]', dialog)?.addEventListener('click', async () => {
+            const data = await (await opFetch('/api/dr/drill', 'POST')).json();
+            toast(data.ok ? `DR drill passed: ${data.backup}` : 'DR drill failed');
+          });
+          $('[data-sessions]', dialog)?.addEventListener('click', async () => {
+            const { sessions } = await (await opFetch('/api/sessions')).json();
+            openDialog(
+              `<h2>Active sessions</h2>
+               <div class="template-list">${sessions.map((s) => `<div class="template-row">${icon('user')}<span class="grow"><strong>${esc(s.name)}</strong><small>${esc(s.email || '')} · ${esc(s.role)} · ${s.expires ? `expires ${timeAgo(s.expires)}` : 'no expiry'}</small></span><button class="btn danger sm" data-revoke-session="${s.token}">Revoke</button></div>`).join('') || '<p class="empty-note">No sessions.</p>'}</div>
+               <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+              {
+                onMount(d) {
+                  $$('[data-revoke-session]', d).forEach((b) => b.addEventListener('click', async () => {
+                    await opFetch('/api/sessions/revoke', 'POST', { token: b.dataset.revokeSession });
+                    b.closest('.template-row')?.remove();
+                    toast('Session revoked');
+                  }));
+                },
+              }
+            );
+          });
+          $('[data-compliance-export]', dialog)?.addEventListener('click', async () => {
+            const data = await (await opFetch('/api/compliance/export')).json();
+            downloadJSON('flowboard-compliance-pack.json', data);
+            toast('Compliance pack exported');
+          });
           $('[data-save-contact]', dialog)?.addEventListener('click', async () => {
             toast((await saveContact()) ? 'Contact saved' : 'Connect to the server first.');
           });

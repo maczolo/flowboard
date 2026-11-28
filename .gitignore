@@ -10,3 +10,4 @@ server-users.json
 server-audit.log
 server-events.log
 server-blobs/
+backups/
