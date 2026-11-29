@@ -31,21 +31,39 @@
           <button class="icon-btn" data-action="shortcuts" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">${icon('help')}</button>
           <button class="icon-btn" data-action="toggle-theme" title="Toggle theme" aria-label="Toggle theme">${ui.theme === 'light' ? icon('moon') : icon('sun')}</button>
           <button class="icon-btn notif" data-action="toggle-notifs" title="Notifications" aria-label="Notifications${unread ? `, ${unread} unread` : ''}">${icon('bell')}${unread ? `<span class="notif-dot">${unread > 9 ? '9+' : unread}</span>` : ''}</button>
-          <button class="avatar-btn" data-action="open-members" title="Members" aria-label="Members">Y</button>
+          <button class="avatar-btn" data-action="open-members" title="Members" aria-label="Members"><span aria-hidden="true">Y</span></button>
         </div>
       </header>`;
   }
 
   function boardTile(board) {
-    const total = boardCardCount(board);
+    const lists = visibleLists(board);
+    const cards = lists.flatMap((l) => visibleCards(l));
+    const total = cards.length;
+    const doneList = lists.find((l) => /done|complete|published|shipped/i.test(l.title));
+    const done = doneList ? visibleCards(doneList).length : cards.filter((c) => c.dueDone).length;
+    const pct = total ? Math.round((done / total) * 100) : 0;
+    const dueCount = cards.filter((c) => c.due && !c.dueDone && ['overdue', 'today', 'soon'].includes(dueState(c))).length;
+    const people = (board.members || []).slice(0, 3);
     return `
-      <button class="board-tile bg-${esc(board.bg)}" ${board.bg === 'custom' ? `style="--board-custom:${esc(board.bgColor || '#6366f1')}"` : ''} data-action="open-board" data-id="${board.id}" data-title="${esc(board.title)}" aria-label="${esc(board.title)} ${visibleLists(board).length} lists · ${total} cards">
+      <button class="board-tile bg-${esc(board.bg)}" ${board.bg === 'custom' ? `style="--board-custom:${esc(board.bgColor || '#6366f1')}"` : ''} data-action="open-board" data-id="${board.id}" data-title="${esc(board.title)}">
         <span class="tile-top">
-          <span class="tile-star ${board.starred ? 'is-starred' : ''}" data-action="star-board" data-id="${board.id}" role="button" aria-label="Star board">${icon(board.starred ? 'star-filled' : 'star')}</span>
-          <span class="tile-menu" data-action="board-menu" data-id="${board.id}" role="button" aria-label="Board menu">${icon('dots')}</span>
+          <span class="tile-badge" aria-hidden="true">${icon('board')}</span>
+          <span class="tile-actions" aria-hidden="true">
+            <span class="tile-star ${board.starred ? 'is-starred' : ''}" data-action="star-board" data-id="${board.id}" title="Star board">${icon(board.starred ? 'star-filled' : 'star')}</span>
+            <span class="tile-menu" data-action="board-menu" data-id="${board.id}" title="Board menu">${icon('dots')}</span>
+          </span>
         </span>
-        <span class="tile-title">${esc(board.title)}</span>
-        <span class="tile-sub">${visibleLists(board).length} lists · ${total} cards</span>
+        <span class="tile-body">
+          <span class="tile-title">${esc(board.title)}</span>
+          <span class="tile-sub">${lists.length} list${lists.length === 1 ? '' : 's'} · ${total} card${total === 1 ? '' : 's'}</span>
+        </span>
+        <span class="tile-progress" aria-hidden="true"><i style="width:${pct}%"></i></span>
+        <span class="tile-foot">
+          <span class="tile-stat">${pct}% done</span>
+          ${dueCount ? `<span class="tile-due">${icon('clock')}${dueCount} due</span>` : ''}
+          ${people.length ? `<span class="tile-avatars" aria-hidden="true">${people.map((m) => avatar(m, 20)).join('')}</span>` : `<span class="tile-open" aria-hidden="true">Open ${icon('move')}</span>`}
+        </span>
       </button>`;
   }
 
@@ -78,46 +96,122 @@
     </section>`;
   }
 
+  function homeGreeting() {
+    const h = new Date().getHours();
+    if (h < 5) return 'Working late';
+    if (h < 12) return 'Good morning';
+    if (h < 18) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  function homeMetrics(boards) {
+    let total = 0;
+    let done = 0;
+    let due = 0;
+    let overdue = 0;
+    boards.forEach((board) => {
+      const lists = visibleLists(board);
+      const cards = lists.flatMap((list) => visibleCards(list));
+      total += cards.length;
+      const doneList = lists.find((l) => /done|complete|published|shipped/i.test(l.title));
+      done += doneList ? visibleCards(doneList).length : cards.filter((c) => c.dueDone).length;
+      cards.forEach((card) => {
+        if (!card.due || card.dueDone) return;
+        const state = dueState(card);
+        if (state === 'overdue' || state === 'today' || state === 'soon') due++;
+        if (state === 'overdue') overdue++;
+      });
+    });
+    return { total, done, due, overdue, pct: total ? Math.round((done / total) * 100) : 0 };
+  }
+
   function renderHome() {
     const q = ui.q.trim();
+    const boards = visibleBoards();
+    const ws = state.workspaces.find((w) => w.id === ui.workspaceId);
+    const wsName = ws?.title || 'Workspace';
+    const metrics = homeMetrics(boards);
+    const ring = 2 * Math.PI * 52;
+    const offset = ring * (1 - metrics.pct / 100);
+    const indexed = new Map();
+    boards.forEach((board) => board.lists.forEach((list) => list.cards.forEach((card) => indexed.set(card.id, { board, list }))));
+    const allCards = boards.flatMap((b) => visibleLists(b).flatMap((l) => visibleCards(l)));
+    const dueSoon = allCards
+      .filter((c) => c.due && !c.dueDone && ['overdue', 'today', 'soon'].includes(dueState(c)))
+      .sort((a, b) => a.due - b.due)
+      .slice(0, 6);
+    const mine = allCards.filter((c) => c.assignee === 'm_you' || (c.members || []).includes('m_you')).slice(0, 6);
+    const recent = boards
+      .flatMap((b) => (b.activity || []).slice(0, 3).map((a) => ({ ...a, boardTitle: b.title })))
+      .sort((a, b) => b.ts - a.ts)
+      .slice(0, 5);
+    const cardRow = (card) => {
+      const board = indexed.get(card.id)?.board;
+      return `<button class="home-row" data-action="search-result" data-board-id="${board?.id || ''}" data-card-id="${card.id}">
+        <span class="home-row-main"><span class="home-row-title">${esc(card.title)}</span><span class="home-row-meta">${icon('board')}${esc(board?.title || '')}</span></span>
+        ${card.due ? `<span class="badge due-${dueState(card)}">${fmtDue(card.due)}</span>` : ''}
+      </button>`;
+    };
+    const widget = (iconName, title, count, body, tone = '') => `
+      <section class="home-widget ${tone}">
+        <header class="home-widget-head"><span class="widget-icon">${icon(iconName)}</span><h2>${title}</h2>${count ? `<span class="widget-count">${count}</span>` : ''}</header>
+        <div class="home-widget-body">${body}</div>
+      </section>`;
+    const stat = (iconName, value, label, tone = '') => `
+      <div class="home-stat ${tone}">
+        <span class="stat-icon">${icon(iconName)}</span>
+        <div><strong>${value}</strong><span>${label}</span></div>
+      </div>`;
     return `
       <main class="home">
         <div id="search-results-slot">${q ? renderSearchResults() : ''}</div>
-        <div class="home-head">
-          <div>
-            <h1 data-i18n="home.title">Your boards</h1>
-            <p>${visibleBoards().length} board${visibleBoards().length === 1 ? '' : 's'} · ${esc(state.workspaces.find((w) => w.id === ui.workspaceId)?.title || 'Workspace')}</p>
+        <section class="home-hero">
+          <div class="home-hero-main">
+            <p class="home-eyebrow">${icon('sparkle')} ${esc(wsName)}</p>
+            <h1>${homeGreeting()}, You</h1>
+            <p class="home-sub">${metrics.due ? `You have <strong>${metrics.due}</strong> card${metrics.due === 1 ? '' : 's'} that need attention across ${boards.length} board${boards.length === 1 ? '' : 's'}.` : `Everything is on track across ${boards.length} board${boards.length === 1 ? '' : 's'}.`}</p>
+            <div class="home-hero-actions">
+              <button class="btn primary" data-action="new-board">${icon('plus')} Create board</button>
+              <button class="btn ghost" data-action="board-starters">${icon('inbox')} From template</button>
+            </div>
           </div>
+          <div class="home-hero-side">
+            <div class="hero-ring" style="--ring:${ring};--offset:${offset}" role="img" aria-label="${metrics.pct}% complete">
+              <svg viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="ring-track" cx="60" cy="60" r="52"></circle>
+                <circle class="ring-fill" cx="60" cy="60" r="52" style="stroke-dasharray:${ring};stroke-dashoffset:${offset}"></circle>
+              </svg>
+              <span><strong>${metrics.pct}%</strong><small>complete</small></span>
+            </div>
+          </div>
+        </section>
+        <section class="home-stats" aria-label="Workspace summary">
+          ${stat('board', boards.length, `board${boards.length === 1 ? '' : 's'}`, 'tone-accent')}
+          ${stat('inbox', metrics.total, `card${metrics.total === 1 ? '' : 's'} in flight`)}
+          ${stat('clock', metrics.due, 'due soon', metrics.overdue ? 'tone-warn' : '')}
+          ${stat('check', metrics.done, 'completed', 'tone-ok')}
+        </section>
+        <div class="home-toolbar">
+          <div class="home-toolbar-title"><h2 data-i18n="home.title">Your boards</h2><span class="home-count">${boards.length}</span></div>
           <div class="home-actions">
-            <button class="workspace-chip" data-action="workspace-menu" title="Switch workspace">${icon('folder')}<span>${esc(state.workspaces.find((w) => w.id === ui.workspaceId)?.title || 'Workspace')}</span>${icon('chevron')}</button>
-            <button class="btn ghost sm" data-action="new-workspace">${icon('plus')} Workspace</button>
-            <button class="btn ghost sm" data-action="marketplace">${icon('grid')} Marketplace</button>
-            <button class="btn ghost sm" data-action="community-boards">${icon('users')} Community</button>
-            <button class="btn ghost sm" data-action="import-trello" title="Import a Trello JSON export">${icon('folder')} Import Trello</button>
-            <button class="btn ghost sm" data-action="board-starters" title="Create a board from a starter">${icon('inbox')} From template</button>
-            <button class="btn ghost sm" data-action="export-all" title="Download all boards as JSON">${icon('download')} Export all</button>
-            ${state.boards.some((b) => b.archived) ? `<button class="btn ghost sm" data-action="archived-boards" title="Restore archived boards">${icon('archive')} Archived</button>` : ''}
-            <button class="btn primary" data-action="new-board">${icon('plus')} Create board</button>
+            <button class="workspace-chip" data-action="workspace-menu" title="Switch workspace">${icon('folder')}<span>${esc(wsName)}</span>${icon('chevron')}</button>
+            <button class="btn ghost sm" data-action="marketplace" title="Template marketplace" aria-label="Template marketplace">${icon('grid')}<span class="label">Marketplace</span></button>
+            <button class="btn ghost sm" data-action="community-boards" title="Community boards" aria-label="Community boards">${icon('users')}<span class="label">Community</span></button>
+            <button class="btn ghost sm" data-action="import-trello" title="Import a Trello JSON export" aria-label="Import a Trello JSON export">${icon('folder')}<span class="label">Import</span></button>
+            <button class="btn ghost sm" data-action="export-all" title="Download all boards as JSON" aria-label="Export all boards">${icon('download')}<span class="label">Export</span></button>
+            ${state.boards.some((b) => b.archived) ? `<button class="btn ghost sm" data-action="archived-boards" title="Restore archived boards" aria-label="Archived boards">${icon('archive')}<span class="label">Archived</span></button>` : ''}
           </div>
-        </div>
-        <div class="home-dashboard">
-          ${(() => {
-            const boards = visibleBoards();
-            const cards = boards.flatMap((b) => b.lists.flatMap((l) => l.cards.filter((c) => !c.archived)));
-            const due = cards.filter((c) => c.due && dueState(c) !== 'later' && !c.dueDone).slice(0, 6);
-            const recent = boards.flatMap((b) => b.activity.slice(0, 3).map((a) => ({ ...a, boardId: b.id }))).sort((a, b) => b.ts - a.ts).slice(0, 5);
-            const mine = cards.filter((c) => c.assignee === 'm_you' || c.members.includes('m_you')).slice(0, 6);
-            const widget = (title, items) => `<section class="home-widget"><h2>${title}</h2>${items.length ? items.map((c) => `<button class="search-card" data-action="search-result" data-board-id="${c.boardId}" data-card-id="${c.id}"><span>${esc(c.title)}</span><span class="muted-count">${esc(c.boardTitle || '')}</span></button>`).join('') : '<p class="empty-note">Nothing here yet.</p>'}</section>`;
-            return widget('Due soon', due.map((c) => ({ ...c, boardId: boards.find((b) => b.lists.some((l) => l.cards.includes(c)))?.id }))) +
-              widget('My cards', mine.map((c) => ({ ...c, boardId: boards.find((b) => b.lists.some((l) => l.cards.includes(c)))?.id }))) +
-              `<section class="home-widget"><h2>Recent activity</h2>${recent.length ? recent.map((a) => `<div class="activity-entry">${icon(a.icon)}<span>${esc(a.text)}</span></div>`).join('') : '<p class="empty-note">No activity yet.</p>'}</section>`;
-          })()}
         </div>
         <div class="board-grid">
-          ${visibleBoards().map(boardTile).join('')}
-          <button class="board-tile new" data-action="new-board">${icon('plus')}<span>Create board</span></button>
+          ${boards.map(boardTile).join('')}
+          <button class="board-tile new" data-action="new-board">${icon('plus')}<span>Create board</span><small>Start from scratch</small></button>
         </div>
         <p class="empty-state" id="homeEmpty" hidden>No boards match your search.</p>
+        <section class="home-insights" aria-label="Workspace insights">
+          ${widget('clock', 'Due soon', dueSoon.length, dueSoon.length ? dueSoon.map(cardRow).join('') : `<div class="widget-empty">${icon('check')}<p>Nothing due soon</p><small>Your deadlines are under control.</small></div>`, 'tone-warn')}
+          ${widget('user', 'Assigned to you', mine.length, mine.length ? mine.map(cardRow).join('') : `<div class="widget-empty">${icon('target')}<p>No cards assigned</p><small>Pick something up from a board.</small></div>`)}
+          ${widget('activity', 'Recent activity', '', recent.length ? recent.map((a) => `<div class="home-activity-row">${icon(a.icon)}<span class="home-activity-text">${esc(a.text)}</span><time>${timeAgo(a.ts)}</time></div>`).join('') : `<div class="widget-empty">${icon('activity')}<p>No activity yet</p><small>Changes will show up here.</small></div>`)}
+        </section>
       </main>`;
   }
 

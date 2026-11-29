@@ -400,6 +400,10 @@
     folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
     grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
     alert: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
+    sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
+    zap: '<path d="M13 2 3 14h8l-1 8 10-12h-8l1-8z"/>',
+    'arrow-up': '<path d="M12 19V5M5 12l7-7 7 7"/>',
   };
 
   function icon(name, cls = '') {
@@ -1811,9 +1815,17 @@
 
   function applyHomeFilter() {
     const q = ui.q.trim().toLowerCase();
+    const boardsWithMatches = new Set();
+    if (q) {
+      visibleBoards().forEach((board) => {
+        if (board.lists.some((list) => list.cards.some((card) => !card.archived && cardMatches(board, card)))) {
+          boardsWithMatches.add(board.id);
+        }
+      });
+    }
     let shown = 0;
     $$('.board-tile[data-title]').forEach((tile) => {
-      const match = !q || tile.dataset.title.toLowerCase().includes(q);
+      const match = !q || tile.dataset.title.toLowerCase().includes(q) || boardsWithMatches.has(tile.dataset.id);
       tile.classList.toggle('is-filtered-out', !match);
       if (match) shown++;
     });

@@ -63,6 +63,14 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Cross-board card move/copy with label and member matching, board archive/restore, checklist-to-card promotion
 - [x] Scheduled automation rules (weekday trigger → create card) with last-run tracking
 
+## Step 15 — Home experience
+- [x] Hero greeting with workspace context and an overall completion ring
+- [x] At-a-glance stats for boards, cards, due soon, and completed work
+- [x] Rich board tiles with progress, due counts, and member avatars
+- [x] Due soon, assigned to you, and recent activity widgets
+- [x] Search keeps boards with matching cards visible
+- [x] Responsive home layout and a cleaner mobile top bar
+
 ## Step 14 — Offline-first sync
 - [x] Dirty-state outbox flag persisted across reloads
 - [x] Sync queue flushes state and pending attachment blobs on reconnect

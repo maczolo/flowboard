@@ -21,8 +21,24 @@ test('home shows the three seeded boards', async ({ page }) => {
   await expect(page.locator('.board-tile:not(.new)')).toHaveCount(3);
 });
 
+test('home dashboard summarises work and filters by search', async ({ page }) => {
+  await expect(page.locator('.home-hero')).toBeVisible();
+  await expect(page.locator('.home-stat')).toHaveCount(4);
+  await expect(page.locator('.home-widget')).toHaveCount(3);
+  await expect(page.locator('.home-row').first()).toBeVisible();
+
+  const search = page.locator('[data-role="search"]');
+  await search.fill('pricing');
+  await expect(page.locator('.search-card')).toHaveCount(2);
+  await expect(page.locator('.board-tile[data-id="b_launch"]')).not.toHaveClass(/is-filtered-out/);
+  await expect(page.locator('.board-tile[data-id="b_personal"]')).toHaveClass(/is-filtered-out/);
+
+  await search.fill('');
+  await expect(page.locator('.board-tile[data-id="b_personal"]')).not.toHaveClass(/is-filtered-out/);
+});
+
 test('a card can be added, archived, and undone', async ({ page }) => {
-  await page.getByRole('button', { name: /Product Launch/ }).click();
+  await page.locator('.board-tile[data-id="b_launch"]').click();
   await page.locator('.list').first().getByRole('button', { name: 'Add a card' }).click();
   await page.locator('.composer textarea').fill('E2E card');
   await page.locator('.composer [data-action="commit-card"]').click();
@@ -37,7 +53,7 @@ test('a card can be added, archived, and undone', async ({ page }) => {
 });
 
 test('card modal supports checklist and comments', async ({ page }) => {
-  await page.getByRole('button', { name: /Product Launch/ }).click();
+  await page.locator('.board-tile[data-id="b_launch"]').click();
   await page.locator('.card').first().click();
   await expect(page.locator('.modal')).toBeVisible();
 
@@ -62,7 +78,7 @@ test('command palette finds and runs commands', async ({ page }) => {
 });
 
 test('theme and views work', async ({ page }) => {
-  await page.getByRole('button', { name: /Product Launch/ }).click();
+  await page.locator('.board-tile[data-id="b_launch"]').click();
   await page.locator('[data-action="set-view"][data-mode="calendar"]').click();
   await expect(page.locator('.cal-grid')).toBeVisible();
   await page.locator('[data-action="set-view"][data-mode="table"]').click();

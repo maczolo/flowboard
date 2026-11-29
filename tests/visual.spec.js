@@ -18,11 +18,13 @@ test.beforeEach(async ({ page }) => {
 
 test('home view matches baseline', async ({ page }) => {
   await expect(page.locator('.board-grid')).toBeVisible();
-  await expect(page).toHaveScreenshot('home.png', { fullPage: false });
+  await page.mouse.move(0, 0);
+  await expect(page).toHaveScreenshot('home.png', { fullPage: false, animations: 'disabled' });
 });
 
 test('board view matches baseline', async ({ page }) => {
   await page.locator('.board-tile[data-id="b_launch"]').click();
   await expect(page.locator('#canvas')).toBeVisible();
-  await expect(page).toHaveScreenshot('board.png', { fullPage: false });
+  await page.mouse.move(0, 0);
+  await expect(page).toHaveScreenshot('board.png', { fullPage: false, animations: 'disabled' });
 });

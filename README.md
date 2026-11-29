@@ -13,6 +13,7 @@ Everything is stored in your browser's `localStorage`, so your boards are there 
 
 ## Features
 
+- **Home dashboard** — a greeting hero with an overall completion ring, workspace stats, progress-rich board tiles, and due/assigned/activity widgets; search keeps boards with matching cards visible.
 - **Boards** — create, rename, star, recolor, duplicate, and delete boards. Three demo boards are seeded on first launch.
 - **Lists** — add, rename, sort by due date, and archive; drag the list handle to reorder.
 - **Cards** — title, description, due date with time and daily/weekly/monthly repeat (with overdue/today/soon states), labels, members, image covers, attachments, checklists with bulk complete, comments, and a per-card activity log.
