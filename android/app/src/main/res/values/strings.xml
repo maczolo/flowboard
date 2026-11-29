@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Flowboard</string>
+    <string name="title_activity_main">Flowboard</string>
+    <string name="package_name">com.flowboard.app</string>
+    <string name="custom_url_scheme">com.flowboard.app</string>
+</resources>

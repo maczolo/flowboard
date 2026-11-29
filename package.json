@@ -18,6 +18,10 @@
     "test:cross-browser": "playwright test --config playwright.config.js"
   },
   "devDependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/ios": "^8.6.3",
     "@playwright/test": "^1.55.0",
     "@types/node": "^26.6.11",
     "@types/qrcode": "^1.5.6",
