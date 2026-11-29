@@ -9,7 +9,7 @@ open index.html      # macOS
 # or just double-click index.html in your file manager
 ```
 
-To deploy on Netlify, connect the repository: `netlify.toml` runs `npm run build` and publishes `dist/`. See `docs/DEPLOY.md`. A static deploy includes every client feature; the optional collaboration server is not part of it.
+To run on localhost, use `npm run dev` and open `http://localhost:3000`. Deploy the same build to Vercel (`vercel.json`) or Netlify (`netlify.toml`): both run `npm run build` and publish `dist/`. See `docs/DEPLOY.md`. Optional Supabase sync (`docs/SUPABASE.md`) can replace the collaboration server for cross-device state sync; a static deploy includes every client feature.
 
 Everything is stored in your browser's `localStorage`, so your boards are there the next time you open the same file in the same browser. The app is fully offline-first: edits queue locally, attachments stay in IndexedDB, and the service worker caches the app shell. When connectivity returns (or you press Sync now), pending changes and blobs flush to the optional server and reconcile via card-level merging. See `docs/OFFLINE.md`.
 

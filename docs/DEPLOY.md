@@ -27,8 +27,24 @@ npx netlify-cli deploy --dir=dist --prod
 - `sw.js` and `index.html` are served with `no-cache` so updates appear on the next visit.
 - To enable the shared-workspace features, run `node server.js` separately and connect the client to that URL, or host the server on a platform that supports long-lived Node processes and SSE.
 
+## Vercel
+Import the repository into Vercel. `vercel.json` sets:
+- Build command: `npm run build`
+- Output directory: `dist`
+- SPA rewrite to `/index.html` and basic cache/security headers
+
+No environment variables are needed. Preview deployments use the same settings.
+
+## Run locally on localhost
+```bash
+npm run dev     # builds dist/ then serves http://localhost:3000
+# or, after a build:
+npm start       # serves the existing dist/ folder
+```
+Set `PORT` and `HOST` to change the address, e.g. `PORT=4173 npm start`. `npx vercel dev` also works with `vercel.json`.
+
 ## Other static hosts
-The same `dist/` folder works on GitHub Pages, Vercel, S3, or any static host with `npm run build`.
+The same `dist/` folder works on GitHub Pages, Netlify, S3, or any static host with `npm run build`.
 
 ## With the collaboration server
 Run `node server.js` behind a reverse proxy (nginx/Caddy). Set `PORT` if needed:

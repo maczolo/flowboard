@@ -25,6 +25,7 @@ const files = [
   'src/70-attachments.js',
   'src/80-actions.js',
   'src/90-events.js',
+  'src/95-supabase.js',
 ];
 
 fs.rmSync(out, { recursive: true, force: true });

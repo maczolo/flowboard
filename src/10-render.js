@@ -24,6 +24,7 @@
           <button class="icon-btn" data-action="undo" title="Undo (Ctrl/⌘+Z)" aria-label="Undo" ${undoStack.length ? '' : 'disabled'}>${icon('undo')}</button>
           <button class="icon-btn" data-action="redo" title="Redo (Ctrl/⌘+Shift+Z)" aria-label="Redo" ${redoStack.length ? '' : 'disabled'}>${icon('redo')}</button>
           ${ui.server.connected ? `<span id="sync-badge" class="sync-badge ${ui.pendingSync ? 'pending' : ''}" title="Sync status">${ui.pendingSync ? 'Sync pending' : 'Synced'}</span><button class="icon-btn" data-action="sync-now" title="Sync now" aria-label="Sync now" ${ui.pendingSync ? '' : 'hidden'}>${icon('repeat')}</button>` : ''}
+          ${typeof supabaseConfig === 'function' && supabaseConfig() ? `<span class="conn-dot supabase-dot" title="Supabase sync: ${esc(ui.supabase || 'connecting')}"></span>` : ''}
           ${!ui.online ? `<span class="offline-badge" title="You are offline — changes stay on this device">${icon('alert')}<span class="label">Offline</span></span>` : ''}
           ${ui.server.connected ? `<span class="conn-dot" title="Connected to ${esc(ui.server.url)}"></span><span class="presence" title="${ui.server.presence.map((p) => esc(p.name)).join(', ')}">${ui.server.presence.map((p) => avatar({ name: p.name, color: '#6366f1' }, 24)).join('')}</span>` : ''}
           <button class="icon-btn" data-action="connect-server" title="Shared workspace" aria-label="Shared workspace">${icon('users')}</button>

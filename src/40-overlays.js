@@ -1718,6 +1718,7 @@
   /* ------------------------------ settings ------------------------------ */
   function openSettingsDialog() {
     const { theme, ai } = loadSettings();
+    const supa = typeof supabaseConfig === 'function' ? supabaseConfig() : null;
     openDialog(
       `<h2>Settings</h2>
        <p>Appearance and AI are stored only in this browser.</p>
@@ -1758,6 +1759,15 @@
        </div>
        <div class="field"><label for="calendarFeed">Calendar subscription (.ics)</label><input id="calendarFeed" data-calendar-feed readonly value="${esc(`${ui.server.url}/api/calendar.ics?token=${encodeURIComponent(ui.server.token)}`)}" /></div>
        <div class="dialog-actions" style="justify-content:flex-start"><button class="btn ghost sm" data-copy-feed>${icon('calendar')} Copy feed URL</button></div>` : ''}
+       <div class="popover-title" style="padding:8px 0 6px">Supabase sync</div>
+       <div class="field"><label for="supabaseUrl">Project URL</label><input id="supabaseUrl" data-supabase-url value="${esc(supa?.url || '')}" placeholder="https://your-project.supabase.co" /></div>
+       <div class="field"><label for="supabaseKey">Anon key</label><input id="supabaseKey" type="password" data-supabase-key value="${esc(supa?.key || '')}" placeholder="eyJ…" /></div>
+       <div class="dialog-actions" style="justify-content:flex-start">
+         <button class="btn ghost sm" data-supabase-connect>Connect</button>
+         <button class="btn ghost sm" data-supabase-sync>Sync now</button>
+         <button class="btn ghost sm" data-supabase-disconnect>Disconnect</button>
+       </div>
+       <p class="empty-note" data-supabase-status>${supa ? `Configured · ${esc(ui.supabase || 'connecting')}` : 'Optional: sync boards to a Supabase project.'}</p>
        <div class="popover-title" style="padding:8px 0 6px">Retention</div>
        <div class="field"><label for="retentionDays">Trash retention (days)</label><input id="retentionDays" type="number" min="1" max="3650" value="30" data-retention-days /></div>
        <label class="check-row"><input type="checkbox" data-legal-hold /> Legal hold (pause automatic purge)</label>
@@ -1884,6 +1894,30 @@
               $('[data-calendar-feed]', dialog).select();
               toast('Select and copy the feed URL');
             }
+          });
+          $('[data-supabase-connect]', dialog)?.addEventListener('click', async () => {
+            const url = $('[data-supabase-url]', dialog).value.trim();
+            const key = $('[data-supabase-key]', dialog).value.trim();
+            const status = $('[data-supabase-status]', dialog);
+            status.textContent = 'Connecting…';
+            try {
+              await supabaseConnect(url, key);
+              status.textContent = 'Connected · boards sync every 10 seconds.';
+              toast('Supabase connected');
+              render();
+            } catch (err) {
+              status.textContent = err.message || 'Could not connect.';
+              toast(status.textContent);
+            }
+          });
+          $('[data-supabase-sync]', dialog)?.addEventListener('click', async () => {
+            if (!supabaseConfig()) return toast('Connect Supabase first.');
+            const ok = await supabasePull();
+            toast(ok ? 'Supabase sync complete' : 'Supabase sync failed');
+          });
+          $('[data-supabase-disconnect]', dialog)?.addEventListener('click', () => {
+            supabaseDisconnect();
+            $('[data-supabase-status]', dialog).textContent = 'Disconnected.';
           });
           $('[data-backup-create]', dialog)?.addEventListener('click', async () => {
             const data = await (await opFetch('/api/backups/create', 'POST')).json();

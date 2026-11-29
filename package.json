@@ -10,6 +10,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "build": "node tools/build-netlify.js",
     "build:netlify": "npm run build",
+    "dev": "npm run build && node tools/serve.js",
+    "start": "node tools/serve.js",
+    "serve": "node tools/serve.js",
     "build:ts": "tsc -p tsconfig.build.json && cp build-ts/cli.js cli.js",
     "test:cross-browser": "playwright test --config playwright.config.js"
   },

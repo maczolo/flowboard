@@ -1166,6 +1166,7 @@
     }
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => persistNow(json), 60);
+    if (typeof supabasePush === 'function') supabasePush();
   }
 
   function undo() {
