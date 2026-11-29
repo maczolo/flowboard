@@ -15,6 +15,12 @@ Everything is stored in your browser's `localStorage`, so your boards are there 
 
 - **Home dashboard** — a greeting hero with an overall completion ring, workspace stats, progress-rich board tiles, and due/assigned/activity widgets; search keeps boards with matching cards visible.
 - **My work** — press `M` for a cross-board view of cards assigned to you, grouped by urgency with quick *mark complete* and *open card* actions; deep-link with `#view="work"`.
+- **Card details** — start dates, stickers, and lat/long locations, plus reusable checklist templates applied from the card modal.
+- **More board views** — **Map** plots located cards on an offline grid; **Photos** galleries card covers and image attachments.
+- **Board look** — gradient presets, custom colours, and uploaded background images (stored as blobs).
+- **Portfolio** — workspace rollup of progress, points, goals, active sprints, due work, and upcoming milestones; deep-link with `#view="portfolio"`.
+- **Accounts** — email/password, magic links, phone OTP, optional TOTP two-factor authentication with recovery codes, and a subscribeable `.ics` calendar feed.
+- **Connectors** — two-way Slack/Teams/Discord webhooks, GitHub and inbound-email endpoints, and Drive/Zoom link connectors; native iOS/Android scaffolding via Capacitor (`npm run cap:sync`).
 - **Boards** — create, rename, star, recolor, duplicate, and delete boards. Three demo boards are seeded on first launch.
 - **Lists** — add, rename, sort by due date, and archive; drag the list handle to reorder.
 - **Cards** — title, description, due date with time and daily/weekly/monthly repeat (with overdue/today/soon states), labels, members, image covers, attachments, checklists with bulk complete, comments, and a per-card activity log.

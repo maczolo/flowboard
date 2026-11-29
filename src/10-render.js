@@ -47,7 +47,7 @@
     const dueCount = cards.filter((c) => c.due && !c.dueDone && ['overdue', 'today', 'soon'].includes(dueState(c))).length;
     const people = (board.members || []).slice(0, 3);
     return `
-      <button class="board-tile bg-${esc(board.bg)}" ${board.bg === 'custom' ? `style="--board-custom:${esc(board.bgColor || '#6366f1')}"` : ''} data-action="open-board" data-id="${board.id}" data-title="${esc(board.title)}">
+      <button class="board-tile bg-${esc(board.bg)}" ${board.bg === 'custom' ? `style="--board-custom:${esc(board.bgColor || '#6366f1')}"` : ''} ${board.bgImageKey ? `data-blob-key="${esc(board.bgImageKey)}" data-blob-role="bg"` : ''} data-action="open-board" data-id="${board.id}" data-title="${esc(board.title)}">
         <span class="tile-top">
           <span class="tile-badge" aria-hidden="true">${icon('board')}</span>
           <span class="tile-actions" aria-hidden="true">
@@ -197,6 +197,7 @@
           <div class="home-actions">
             <button class="workspace-chip" data-action="workspace-menu" title="Switch workspace">${icon('folder')}<span>${esc(wsName)}</span>${icon('chevron')}</button>
             <button class="btn ghost sm" data-action="marketplace" title="Template marketplace" aria-label="Template marketplace">${icon('grid')}<span class="label">Marketplace</span></button>
+            <button class="btn ghost sm" data-action="open-portfolio" title="Workspace portfolio" aria-label="Workspace portfolio">${icon('activity')}<span class="label">Portfolio</span></button>
             <button class="btn ghost sm" data-action="community-boards" title="Community boards" aria-label="Community boards">${icon('users')}<span class="label">Community</span></button>
             <button class="btn ghost sm" data-action="import-trello" title="Import a Trello JSON export" aria-label="Import a Trello JSON export">${icon('folder')}<span class="label">Import</span></button>
             <button class="btn ghost sm" data-action="export-all" title="Download all boards as JSON" aria-label="Export all boards">${icon('download')}<span class="label">Export</span></button>
@@ -284,6 +285,56 @@
       </main>`;
   }
 
+  function renderPortfolio() {
+    const boards = visibleBoards();
+    const summary = portfolioSummary(boards);
+    const milestones = boards
+      .flatMap((board) => [
+        ...(board.goals || []).filter((g) => g.target).map((g) => ({ title: g.title, date: g.target, board, kind: 'Goal' })),
+        ...(board.sprints || []).filter((s) => s.active && s.end).map((s) => ({ title: s.title, date: s.end, board, kind: 'Sprint' })),
+      ])
+      .filter((m) => m.date >= Date.now() - DAY)
+      .sort((a, b) => a.date - b.date)
+      .slice(0, 6);
+    const stat = (iconName, value, label) => `<div class="portfolio-stat"><span class="stat-icon">${icon(iconName)}</span><div><strong>${value}</strong><span>${label}</span></div></div>`;
+    return `
+      <main class="portfolio-view">
+        <div class="work-head">
+          <div>
+            <p class="home-eyebrow">${icon('grid')} Workspace</p>
+            <h1>Portfolio</h1>
+            <p class="work-sub">Progress across ${summary.boards} board${summary.boards === 1 ? '' : 's'} in this workspace.</p>
+          </div>
+          <div class="work-actions"><button class="btn ghost sm" data-action="go-home">${icon('board')} All boards</button></div>
+        </div>
+        <section class="portfolio-stats" aria-label="Portfolio summary">
+          ${stat('board', summary.boards, 'boards')}
+          ${stat('check-square', summary.done, 'cards done')}
+          ${stat('zap', summary.points, 'story points')}
+          ${stat('target', summary.goals, 'goals')}
+          ${stat('repeat', summary.sprints, 'active sprints')}
+          ${stat('clock', summary.due, 'due in 7 days')}
+        </section>
+        <div class="portfolio-grid">
+          ${boards.map((board) => {
+            const lists = visibleLists(board);
+            const cards = lists.flatMap((list) => visibleCards(list));
+            const pct = portfolioSummary([board]).pct;
+            const sprint = (board.sprints || []).find((s) => s.active);
+            return `<button class="portfolio-board" data-action="open-board" data-id="${board.id}">
+              <span class="portfolio-board-top"><strong>${esc(board.title)}</strong><span class="portfolio-pct">${pct}%</span></span>
+              <span class="tile-progress"><i style="width:${pct}%"></i></span>
+              <span class="portfolio-board-meta">${lists.length} lists · ${cards.length} cards · ${(board.goals || []).length} goals${sprint ? ` · ${esc(sprint.title)}` : ''}</span>
+            </button>`;
+          }).join('') || '<p class="empty-note">No boards in this workspace.</p>'}
+        </div>
+        <section class="portfolio-milestones">
+          <header class="work-group-head"><span class="work-group-icon">${icon('calendar')}</span><h2>Upcoming milestones</h2><span class="work-group-count">${milestones.length}</span></header>
+          ${milestones.length ? milestones.map((m) => `<div class="home-activity-row">${icon(m.kind === 'Goal' ? 'target' : 'repeat')}<span class="home-activity-text"><strong>${esc(m.kind)}</strong> · ${esc(m.title)} · ${esc(m.board.title)}</span><time>${fmtDue(m.date)}</time></div>`).join('') : '<p class="empty-note">No goals or active sprint dates yet.</p>'}
+        </section>
+      </main>`;
+  }
+
   function renderList(board, list, cardFilter) {
     const cards = visibleCards(list).filter(cardFilter || (() => true));
     const page = ui.listPages[list.id] || 1;
@@ -319,8 +370,12 @@
     const due = card.due
       ? `<span class="badge due-${dueState(card)}">${icon(card.dueDone ? 'check' : 'clock')}${fmtDue(card.due)}</span>`
       : '';
+    const start = card.start ? `<span class="badge" title="Starts ${fmtDue(card.start)}">${icon('calendar')}${fmtDue(card.start)}</span>` : '';
+    const geo = card.geo ? `<span class="badge" title="Location: ${esc(card.geo.label || '')}">${icon('pin')}</span>` : '';
     const badges = [
       due,
+      start,
+      geo,
       card.desc ? `<span class="badge" title="This card has a description">${icon('align')}</span>` : '',
       card.checklist.length ? `<span class="badge" title="Checklist">${icon('check-square')}${done}/${card.checklist.length}</span>` : '',
       card.comments.length ? `<span class="badge" title="Comments">${icon('message')}${card.comments.length}</span>` : '',
@@ -355,6 +410,7 @@
         ${cover}
         ${labelHtml}
         <div class="card-title">${esc(card.title)}</div>
+        ${(card.stickers || []).length ? `<div class="card-stickers">${card.stickers.map((s) => `<span class="sticker-chip">${esc(s)}</span>`).join('')}</div>` : ''}
         ${badges || memberHtml ? `<div class="card-meta">${badges}${memberHtml ? `<span class="spacer"></span>${memberHtml}` : ''}</div>` : ''}
         <button class="card-menu-btn" data-action="card-menu" data-card-id="${card.id}" aria-label="Card actions">${icon('dots')}</button>
       </article>`;
@@ -492,6 +548,50 @@
     </div>`;
   }
 
+  function renderMap(board) {
+    const located = visibleLists(board)
+      .flatMap((list) => visibleCards(list).filter((card) => cardMatches(board, card)).map((card) => ({ card, list })))
+      .filter((item) => item.card.geo && Number.isFinite(item.card.geo.lat) && Number.isFinite(item.card.geo.lng));
+    const pins = located.map(({ card }) => {
+      const x = Math.max(2, Math.min(98, ((card.geo.lng + 180) / 360) * 100));
+      const y = Math.max(2, Math.min(98, ((90 - card.geo.lat) / 180) * 100));
+      return `<button class="map-pin" style="left:${x}%;top:${y}%" data-action="search-result" data-board-id="${board.id}" data-card-id="${card.id}" aria-label="${esc(card.title)} at ${esc(card.geo.label || 'location')}">${icon('pin')}<span>${esc(card.title)}</span></button>`;
+    });
+    return `<div class="map-view">
+      <div class="map-head"><h2>${esc(board.title)} · Map</h2><span class="muted-count">${located.length} located card${located.length === 1 ? '' : 's'} · offline equirectangular grid</span></div>
+      <div class="map-plane">
+        <div class="map-grid" aria-hidden="true"></div>
+        <span class="map-axis map-axis-x" aria-hidden="true">180°W — 0° — 180°E</span>
+        <span class="map-axis map-axis-y" aria-hidden="true">90°N — 0° — 90°S</span>
+        ${pins.join('') || '<p class="empty-note map-empty">Add a location to a card to see it here.</p>'}
+      </div>
+      ${located.length ? `<div class="map-list">${located.map(({ card, list }) => `<button class="home-row" data-action="search-result" data-board-id="${board.id}" data-card-id="${card.id}"><span class="home-row-main"><span class="home-row-title">${esc(card.title)}</span><span class="home-row-meta">${icon('pin')}${esc(card.geo.label || '')} · ${esc(list.title)}</span></span></button>`).join('')}</div>` : ''}
+    </div>`;
+  }
+
+  function renderPhotos(board) {
+    const items = [];
+    visibleLists(board).forEach((list) => {
+      visibleCards(list).filter((card) => cardMatches(board, card)).forEach((card) => {
+        if (card.cover?.type === 'image' && card.cover.value) items.push({ card, value: card.cover.value, title: card.title });
+        (card.attachments || []).filter((att) => (att.type || '').startsWith('image/')).forEach((att) => {
+          const value = att.data || att.blobKey || att.id;
+          if (value) items.push({ card, value, title: `${card.title} — ${att.name || 'attachment'}` });
+        });
+      });
+    });
+    const imageAttrs = (value) => (String(value).startsWith('data:') ? `style="background-image:url('${value}')"` : `data-blob-key="${esc(value)}" data-blob-role="bg"`);
+    return `<div class="photos-view">
+      <div class="map-head"><h2>${esc(board.title)} · Photos</h2><span class="muted-count">${items.length} image${items.length === 1 ? '' : 's'}</span></div>
+      <div class="photos-grid">
+        ${items.length ? items.map((item) => `<button class="photo-item" data-action="search-result" data-board-id="${board.id}" data-card-id="${item.card.id}">
+          <span class="photo-image" ${imageAttrs(item.value)}></span>
+          <span class="photo-caption">${icon('image')}${esc(item.title)}</span>
+        </button>`).join('') : '<p class="empty-note">No card covers or image attachments yet.</p>'}
+      </div>
+    </div>`;
+  }
+
   function renderBoard() {
     const board = activeBoard();
     const total = boardCardCount(board);
@@ -500,7 +600,7 @@
     const count = activeFilterCount();
     const snoozedCount = board.lists.reduce((n, l) => n + l.cards.filter((c) => isSnoozed(c)).length, 0);
     return `
-      <main class="board-view bg-${esc(board.bg)}" ${board.bg === 'custom' ? `style="--board-custom:${esc(board.bgColor || '#6366f1')}"` : ''}>
+      <main class="board-view bg-${esc(board.bg)}" ${board.bg === 'custom' ? `style="--board-custom:${esc(board.bgColor || '#6366f1')}"` : ''} ${board.bgImageKey ? `data-blob-key="${esc(board.bgImageKey)}" data-blob-role="bg"` : ''}>
         <div class="board-head">
           <div class="board-head-main">
             <button class="icon-btn glass" data-action="go-home" aria-label="Back to boards">${icon('arrow-left')}</button>
@@ -516,6 +616,8 @@
               <button class="btn glass sm ${ui.viewMode === 'calendar' ? 'active' : ''}" data-action="set-view" data-mode="calendar">${icon('calendar')}<span class="label">Calendar</span></button>
               <button class="btn glass sm ${ui.viewMode === 'table' ? 'active' : ''}" data-action="set-view" data-mode="table">${icon('align')}<span class="label">Table</span></button>
               <button class="btn glass sm ${ui.viewMode === 'timeline' ? 'active' : ''}" data-action="set-view" data-mode="timeline">${icon('activity')}<span class="label">Timeline</span></button>
+              <button class="btn glass sm ${ui.viewMode === 'map' ? 'active' : ''}" data-action="set-view" data-mode="map">${icon('map')}<span class="label">Map</span></button>
+              <button class="btn glass sm ${ui.viewMode === 'photos' ? 'active' : ''}" data-action="set-view" data-mode="photos">${icon('camera')}<span class="label">Photos</span></button>
               <button class="btn glass sm ${ui.viewMode === 'tv' ? 'active' : ''}" data-action="set-view" data-mode="tv">${icon('image')}<span class="label">TV</span></button>
             </div>
             <div class="board-members" data-action="open-members" role="button" tabindex="0" title="Board members">${shownMembers}${extra}</div>
@@ -530,7 +632,7 @@
           </div>
         </div>
         <div id="filter-bar-slot">${filterChips(board)}</div>
-        <div class="board-canvas ${ui.viewMode === 'calendar' ? 'calendar-canvas' : ''} ${ui.viewMode === 'table' ? 'table-canvas' : ''} ${ui.viewMode === 'timeline' ? 'table-canvas' : ''} ${ui.viewMode === 'tv' ? 'tv-canvas' : ''}" id="canvas">
+        <div class="board-canvas ${ui.viewMode === 'calendar' ? 'calendar-canvas' : ''} ${ui.viewMode === 'table' || ui.viewMode === 'timeline' ? 'table-canvas' : ''} ${ui.viewMode === 'map' ? 'map-canvas' : ''} ${ui.viewMode === 'photos' ? 'photos-canvas' : ''} ${ui.viewMode === 'tv' ? 'tv-canvas' : ''}" id="canvas">
           ${
             ui.viewMode === 'calendar'
               ? renderCalendar(board)
@@ -538,8 +640,12 @@
                 ? renderTable(board)
                 : ui.viewMode === 'timeline'
                   ? renderTimeline(board)
-                  : ui.viewMode === 'tv'
-                    ? renderTv(board)
+                  : ui.viewMode === 'map'
+                    ? renderMap(board)
+                    : ui.viewMode === 'photos'
+                      ? renderPhotos(board)
+                      : ui.viewMode === 'tv'
+                        ? renderTv(board)
                 : ui.swimlane
                   ? renderSwimlanes(board)
                   : `${visibleLists(board).map((l) => renderList(board, l)).join('')}
@@ -560,7 +666,7 @@
 
     document.documentElement.dataset.theme = ui.theme;
     document.body.classList.toggle('presentation', ui.presentation && ui.view === 'board');
-    const viewHtml = ui.view === 'board' ? renderBoard() : ui.view === 'work' ? renderWork() : renderHome();
+    const viewHtml = ui.view === 'board' ? renderBoard() : ui.view === 'work' ? renderWork() : ui.view === 'portfolio' ? renderPortfolio() : renderHome();
     $('#app').innerHTML = renderTopbar() + viewHtml;
 
     if (ui.view === 'board') {

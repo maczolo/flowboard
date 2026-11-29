@@ -469,3 +469,147 @@
       }
     );
   }
+
+  /* ------------------------------ new card pickers ------------------------------ */
+  const STICKER_EMOJIS = ['⭐', '🔥', '💡', '🚀', '✅', '🎯', '📌', '🐛', '❤️', '👍', '🎉', '⚠️', '📝', '🧩', '🔒', '💎', '🌱', '☕'];
+
+  function openStartPicker(anchor) {
+    const ctx = modalContext();
+    if (!ctx) return;
+    const { card } = ctx;
+    openPopover(
+      anchor,
+      `<div class="popover-title">Start date</div>
+       <div class="field"><input type="date" data-start-input value="${card.start ? toISODate(card.start) : ''}" aria-label="Start date" /></div>
+       <div class="popover-actions">
+         <button class="btn primary sm" data-start-save>Save</button>
+         <button class="btn ghost sm" data-start-remove>Remove</button>
+       </div>`,
+      {
+        onMount(pop) {
+          $('[data-start-save]', pop).addEventListener('click', () => {
+            const value = $('[data-start-input]', pop).value;
+            if (!value) return toast('Pick a date first.');
+            card.start = new Date(`${value}T09:00:00`).getTime();
+            card.updatedAt = Date.now();
+            logCard(card, `You set the start date to ${fmtDue(card.start)}`, 'calendar');
+            save();
+            closePopover();
+            render();
+            renderModal();
+          });
+          $('[data-start-remove]', pop).addEventListener('click', () => {
+            card.start = null;
+            logCard(card, 'You removed the start date', 'calendar');
+            card.updatedAt = Date.now();
+            save();
+            closePopover();
+            render();
+            renderModal();
+          });
+        },
+      }
+    );
+  }
+
+  function openStickerPicker(anchor) {
+    const ctx = modalContext();
+    if (!ctx) return;
+    const { card } = ctx;
+    card.stickers ||= [];
+    openPopover(
+      anchor,
+      `<div class="popover-title">Stickers</div>
+       <div class="sticker-picker">${STICKER_EMOJIS.map((emoji) => `<button class="sticker-option ${card.stickers.includes(emoji) ? 'active' : ''}" data-sticker-emoji="${esc(emoji)}" aria-label="Toggle ${esc(emoji)} sticker">${esc(emoji)}</button>`).join('')}</div>
+       <p class="empty-note">Click a sticker to add or remove it.</p>`,
+      {
+        onMount(pop) {
+          $$('[data-sticker-emoji]', pop).forEach((btn) => btn.addEventListener('click', () => {
+            const emoji = btn.dataset.stickerEmoji;
+            const index = card.stickers.indexOf(emoji);
+            if (index >= 0) card.stickers.splice(index, 1);
+            else card.stickers.push(emoji);
+            card.updatedAt = Date.now();
+            logCard(card, `You ${index >= 0 ? 'removed' : 'added'} the ${emoji} sticker`, 'heart');
+            save();
+            closePopover();
+            render();
+            renderModal();
+          }));
+        },
+      }
+    );
+  }
+
+  function openLocationPicker(anchor) {
+    const ctx = modalContext();
+    if (!ctx) return;
+    const { board, card } = ctx;
+    openPopover(
+      anchor,
+      `<div class="popover-title">Card location</div>
+       <div class="field"><label for="geoLabel">Label</label><input id="geoLabel" data-geo-label value="${esc(card.geo?.label || '')}" placeholder="e.g. Berlin" /></div>
+       <div class="field"><label for="geoLat">Latitude</label><input id="geoLat" data-geo-lat type="number" step="any" min="-90" max="90" value="${card.geo?.lat ?? ''}" /></div>
+       <div class="field"><label for="geoLng">Longitude</label><input id="geoLng" data-geo-lng type="number" step="any" min="-180" max="180" value="${card.geo?.lng ?? ''}" /></div>
+       <div class="popover-actions">
+         <button class="btn primary sm" data-geo-save>Save</button>
+         <button class="btn ghost sm" data-geo-remove>Remove</button>
+       </div>`,
+      {
+        onMount(pop) {
+          $('[data-geo-save]', pop).addEventListener('click', () => {
+            const lat = Number($('[data-geo-lat]', pop).value);
+            const lng = Number($('[data-geo-lng]', pop).value);
+            if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+              return toast('Enter a valid latitude and longitude.');
+            }
+            card.geo = { lat, lng, label: $('[data-geo-label]', pop).value.trim() || `${lat.toFixed(2)}, ${lng.toFixed(2)}` };
+            card.updatedAt = Date.now();
+            logCard(card, `You set the location to ${card.geo.label}`, 'pin');
+            logActivity(board, `You located “${card.title}” at ${card.geo.label}`, 'pin');
+            save();
+            closePopover();
+            render();
+            renderModal();
+          });
+          $('[data-geo-remove]', pop).addEventListener('click', () => {
+            card.geo = null;
+            card.updatedAt = Date.now();
+            save();
+            closePopover();
+            render();
+            renderModal();
+          });
+        },
+      }
+    );
+  }
+
+  function openChecklistTemplatePicker(anchor) {
+    const ctx = modalContext();
+    if (!ctx) return;
+    const { board, card } = ctx;
+    const templates = board.checklistTemplates || [];
+    if (!templates.length) return toast('No checklist templates yet — add one in the board menu.');
+    openPopover(
+      anchor,
+      `<div class="popover-title">Apply checklist template</div>
+       <div class="template-list">${templates.map((t) => `<button class="menu-item" data-checklist-template="${esc(t.id)}">${icon('check-square')}<span>${esc(t.title)}</span><small>${(t.items || []).length} items</small></button>`).join('')}</div>`,
+      {
+        onMount(pop) {
+          $$('[data-checklist-template]', pop).forEach((btn) => btn.addEventListener('click', () => {
+            const template = templates.find((t) => t.id === btn.dataset.checklistTemplate);
+            if (!template) return;
+            (template.items || []).forEach((text) => card.checklist.push({ id: uid('chk'), text, done: false }));
+            card.updatedAt = Date.now();
+            logCard(card, `You applied the “${template.title}” checklist template`, 'check');
+            save();
+            closePopover();
+            render();
+            renderModal();
+            toast(`Added ${(template.items || []).length} checklist items`);
+          }));
+        },
+      }
+    );
+  }

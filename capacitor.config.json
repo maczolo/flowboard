@@ -1,7 +1,7 @@
 {
   "appId": "com.flowboard.app",
   "appName": "Flowboard",
-  "webDir": ".",
+  "webDir": "www",
   "server": {
     "androidScheme": "https"
   },

@@ -94,8 +94,105 @@ function userBy(field, value) {
 }
 
 function publicUser(user) {
-  const { passwordHash, ...safe } = user;
+  const { passwordHash, twoFactorPending, twoFactor, ...safe } = user;
+  if (twoFactor?.enabled) safe.twoFactor = { enabled: true, recoveryLeft: (twoFactor.recoveryCodes || []).length };
   return safe;
+}
+
+const B32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+function base32Encode(buf) {
+  let bits = 0;
+  let value = 0;
+  let out = '';
+  for (const byte of buf) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      out += B32_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) out += B32_ALPHABET[(value << (5 - bits)) & 31];
+  return out;
+}
+
+function base32Decode(str) {
+  let bits = 0;
+  let value = 0;
+  const out = [];
+  for (const char of String(str || '').toUpperCase().replace(/=+$/, '')) {
+    const index = B32_ALPHABET.indexOf(char);
+    if (index < 0) continue;
+    value = (value << 5) | index;
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(out);
+}
+
+function totpCode(secret, at = Date.now()) {
+  const counter = Math.floor(at / 30000);
+  const buf = Buffer.alloc(8);
+  buf.writeBigUInt64BE(BigInt(counter));
+  const digest = crypto.createHmac('sha1', base32Decode(secret)).update(buf).digest();
+  const offset = digest[digest.length - 1] & 15;
+  const number = ((digest[offset] & 127) << 24) | (digest[offset + 1] << 16) | (digest[offset + 2] << 8) | digest[offset + 3];
+  return String(number % 1000000).padStart(6, '0');
+}
+
+function verifyTotp(secret, code) {
+  if (!secret || !/^\d{6}$/.test(String(code || ''))) return false;
+  const now = Date.now();
+  return [-1, 0, 1].some((step) => {
+    const expected = totpCode(secret, now + step * 30000);
+    return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(String(code)));
+  });
+}
+
+function calendarICS(boards, boardId = null) {
+  const escapeICS = (value) => String(value || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+  const day = (ts) => new Date(ts).toISOString().slice(0, 10).replace(/-/g, '');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Flowboard//Kanban//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+  (boards || [])
+    .filter((board) => !boardId || board.id === boardId)
+    .forEach((board) => {
+      (board.lists || []).forEach((list) => {
+        (list.cards || []).forEach((card) => {
+          if (card.archived || !card.due) return;
+          const end = new Date(card.due).getTime() + 86400000;
+          lines.push(
+            'BEGIN:VEVENT',
+            `UID:${card.id}@flowboard`,
+            `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')}`,
+            `DTSTART;VALUE=DATE:${day(card.due)}`,
+            `DTEND;VALUE=DATE:${day(end)}`,
+            `SUMMARY:${escapeICS(card.title)}`,
+            `DESCRIPTION:${escapeICS([board.title, list.title, card.desc].filter(Boolean).join(' · '))}`,
+            'END:VEVENT'
+          );
+        });
+      });
+    });
+  lines.push('END:VCALENDAR');
+  return lines.join('\r\n');
+}
+
+function verifySecondFactor(user, code) {
+  const twoFactor = user?.twoFactor;
+  if (!twoFactor?.enabled) return true;
+  const value = String(code || '').trim();
+  if (verifyTotp(twoFactor.secret, value)) return true;
+  const index = (twoFactor.recoveryCodes || []).indexOf(value.toUpperCase());
+  if (index >= 0) {
+    twoFactor.recoveryCodes.splice(index, 1);
+    saveUsers();
+    audit(user, '2fa-recovery-code');
+    return true;
+  }
+  return false;
 }
 
 function issueToken(user) {
@@ -173,7 +270,7 @@ function createBackup() {
   return name;
 }
 
-setInterval(() => { try { createBackup(); } catch (err) { /* ignore */ } }, 6 * 60 * 60 * 1000);
+setInterval(() => { try { createBackup(); } catch (err) { /* ignore */ } }, 6 * 60 * 60 * 1000).unref();
 
 function recordEvent(type, payload) {
   try {
@@ -358,16 +455,55 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (url.pathname === '/api/auth/login-email' && req.method === 'POST') {
-    const { email, password } = await readBody(req);
-    const user = userBy('email', email);
-    if (!user?.passwordHash || !bcrypt.compareSync(String(password || ''), user.passwordHash)) {
+    const body = await readBody(req);
+    const user = userBy('email', body.email);
+    if (!user?.passwordHash || !bcrypt.compareSync(String(body.password || ''), user.passwordHash)) {
       return send(res, 401, { error: 'Invalid email or password' });
     }
     if (!user.verified) return send(res, 403, { error: 'Verify your email first' });
+    if (!verifySecondFactor(user, body.code)) {
+      return send(res, 401, { error: 'Invalid two-factor code', twoFactorRequired: true });
+    }
     const result = issueToken(user);
     audit(user, 'login-email', user.email);
     sendOnboarding(user);
     return send(res, 200, { token: result.token, user: result.user, state });
+  }
+
+  if (url.pathname === '/api/2fa/setup' && req.method === 'POST') {
+    const { user } = auth(req);
+    if (!user) return send(res, 401, { error: 'Login required' });
+    const secret = base32Encode(crypto.randomBytes(20));
+    user.twoFactorPending = secret;
+    saveUsers();
+    const label = encodeURIComponent(`Flowboard:${user.email || user.phone || user.name}`);
+    return send(res, 200, { secret, uri: `otpauth://totp/${label}?secret=${secret}&issuer=Flowboard` });
+  }
+
+  if (url.pathname === '/api/2fa/enable' && req.method === 'POST') {
+    const { user } = auth(req);
+    if (!user) return send(res, 401, { error: 'Login required' });
+    const { code } = await readBody(req);
+    const secret = user.twoFactorPending;
+    if (!secret || !verifyTotp(secret, code)) return send(res, 400, { error: 'Invalid or expired setup code' });
+    const recoveryCodes = Array.from({ length: 8 }, () => crypto.randomBytes(4).toString('hex').toUpperCase());
+    user.twoFactor = { enabled: true, secret, recoveryCodes };
+    delete user.twoFactorPending;
+    saveUsers();
+    audit(user, '2fa-enable');
+    return send(res, 200, { user: publicUser(user), recoveryCodes });
+  }
+
+  if (url.pathname === '/api/2fa/disable' && req.method === 'POST') {
+    const { user } = auth(req);
+    if (!user) return send(res, 401, { error: 'Login required' });
+    const { code } = await readBody(req);
+    if (!verifySecondFactor(user, code)) return send(res, 401, { error: 'Invalid two-factor code' });
+    delete user.twoFactor;
+    delete user.twoFactorPending;
+    saveUsers();
+    audit(user, '2fa-disable');
+    return send(res, 200, { user: publicUser(user) });
   }
 
   if (url.pathname === '/api/auth/magic-link' && req.method === 'POST') {
@@ -390,6 +526,9 @@ const server = http.createServer(async (req, res) => {
       user = { id: `u_${crypto.randomBytes(5).toString('hex')}`, name: entry.email.split('@')[0], email: entry.email, verified: true, role: users.size === 0 ? 'owner' : 'member' };
     }
     magicLinks.delete(magicMatch[1]);
+    if (!verifySecondFactor(user, url.searchParams.get('code'))) {
+      return send(res, 401, { error: 'Invalid two-factor code', twoFactorRequired: true });
+    }
     const result = issueToken(user);
     return send(res, 200, { token: result.token, user: result.user, state });
   }
@@ -405,7 +544,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (url.pathname === '/api/auth/phone/verify' && req.method === 'POST') {
-    const { phone, code, name } = await readBody(req);
+    const { phone, code, name, twoFactorCode } = await readBody(req);
     const clean = String(phone || '').replace(/[^\d+]/g, '');
     const pending = verifications.get(clean);
     if (!pending || Date.now() - pending.ts > 10 * 60 * 1000) return send(res, 400, { error: 'Code expired' });
@@ -419,6 +558,9 @@ const server = http.createServer(async (req, res) => {
       user = { id: `u_${crypto.randomBytes(5).toString('hex')}`, name: String(name || clean).slice(0, 40), phone: clean, verified: true, role: users.size === 0 ? 'owner' : 'member' };
     }
     verifications.delete(clean);
+    if (!verifySecondFactor(user, twoFactorCode)) {
+      return send(res, 401, { error: 'Invalid two-factor code', twoFactorRequired: true });
+    }
     const result = issueToken(user);
     audit(user, 'login-phone', clean);
     return send(res, 200, { token: result.token, user: result.user, state });
@@ -1156,6 +1298,18 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (url.pathname === '/api/calendar.ics' && req.method === 'GET') {
+    const { user } = auth(req);
+    if (!user) return send(res, 401, { error: 'Login required' });
+    const ics = calendarICS(state?.boards || [], url.searchParams.get('boardId'));
+    res.writeHead(200, {
+      'Content-Type': 'text/calendar; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="flowboard.ics"',
+      'Cache-Control': 'public, max-age=300',
+    });
+    return res.end(ics);
+  }
+
   if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Not found' });
 
   // Static files
@@ -1168,6 +1322,10 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
-server.listen(PORT, () => {
-  console.log(`Flowboard running at http://localhost:${PORT}`);
-});
+if (require.main === module) {
+  server.listen(PORT, () => {
+    console.log(`Flowboard running at http://localhost:${PORT}`);
+  });
+}
+
+module.exports = { base32Encode, base32Decode, totpCode, verifyTotp, calendarICS, publicUser };

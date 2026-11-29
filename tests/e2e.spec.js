@@ -58,6 +58,41 @@ test('my work collects assigned cards across boards', async ({ page }) => {
   await expect(page.locator('.work-group.tone-ok .work-row')).not.toHaveCount(0);
 });
 
+test('portfolio view shows a workspace rollup', async ({ page }) => {
+  await page.locator('.home-toolbar [data-action="open-portfolio"]').click();
+  await expect(page.getByRole('heading', { name: 'Portfolio' })).toBeVisible();
+  await expect(page.locator('.portfolio-board')).toHaveCount(3);
+  await page.locator('.portfolio-board').first().click();
+  await expect(page.locator('#canvas')).toBeVisible();
+});
+
+test('card extras and new board views work', async ({ page }) => {
+  await page.locator('.board-tile[data-id="b_launch"]').click();
+  await page.locator('.card').first().click();
+
+  await page.locator('[data-action="card-start"]').click();
+  await page.locator('[data-start-input]').fill('2026-12-24');
+  await page.locator('[data-start-save]').click();
+  await expect(page.locator('[data-action="card-start"]')).toContainText('Starts');
+
+  await page.locator('[data-action="card-stickers"]').click();
+  await page.locator('[data-sticker-emoji="🔥"]').click();
+  await expect(page.locator('.modal .card-stickers .sticker-chip')).toHaveCount(1);
+
+  await page.locator('[data-action="card-location"]').click();
+  await page.locator('[data-geo-label]').fill('Berlin');
+  await page.locator('[data-geo-lat]').fill('52.52');
+  await page.locator('[data-geo-lng]').fill('13.4');
+  await page.locator('[data-geo-save]').click();
+  await expect(page.locator('[data-action="card-location"]')).toContainText('Berlin');
+
+  await page.keyboard.press('Escape');
+  await page.locator('[data-action="set-view"][data-mode="map"]').click();
+  await expect(page.locator('.map-pin')).toHaveCount(1);
+  await page.locator('[data-action="set-view"][data-mode="photos"]').click();
+  await expect(page.locator('.photos-view')).toBeVisible();
+});
+
 test('a card can be added, archived, and undone', async ({ page }) => {
   await page.locator('.board-tile[data-id="b_launch"]').click();
   await page.locator('.list').first().getByRole('button', { name: 'Add a card' }).click();

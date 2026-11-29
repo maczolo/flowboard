@@ -4,11 +4,17 @@
   "private": true,
   "description": "Local-first Trello-style kanban app — open index.html directly, no build step.",
   "scripts": {
-    "test": "node --test tests/core.test.js",
+    "test": "node --test tests/core.test.js tests/server.test.js",
     "test:e2e": "playwright test tests/e2e.spec.js --config playwright.chromium.config.js",
     "test:visual": "playwright test tests/visual.spec.js --config playwright.chromium.config.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "build:ts": "tsc -p tsconfig.build.json && cp build-ts/cli.js cli.js",
+    "build:web": "node tools/build-web.js",
+    "cap:add:ios": "npx cap add ios",
+    "cap:add:android": "npx cap add android",
+    "cap:sync": "npm run build:web && npx cap sync",
+    "cap:open:ios": "npx cap open ios",
+    "cap:open:android": "npx cap open android",
     "test:cross-browser": "playwright test --config playwright.config.js"
   },
   "devDependencies": {

@@ -404,6 +404,10 @@
     target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
     zap: '<path d="M13 2 3 14h8l-1 8 10-12h-8l1-8z"/>',
     'arrow-up': '<path d="M12 19V5M5 12l7-7 7 7"/>',
+    map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6z"/><path d="M9 3v15M15 6v15"/>',
+    camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2v11z"/><circle cx="12" cy="13" r="4"/>',
+    sticker: '<path d="M20 12V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7l8-9z"/><path d="M12 21v-6a3 3 0 0 1 3-3h5"/>',
+    pin: '<path d="M12 21s7-6.4 7-11a7 7 0 1 0-14 0c0 4.6 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
   };
 
   function icon(name, cls = '') {
@@ -868,6 +872,8 @@
       b.lists ||= [];
       b.activity ||= [];
       b.templates ||= [];
+      b.checklistTemplates ||= [];
+      b.bgImageKey ||= null;
       b.fields ||= [];
       b.rules ||= [];
       b.savedFilters ||= [];
@@ -907,6 +913,9 @@
           c.snoozedUntil ||= null;
           c.linkTypes ||= {};
           c.reactions ||= {};
+          c.stickers ||= [];
+          c.start ||= null;
+          c.geo ||= null;
           if (!Array.isArray(c.votes)) c.votes = [];
           c.resolved ||= false;
           c.assignee ||= null;
@@ -945,6 +954,8 @@
         lb.members = rb.members || lb.members;
         lb.fields = rb.fields || lb.fields;
         lb.templates = rb.templates || lb.templates;
+        lb.checklistTemplates = rb.checklistTemplates || lb.checklistTemplates;
+        lb.bgImageKey = rb.bgImageKey ?? lb.bgImageKey;
         lb.rules = rb.rules || lb.rules;
         lb.lastSeen = rb.lastSeen || lb.lastSeen;
       }
@@ -1576,7 +1587,7 @@
       if (!raw) return;
       const view = JSON.parse(decodeURIComponent(raw));
       const simple = typeof view === 'string' ? view : view.view;
-      if (simple === 'work' || simple === 'home') {
+      if (['work', 'home', 'portfolio'].includes(simple)) {
         ui.view = simple;
         ui.boardId = null;
         ui.q = '';
@@ -1589,7 +1600,7 @@
       ui.boardId = board.id;
       ui.view = 'board';
       ui.filters = { labels: [], members: [], due: '', fields: {}, ...(view.filters || {}) };
-      ui.viewMode = ['board', 'calendar', 'table', 'timeline', 'tv'].includes(view.viewMode) ? view.viewMode : 'board';
+      ui.viewMode = ['board', 'calendar', 'table', 'timeline', 'map', 'photos', 'tv'].includes(view.viewMode) ? view.viewMode : 'board';
       ui.swimlane = view.swimlane || null;
     } catch (err) {
       /* ignore malformed links */
@@ -1724,6 +1735,8 @@
             ...(card.comments || []).map((c) => c.text),
             ...(card.labels || []).map((id) => board.labels.find((l) => l.id === id)?.name || ''),
             ...(card.members || []).map((id) => board.members.find((m) => m.id === id)?.name || ''),
+            ...(card.stickers || []),
+            card.geo?.label || '',
           ].join(' ').toLowerCase();
           searchIndex.set(card.id, text);
         });
@@ -1838,6 +1851,27 @@
     });
     Object.keys(groups).forEach((key) => groups[key].sort((a, b) => (a.due || Infinity) - (b.due || Infinity)));
     return groups;
+  }
+
+  function portfolioSummary(boards) {
+    let cards = 0;
+    let done = 0;
+    let points = 0;
+    let goals = 0;
+    let sprints = 0;
+    let due = 0;
+    boards.forEach((board) => {
+      const lists = visibleLists(board);
+      const all = lists.flatMap((list) => visibleCards(list));
+      cards += all.length;
+      const doneList = lists.find((list) => /done|complete|published|shipped/i.test(list.title));
+      done += doneList ? visibleCards(doneList).length : all.filter((card) => card.dueDone).length;
+      points += all.reduce((n, card) => n + (Number(card.points) || 0), 0);
+      goals += (board.goals || []).length;
+      sprints += (board.sprints || []).filter((sprint) => sprint.active).length;
+      due += all.filter((card) => card.due && !card.dueDone && card.due <= Date.now() + 7 * DAY).length;
+    });
+    return { boards: boards.length, cards, done, points, goals, sprints, due, pct: cards ? Math.round((done / cards) * 100) : 0 };
   }
 
   function applyWorkFilter() {

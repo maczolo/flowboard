@@ -63,6 +63,18 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Cross-board card move/copy with label and member matching, board archive/restore, checklist-to-card promotion
 - [x] Scheduled automation rules (weekday trigger → create card) with last-run tracking
 
+## Step 17 — Trello gap closure
+- [x] Card start dates, stickers, and geographic locations
+- [x] Reusable checklist templates with board-level management
+- [x] Board background images stored as blobs
+- [x] Map and Photos board views (offline, dependency-free)
+- [x] Portfolio view with cross-board rollup and milestones
+- [x] TOTP two-factor authentication with recovery codes on the optional server
+- [x] Subscribeable `.ics` calendar feed endpoint and Settings UI
+- [x] Connector catalog for two-way outbound/inbound integrations
+- [x] Native app scaffolding: curated `www/` bundle, Capacitor scripts, runtime haptics
+- [x] Unit, server, E2E, and visual coverage for the new features
+
 ## Step 16 — My work view
 - [x] Full-page cross-board view of cards assigned to you, grouped by urgency
 - [x] Quick mark-complete and open-card actions, plus an optional completed group

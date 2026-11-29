@@ -109,6 +109,8 @@
       bg: board?.bg || BG_KEYS[state.boards.length % BG_KEYS.length],
       bgColor: board?.bgColor || '#6366f1',
       approvalRequired: !!board?.approvalRequired,
+      bgImageKey: board?.bgImageKey || null,
+      pendingBgImage: null,
     };
     openDialog(
       `<h2>${editing ? 'Edit board' : 'Create board'}</h2>
@@ -123,6 +125,7 @@
            ${BG_KEYS.map((k) => `<button class="swatch bg-${k}" data-bg="${k}" style="background-image:var(--board-grad)" aria-label="${k}"></button>`).join('')}
          </div>
          <div class="field" style="margin-top:8px"><label for="customBg">Custom colour</label><input id="customBg" type="color" data-bg-color value="${esc(chosen.bgColor)}" /></div>
+         <div class="field" style="margin-top:8px"><label for="boardBgImage">Background image (optional)</label><input id="boardBgImage" type="file" accept="image/*" data-bg-image /><button class="btn ghost sm" data-bg-image-remove style="margin-top:6px">Remove image</button></div>
          <label class="check-row" style="margin-top:8px"><input type="checkbox" data-approval-required ${chosen.approvalRequired ? 'checked' : ''} /> Require approval before Done</label>
        </div>
        <div class="dialog-actions">
@@ -146,18 +149,43 @@
             chosen.bgColor = e.target.value;
             sync();
           });
+          $('[data-bg-image]', dialog).addEventListener('change', (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            if (!file.type.startsWith('image/')) return toast('Choose an image file.');
+            if (file.size > 25 * 1024 * 1024) return toast('Background images must be under 25 MB.');
+            chosen.pendingBgImage = file;
+            toast(`${file.name} will be used as the board background.`);
+          });
+          $('[data-bg-image-remove]', dialog).addEventListener('click', () => {
+            chosen.bgImageKey = null;
+            chosen.pendingBgImage = null;
+            $('[data-bg-image]', dialog).value = '';
+            toast('Background image removed — save to apply.');
+          });
           input.focus();
           input.select();
-          const submit = () => {
+          const submit = async () => {
             const title = input.value.trim();
             if (!title) {
               input.focus();
               return;
             }
+            if (chosen.pendingBgImage) {
+              const key = uid('bg');
+              try {
+                await idbPut(key, chosen.pendingBgImage);
+                chosen.bgImageKey = key;
+                blobUrls.delete(key);
+              } catch (err) {
+                toast('Could not store the background image.');
+              }
+            }
             if (editing) {
               board.title = title;
               board.bg = chosen.bg;
               board.bgColor = chosen.bgColor;
+              board.bgImageKey = chosen.bgImageKey;
               board.approvalRequired = $('[data-approval-required]', dialog).checked;
               logActivity(board, `You updated the board`, 'edit');
               save();
@@ -171,6 +199,7 @@
                 title,
                 bg: chosen.bg,
                 bgColor: chosen.bgColor,
+                bgImageKey: chosen.bgImageKey,
                 approvalRequired: chosen.approvalRequired,
                 starred: false,
                 createdAt: now,
@@ -289,6 +318,7 @@
       { label: 'Export calendar (.ics)', icon: 'calendar', onSelect: () => exportCalendar(board) },
       { label: 'Import calendar (.ics)', icon: 'calendar', onSelect: () => pickCalendarFile(board) },
       { label: 'Card templates…', icon: 'inbox', onSelect: () => openTemplatesDialog(board) },
+      { label: 'Checklist templates…', icon: 'check-square', onSelect: () => openChecklistTemplatesDialog(board) },
       { label: 'Custom fields…', icon: 'align', onSelect: () => openFieldsDialog(board) },
       { label: 'AI rule builder…', icon: 'activity', onSelect: () => openNlRuleDialog(board) },
       { label: 'Automation rules…', icon: 'activity', onSelect: () => openRulesDialog(board) },
@@ -1715,6 +1745,19 @@
        <div class="popover-title" style="padding:8px 0 6px">Notifications</div>
        <div class="field"><label for="whatsappNumber">WhatsApp number (E.164)</label><input id="whatsappNumber" data-whatsapp placeholder="+15551234567" value="${esc(ui.server.user?.whatsapp || ui.server.user?.phone || '')}" /></div>
        <div class="dialog-actions" style="justify-content:flex-start"><button class="btn ghost sm" data-test-whatsapp>Test WhatsApp</button><button class="btn ghost sm" data-save-contact>Save contact</button></div>
+       ${ui.server.connected ? `<div class="popover-title" style="padding:8px 0 6px">Security &amp; calendar</div>
+       <div class="field"><label>Two-factor authentication</label>
+         <div class="dialog-actions" style="justify-content:flex-start">
+           <button class="btn ghost sm" data-2fa-setup>${ui.server.user?.twoFactor?.enabled ? 'Reset authenticator' : 'Set up authenticator'}</button>
+           <button class="btn ghost sm" data-2fa-disable ${ui.server.user?.twoFactor?.enabled ? '' : 'disabled'}>Disable 2FA</button>
+         </div>
+         <div data-2fa-secret hidden></div>
+         <input data-2fa-code placeholder="6-digit authenticator code" inputmode="numeric" autocomplete="one-time-code" aria-label="Authenticator code" />
+         <div class="dialog-actions" style="justify-content:flex-start"><button class="btn sm" data-2fa-enable>Enable 2FA</button></div>
+         <p class="empty-note" data-2fa-status>${ui.server.user?.twoFactor?.enabled ? `2FA is on · ${ui.server.user.twoFactor.recoveryLeft} recovery codes left` : 'Protect your account with an authenticator app.'}</p>
+       </div>
+       <div class="field"><label for="calendarFeed">Calendar subscription (.ics)</label><input id="calendarFeed" data-calendar-feed readonly value="${esc(`${ui.server.url}/api/calendar.ics?token=${encodeURIComponent(ui.server.token)}`)}" /></div>
+       <div class="dialog-actions" style="justify-content:flex-start"><button class="btn ghost sm" data-copy-feed>${icon('calendar')} Copy feed URL</button></div>` : ''}
        <div class="popover-title" style="padding:8px 0 6px">Retention</div>
        <div class="field"><label for="retentionDays">Trash retention (days)</label><input id="retentionDays" type="number" min="1" max="3650" value="30" data-retention-days /></div>
        <label class="check-row"><input type="checkbox" data-legal-hold /> Legal hold (pause automatic purge)</label>
@@ -1803,6 +1846,44 @@
           };
           const opFetch = (path, method = 'GET', body) => fetch(`${ui.server.url}${path}?token=${encodeURIComponent(ui.server.token)}`, {
             method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined,
+          });
+          $('[data-2fa-setup]', dialog)?.addEventListener('click', async () => {
+            const res = await opFetch('/api/2fa/setup', 'POST');
+            const data = await res.json();
+            if (!res.ok) return toast(data.error || 'Could not start 2FA setup.');
+            const box = $('[data-2fa-secret]', dialog);
+            box.hidden = false;
+            box.innerHTML = `<strong>${esc(data.secret)}</strong><br /><a href="${esc(data.uri)}" target="_blank" rel="noopener noreferrer">Open in authenticator app</a>`;
+            $('[data-2fa-status]', dialog).textContent = 'Enter the 6-digit code from your app, then click Enable 2FA.';
+          });
+          $('[data-2fa-enable]', dialog)?.addEventListener('click', async () => {
+            const res = await opFetch('/api/2fa/enable', 'POST', { code: $('[data-2fa-code]', dialog).value.trim() });
+            const data = await res.json();
+            if (!res.ok) return toast(data.error || 'Could not enable 2FA.');
+            ui.server.user = data.user;
+            $('[data-2fa-secret]', dialog).hidden = true;
+            $('[data-2fa-disable]', dialog).disabled = false;
+            $('[data-2fa-status]', dialog).textContent = `2FA enabled. Recovery codes: ${data.recoveryCodes.join(', ')}`;
+            toast('Two-factor authentication enabled');
+          });
+          $('[data-2fa-disable]', dialog)?.addEventListener('click', async () => {
+            const res = await opFetch('/api/2fa/disable', 'POST', { code: $('[data-2fa-code]', dialog).value.trim() });
+            const data = await res.json();
+            if (!res.ok) return toast(data.error || 'Could not disable 2FA.');
+            ui.server.user = data.user;
+            $('[data-2fa-disable]', dialog).disabled = true;
+            $('[data-2fa-status]', dialog).textContent = '2FA is off.';
+            toast('Two-factor authentication disabled');
+          });
+          $('[data-copy-feed]', dialog)?.addEventListener('click', async () => {
+            const value = $('[data-calendar-feed]', dialog).value;
+            try {
+              await navigator.clipboard.writeText(value);
+              toast('Calendar feed URL copied');
+            } catch (err) {
+              $('[data-calendar-feed]', dialog).select();
+              toast('Select and copy the feed URL');
+            }
           });
           $('[data-backup-create]', dialog)?.addEventListener('click', async () => {
             const data = await (await opFetch('/api/backups/create', 'POST')).json();
@@ -2152,9 +2233,21 @@
     try {
       const res = await fetch(`${ui.server.url}/api/webhooks?token=${encodeURIComponent(ui.server.token)}`);
       const { webhooks } = await res.json();
+      const connectors = [
+        { id: 'slack', name: 'Slack', icon: 'message', desc: 'Board activity → channel', events: ['card.created', 'card.moved', 'comment.added'], url: 'https://hooks.slack.com/services/…' },
+        { id: 'teams', name: 'Microsoft Teams', icon: 'users', desc: 'Board activity → channel', events: ['card.moved', 'comment.added'], url: 'https://outlook.office.com/webhook/…' },
+        { id: 'discord', name: 'Discord', icon: 'message', desc: 'Card events → webhook', events: ['card.created', 'card.moved'], url: 'https://discord.com/api/webhooks/…' },
+        { id: 'github', name: 'GitHub', icon: 'git', desc: 'Issues & PRs → cards, cards → webhook', inbound: '/api/integrations/github', events: ['card.moved'] },
+        { id: 'email', name: 'Inbound email', icon: 'at', desc: 'Emails → new cards', inbound: '/api/integrations/email', events: ['card.created'] },
+        { id: 'gdrive', name: 'Google Drive', icon: 'paperclip', desc: 'Attach Drive links to cards', tip: 'Paste a Drive link into a card description or attachments.', events: [] },
+        { id: 'zoom', name: 'Zoom', icon: 'link', desc: 'Add meeting links to cards', tip: 'Paste a Zoom link into a card description or embed.', events: [] },
+      ];
       openDialog(
         `<h2>Integrations</h2>
-         <p>Outbound webhooks work with Slack, Teams, Discord, or any JSON endpoint.</p>
+         <p>Connectors work two ways: outbound webhooks push card events, inbound endpoints create or update cards.</p>
+         <div class="popover-title" style="padding:8px 0 6px">Connectors</div>
+         <div class="template-list">${connectors.map((c) => `<div class="template-row">${icon(c.icon)}<span class="grow"><strong>${esc(c.name)}</strong><small>${esc(c.desc)}</small></span><button class="btn sm" data-connect="${c.id}">Connect</button></div>`).join('')}</div>
+         <div class="popover-title" style="padding:8px 0 6px">Outbound webhooks</div>
          <div class="template-list">${webhooks.length ? webhooks.map((h) => `<div class="template-row">${icon('link')}<span class="grow"><strong>${esc(h.url)}</strong><small>${(h.events || []).join(', ')}</small></span><button class="btn danger sm" data-remove-hook="${h.id}">${icon('trash')}</button></div>`).join('') : '<p class="empty-note">No webhooks configured.</p>'}</div>
          <div class="field"><label for="hookUrl">Webhook URL</label><input id="hookUrl" data-hook-url placeholder="https://hooks.slack.com/services/…" /></div>
          <div class="field"><label>Recipes</label><div class="goal-cards" data-hook-recipes>Loading…</div></div>
@@ -2178,6 +2271,20 @@
               }));
             })
             .catch(() => {});
+          $$('[data-connect]', dialog).forEach((btn) => btn.addEventListener('click', () => {
+            const connector = connectors.find((c) => c.id === btn.dataset.connect);
+            if (!connector) return;
+            if (connector.inbound) {
+              navigator.clipboard?.writeText(`${ui.server.url}${connector.inbound}`);
+              toast(`${connector.name}: POST to ${connector.inbound} (URL copied)`);
+              return;
+            }
+            if (connector.tip) return toast(connector.tip);
+            $('[data-hook-url]', dialog).value = connector.url;
+            $$('[data-hook-event]', dialog).forEach((cb) => (cb.checked = connector.events.includes(cb.dataset.hookEvent)));
+            $('[data-hook-url]', dialog).focus();
+            toast(`Paste your ${connector.name} webhook URL, then Add webhook`);
+          }));
           const send = async (payload) => {
               const r = await fetch(`${ui.server.url}/api/webhooks?token=${encodeURIComponent(ui.server.token)}`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
@@ -2889,6 +2996,7 @@
     };
     const commands = [
       { label: 'Go to My work', icon: 'target', run: () => handleAction('open-work', document.body) },
+      { label: 'Go to Portfolio', icon: 'grid', run: () => handleAction('open-portfolio', document.body) },
       { label: 'Create board', icon: 'plus', run: () => openBoardDialog() },
       { label: 'Create board from starter', icon: 'inbox', run: () => openStartersDialog() },
       { label: 'Import from Trello', icon: 'folder', run: () => openTrelloImportDialog() },
@@ -2938,7 +3046,7 @@
           if (ctx) runMacro(m, ctx.card, board);
         },
       })) : []),
-      ...['board', 'calendar', 'table', 'timeline'].map((m) => ({ label: `Switch to ${m} view`, icon: m === 'board' ? 'board' : m === 'calendar' ? 'calendar' : m === 'table' ? 'align' : 'activity', run: () => setMode(m) })),
+      ...['board', 'calendar', 'table', 'timeline', 'map', 'photos'].map((m) => ({ label: `Switch to ${m} view`, icon: m === 'board' ? 'board' : m === 'calendar' ? 'calendar' : m === 'table' ? 'align' : m === 'map' ? 'map' : m === 'photos' ? 'camera' : 'activity', run: () => setMode(m) })),
     ];
 
     openDialog(
@@ -3117,17 +3225,20 @@
          <div class="field"><label>Password</label><input type="password" data-auth-password placeholder="8+ characters" /></div>
          <div class="field"><label>WhatsApp number (optional)</label><input data-auth-whatsapp placeholder="+15551234567" /></div>
          <div class="field" data-verify-wrap hidden><label>Verification code</label><input data-verify-code placeholder="Check your email" /></div>
+         <div class="field"><label>Authenticator code (if enabled)</label><input data-totp placeholder="6 digits" inputmode="numeric" autocomplete="one-time-code" /></div>
          <p class="empty-note" data-auth-hint></p>
          <div class="dialog-actions"><button class="btn primary" data-auth-register>Create account</button><button class="btn ghost" data-auth-login>Sign in</button><button class="btn sm" data-auth-verify hidden>Verify code</button></div>
        </div>
        <div data-auth-panel="magic" hidden>
          <div class="field"><label>Email</label><input type="email" data-magic-email placeholder="you@example.com" /></div>
+         <div class="field"><label>Authenticator code (if enabled)</label><input data-magic-totp placeholder="6 digits" inputmode="numeric" /></div>
          <p class="empty-note" data-auth-hint>We email you a one-time sign-in link.</p>
          <div class="dialog-actions"><button class="btn primary" data-magic-send>Send magic link</button></div>
        </div>
        <div data-auth-panel="phone" hidden>
          <div class="field"><label>Phone (E.164)</label><input data-phone-number placeholder="+15551234567" /></div>
          <div class="field"><label>Verification code</label><input data-phone-code placeholder="6 digits" inputmode="numeric" /></div>
+         <div class="field"><label>Authenticator code (if enabled)</label><input data-phone-totp placeholder="6 digits" inputmode="numeric" /></div>
          <div class="dialog-actions"><button class="btn ghost" data-phone-send>Send code</button><button class="btn primary" data-phone-verify>Verify</button></div>
        </div>
        <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
@@ -3173,8 +3284,9 @@
             const { ok, data } = await post('/api/auth/login-email', {
               email: $('[data-auth-email]', dialog).value.trim(),
               password: $('[data-auth-password]', dialog).value,
+              code: $('[data-totp]', dialog).value.trim() || undefined,
             });
-            if (!ok) return toast(data.error || 'Sign-in failed');
+            if (!ok) return toast(data.twoFactorRequired ? 'Enter your authenticator code.' : data.error || 'Sign-in failed');
             applyAuthResult(data, base());
             $('[data-close]', dialog)?.click();
           });
@@ -3185,7 +3297,8 @@
             const hint = $('[data-auth-hint]', dialog);
             hint.textContent = data.sent ? 'Check your email for the sign-in link.' : `Email delivery is not configured. Open ${data.devLink}`;
             if (data.devLink) {
-              const res = await fetch(data.devLink);
+              const code = $('[data-magic-totp]', dialog).value.trim();
+              const res = await fetch(code ? `${data.devLink}?code=${encodeURIComponent(code)}` : data.devLink);
               const result = await res.json();
               if (result.token) { applyAuthResult(result, base()); $('[data-close]', dialog)?.click(); }
             }
@@ -3201,9 +3314,10 @@
             const { ok, data } = await post('/api/auth/phone/verify', {
               phone: $('[data-phone-number]', dialog).value.trim(),
               code: $('[data-phone-code]', dialog).value.trim(),
+              twoFactorCode: $('[data-phone-totp]', dialog).value.trim() || undefined,
               name: $('[data-auth-name]', dialog).value.trim(),
             });
-            if (!ok) return toast(data.error || 'Verification failed');
+            if (!ok) return toast(data.twoFactorRequired ? 'Enter your authenticator code.' : data.error || 'Verification failed');
             applyAuthResult(data, base());
             $('[data-close]', dialog)?.click();
           });
@@ -4736,6 +4850,61 @@
             $('[data-template-desc]', dialog).value = '';
             $('[data-template-check]', dialog).value = '';
             paint();
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ checklist templates ------------------------------ */
+  function openChecklistTemplatesDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    board.checklistTemplates ||= [];
+    openDialog(
+      `<h2>Checklist templates</h2>
+       <p>Reusable checklists you can apply to any card on this board.</p>
+       <div class="template-list" data-cl-template-list></div>
+       <div class="field"><label for="clTemplateTitle">Title</label><input id="clTemplateTitle" data-cl-title placeholder="e.g. Release checklist" maxlength="120" /></div>
+       <div class="field"><label for="clTemplateItems">Items (one per line)</label><textarea id="clTemplateItems" data-cl-items rows="4" placeholder="Write tests&#10;Update docs&#10;Publish"></textarea></div>
+       <div class="dialog-actions">
+         <button class="btn ghost" data-cl-add>${icon('plus')} Add template</button>
+         <button class="btn primary" data-close>Done</button>
+       </div>`,
+      {
+        onMount(dialog) {
+          const host = $('[data-cl-template-list]', dialog);
+          const paint = () => {
+            host.innerHTML =
+              board.checklistTemplates
+                .map(
+                  (t) => `<div class="template-row">
+                    ${icon('check-square')}<span class="grow"><strong>${esc(t.title)}</strong><small>${(t.items || []).length} item${(t.items || []).length === 1 ? '' : 's'}</small></span>
+                    <button class="btn danger sm" data-cl-delete="${t.id}" aria-label="Delete ${esc(t.title)}">${icon('trash')}</button>
+                  </div>`
+                )
+                .join('') || '<p class="empty-note">No checklist templates yet.</p>';
+          };
+          paint();
+          host.addEventListener('click', (e) => {
+            const del = e.target.closest('[data-cl-delete]');
+            if (!del) return;
+            board.checklistTemplates = board.checklistTemplates.filter((t) => t.id !== del.dataset.clDelete);
+            save('Checklist template deleted');
+            render();
+            paint();
+          });
+          $('[data-cl-add]', dialog).addEventListener('click', () => {
+            const title = $('[data-cl-title]', dialog).value.trim();
+            const items = $('[data-cl-items]', dialog).value.split('\n').map((s) => s.trim()).filter(Boolean);
+            if (!title || !items.length) return toast('Add a title and at least one item.');
+            board.checklistTemplates.push({ id: uid('cltpl'), title, items });
+            save('Checklist template added');
+            render();
+            $('[data-cl-title]', dialog).value = '';
+            $('[data-cl-items]', dialog).value = '';
+            paint();
+            toast(`Saved “${title}”`);
           });
         },
       }

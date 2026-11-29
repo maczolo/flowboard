@@ -205,7 +205,7 @@
 
   /* ------------------------------ actions ------------------------------ */
   const READ_ONLY_ACTIONS = new Set([
-    'go-home', 'open-board', 'open-work', 'search-result', 'toggle-theme', 'toggle-notifs',
+    'go-home', 'open-board', 'open-work', 'open-portfolio', 'search-result', 'toggle-theme', 'toggle-notifs',
     'clear-search', 'toggle-filters', 'remove-filter', 'clear-filters',
     'shortcuts', 'connect-server', 'disconnect-server', 'set-view', 'work-toggle-completed',
     'cal-prev', 'cal-next', 'cal-today', 'analytics', 'export-all',
@@ -236,6 +236,16 @@
 
       case 'open-work':
         ui.view = 'work';
+        ui.boardId = null;
+        ui.selection.clear();
+        ui.q = '';
+        resetFilters();
+        closePopover();
+        render();
+        return true;
+
+      case 'open-portfolio':
+        ui.view = 'portfolio';
         ui.boardId = null;
         ui.selection.clear();
         ui.q = '';
@@ -297,7 +307,7 @@
       }
 
       case 'set-view':
-        ui.viewMode = ['calendar', 'table', 'timeline', 'tv'].includes(el.dataset.mode) ? el.dataset.mode : 'board';
+        ui.viewMode = ['calendar', 'table', 'timeline', 'map', 'photos', 'tv'].includes(el.dataset.mode) ? el.dataset.mode : 'board';
         render();
         return true;
 
@@ -647,6 +657,34 @@
       case 'card-due':
         openDuePicker(el);
         return true;
+
+      case 'card-start':
+        openStartPicker(el);
+        return true;
+
+      case 'card-stickers':
+        openStickerPicker(el);
+        return true;
+
+      case 'card-location':
+        openLocationPicker(el);
+        return true;
+
+      case 'apply-checklist-template':
+        openChecklistTemplatePicker(el);
+        return true;
+
+      case 'remove-sticker': {
+        const ctx = modalContext();
+        if (!ctx) return true;
+        const emoji = el.dataset.emoji;
+        ctx.card.stickers = (ctx.card.stickers || []).filter((s) => s !== emoji);
+        ctx.card.updatedAt = Date.now();
+        logCard(ctx.card, `You removed the ${emoji} sticker`, 'heart');
+        save();
+        renderModal();
+        return true;
+      }
 
       case 'card-cover':
         openCoverPicker(el);

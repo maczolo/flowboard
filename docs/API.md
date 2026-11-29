@@ -19,6 +19,13 @@ The optional server (`node server.js`) exposes a small JSON API. Pass the login 
 - `GET /api/backup`, `POST /api/restore` (owner only)
 - `GET /api/audit` (owner only)
 - `POST /api/permissions` `{boardId, userId, role}` (owner only)
+- `POST /api/2fa/setup` → `{secret, uri}` for an authenticator app (login required)
+- `POST /api/2fa/enable` `{code}` → enables TOTP and returns eight recovery codes
+- `POST /api/2fa/disable` `{code}` → disables TOTP
+- `GET /api/calendar.ics?token=…&boardId?=…` → subscribeable iCalendar feed of due dates
+
+## Connectors
+The Integrations dialog lists two-way connectors: Slack, Teams and Discord outbound webhooks; GitHub and inbound email endpoints that create or update cards; and link-based Google Drive/Zoom connectors. `GET /api/recipes` returns starter webhook configurations.
 
 ## Webhooks
 `GET /api/webhooks` lists hooks; `POST /api/webhooks` with `{url, events}` adds one, `{remove:id}` deletes one. Events: `card.created`, `card.moved`, `comment.added`, `card.updated`. Each POST is sent as:

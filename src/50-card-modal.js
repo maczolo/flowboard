@@ -216,6 +216,7 @@
                   </button>
                   ${reactionsHtml(card.reactions, 'card', card.id)}
                 </div>
+                ${(card.stickers || []).length ? `<div class="card-stickers">${card.stickers.map((s) => `<button class="sticker-chip" data-action="remove-sticker" data-emoji="${esc(s)}" aria-label="Remove ${esc(s)} sticker">${esc(s)}</button>`).join('')}</div>` : ''}
               </section>
 
               <section>
@@ -340,11 +341,15 @@
               <button class="side-btn" data-action="card-due" ${card.due ? `style="color:${card.dueDone ? 'var(--ok)' : dueState(card) === 'overdue' ? 'var(--danger)' : 'var(--text)'}"` : ''}>
                 ${icon(card.dueDone ? 'check' : 'clock')} ${esc(dueTxt)}${card.dueDone ? ' · done' : ''}
               </button>
+              <button class="side-btn" data-action="card-start">${icon('calendar')} ${card.start ? `Starts · ${fmtDue(card.start)}` : 'Set start date'}</button>
+              <button class="side-btn" data-action="card-stickers">${icon('sticker')} Stickers${card.stickers?.length ? ` · ${card.stickers.length}` : ''}</button>
+              <button class="side-btn" data-action="card-location">${icon('pin')} ${card.geo ? esc(card.geo.label || 'Location') : 'Add location'}</button>
               <button class="side-btn" data-action="card-cover">${icon('image')} Cover</button>
               <button class="side-btn" data-action="card-attachment">${icon('paperclip')} Attachment</button>
               <button class="side-btn" data-action="card-embed">${icon('link')} Embed link</button>
               <button class="side-btn" data-action="popout-card">${icon('link')} Pop out card</button>
               <button class="side-btn" data-action="focus-checklist">${icon('check-square')} Checklist</button>
+              <button class="side-btn" data-action="apply-checklist-template">${icon('check-square')} Checklist template</button>
               <button class="side-btn" data-action="card-time">${icon('clock')} Time ${cardTimeTotal(card) ? `· ${fmtDuration(cardTimeTotal(card))}` : ''}</button>
               <button class="side-btn" data-action="card-links">${icon('link')} Linked cards</button>
               <button class="side-btn" data-action="card-snooze">${icon('clock')} ${card.snoozedUntil ? `Snoozed · ${fmtDue(card.snoozedUntil)}` : 'Snooze'}</button>

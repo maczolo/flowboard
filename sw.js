@@ -1,6 +1,6 @@
 /* Flowboard service worker — cache the app shell for offline use.
    Only registered when the app is served over http(s). */
-const CACHE = 'flowboard-v1';
+const CACHE = 'flowboard-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ const ASSETS = [
   './vendor/qrcode.js',
   './plugins/example.js',
   './src/00-core.js',
+  './src/01-i18n.js',
   './src/10-render.js',
   './src/20-ui.js',
   './src/30-drag.js',

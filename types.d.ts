@@ -34,11 +34,11 @@ declare global {
   }
   interface AppState { version: number; boards: FlowBoard[]; activeBoardId?: string | null }
   interface UIState {
-    view: 'home' | 'board'; boardId: string | null; q: string;
+    view: 'home' | 'board' | 'work' | 'portfolio'; boardId: string | null; q: string;
     filters: { labels: string[]; members: string[]; due: string; fields: Record<string, string> };
     theme: 'light' | 'dark'; modal: null | { boardId: string; cardId: string };
     selection: Set<string>; pendingTemplate: FlowTemplate | null;
-    viewMode: 'board' | 'calendar' | 'table' | 'timeline'; calendarMonth: number | null;
+    viewMode: 'board' | 'calendar' | 'table' | 'timeline' | 'map' | 'photos' | 'tv'; calendarMonth: number | null;
     swimlane: null | { type: 'member' | 'label'; id: string }; descPreview: boolean;
     expandedLists: Set<string>;
     server: { url: string; token: string; user: FlowMember & { role: 'owner' | 'member' | 'viewer' } | null; connected: boolean; source: EventSource | null; presence: Array<FlowMember & { role: string }> };

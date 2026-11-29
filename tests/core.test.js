@@ -30,7 +30,7 @@ function loadCore() {
     'DAY', 'startOfDay', 'todayStart', 'fmtDue', 'dueState', 'nextRecurrence',
     'markdownToHtml', 'highlightMentions', 'mentionAliases', 'cardMatches',
     'runRules', 'visibleLists', 'visibleCards', 'boardCardCount', 'normalizeState', 'mergeStates',
-    'uid', 'esc', 'toISODate', 'readableColor', 'inkFor', 'retargetCard', 'groupWorkCards',
+    'uid', 'esc', 'toISODate', 'readableColor', 'inkFor', 'retargetCard', 'groupWorkCards', 'portfolioSummary',
   ];
   vm.runInContext(`${source}\n;globalThis.__api = { ${names.join(', ')} };`, ctx);
   return { api: sandbox.__api, store, ctx };
@@ -279,4 +279,31 @@ test('groupWorkCards buckets my work by urgency and sorts by due date', () => {
   assert.equal(JSON.stringify(groups.later.map((c) => c.id)), JSON.stringify(['later']));
   assert.equal(JSON.stringify(groups.noDate.map((c) => c.id)), JSON.stringify(['none']));
   assert.equal(JSON.stringify(groups.done.map((c) => c.id)), JSON.stringify(['done']));
+});
+
+test('portfolioSummary rolls up boards, points, goals and due work', () => {
+  const board = makeBoard([makeCard({ points: 3, due: Date.now() + api.DAY }), makeCard({ points: 2, dueDone: true })]);
+  board.goals = [{ id: 'g1' }, { id: 'g2' }];
+  board.sprints = [{ id: 's1', active: true }, { id: 's2', active: false }];
+  const summary = api.portfolioSummary([board]);
+  assert.equal(summary.boards, 1);
+  assert.equal(summary.cards, 2);
+  assert.equal(summary.done, 1);
+  assert.equal(summary.points, 5);
+  assert.equal(summary.goals, 2);
+  assert.equal(summary.sprints, 1);
+  assert.equal(summary.due, 1);
+  assert.equal(summary.pct, 50);
+});
+
+test('normalizeState defaults new card and board fields', () => {
+  const board = makeBoard([{ id: 'c-new', title: 'New' }]);
+  const data = { version: 1, workspaces: [{ id: 'w1', title: 'Workspace' }], boards: [board], starters: [], dock: [] };
+  const normalized = api.normalizeState(data);
+  const card = normalized.boards[0].lists[0].cards[0];
+  assert.equal(card.start, null);
+  assert.equal(JSON.stringify(card.stickers), JSON.stringify([]));
+  assert.equal(card.geo, null);
+  assert.equal(JSON.stringify(normalized.boards[0].checklistTemplates), JSON.stringify([]));
+  assert.equal(normalized.boards[0].bgImageKey, null);
 });
