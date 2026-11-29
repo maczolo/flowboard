@@ -30,7 +30,7 @@ function loadCore() {
     'DAY', 'startOfDay', 'todayStart', 'fmtDue', 'dueState', 'nextRecurrence',
     'markdownToHtml', 'highlightMentions', 'mentionAliases', 'cardMatches',
     'runRules', 'visibleLists', 'visibleCards', 'boardCardCount', 'normalizeState', 'mergeStates',
-    'uid', 'esc', 'toISODate', 'readableColor', 'inkFor', 'retargetCard',
+    'uid', 'esc', 'toISODate', 'readableColor', 'inkFor', 'retargetCard', 'groupWorkCards',
   ];
   vm.runInContext(`${source}\n;globalThis.__api = { ${names.join(', ')} };`, ctx);
   return { api: sandbox.__api, store, ctx };
@@ -257,4 +257,26 @@ test('scheduled rules run only the rule that is due', () => {
   board.rules = [{ id: 'r3', trigger: 'schedule', targetId: 'monday', action: 'archive' }];
   api.runRules(board, { type: 'scheduled', ruleId: 'r3' });
   assert.equal(board.lists[0].cards.length, 1, 'card actions are skipped without a card');
+});
+
+test('groupWorkCards buckets my work by urgency and sorts by due date', () => {
+  const now = new Date('2026-11-29T12:00:00').getTime();
+  const day = api.DAY;
+  const cards = [
+    makeCard({ id: 'late1', due: now - 2 * day }),
+    makeCard({ id: 'late2', due: now - day }),
+    makeCard({ id: 'today', due: now }),
+    makeCard({ id: 'soon', due: now + 2 * day }),
+    makeCard({ id: 'later', due: now + 14 * day }),
+    makeCard({ id: 'none' }),
+    makeCard({ id: 'done', due: now - day, dueDone: true }),
+  ];
+  const groups = api.groupWorkCards(cards, now);
+  assert.equal(JSON.stringify(Object.keys(groups)), JSON.stringify(['overdue', 'today', 'week', 'later', 'noDate', 'done']));
+  assert.equal(JSON.stringify(groups.overdue.map((c) => c.id)), JSON.stringify(['late1', 'late2']));
+  assert.equal(JSON.stringify(groups.today.map((c) => c.id)), JSON.stringify(['today']));
+  assert.equal(JSON.stringify(groups.week.map((c) => c.id)), JSON.stringify(['soon']));
+  assert.equal(JSON.stringify(groups.later.map((c) => c.id)), JSON.stringify(['later']));
+  assert.equal(JSON.stringify(groups.noDate.map((c) => c.id)), JSON.stringify(['none']));
+  assert.equal(JSON.stringify(groups.done.map((c) => c.id)), JSON.stringify(['done']));
 });

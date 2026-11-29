@@ -63,6 +63,13 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Cross-board card move/copy with label and member matching, board archive/restore, checklist-to-card promotion
 - [x] Scheduled automation rules (weekday trigger → create card) with last-run tracking
 
+## Step 16 — My work view
+- [x] Full-page cross-board view of cards assigned to you, grouped by urgency
+- [x] Quick mark-complete and open-card actions, plus an optional completed group
+- [x] Top-bar entry, home widget link, command palette command, and `M` shortcut
+- [x] `#view="work"` deep link and `hashchange` navigation
+- [x] Unit, E2E, and visual coverage
+
 ## Step 15 — Home experience
 - [x] Hero greeting with workspace context and an overall completion ring
 - [x] At-a-glance stats for boards, cards, due soon, and completed work

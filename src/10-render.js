@@ -27,6 +27,7 @@
           ${!ui.online ? `<span class="offline-badge" title="You are offline — changes stay on this device">${icon('alert')}<span class="label">Offline</span></span>` : ''}
           ${ui.server.connected ? `<span class="conn-dot" title="Connected to ${esc(ui.server.url)}"></span><span class="presence" title="${ui.server.presence.map((p) => esc(p.name)).join(', ')}">${ui.server.presence.map((p) => avatar({ name: p.name, color: '#6366f1' }, 24)).join('')}</span>` : ''}
           <button class="icon-btn" data-action="connect-server" title="Shared workspace" aria-label="Shared workspace">${icon('users')}</button>
+          <button class="icon-btn" data-action="open-work" title="My work" aria-label="My work">${icon('target')}</button>
           ${deferredInstallPrompt ? `<button class="icon-btn" data-action="install-app" title="Install app" aria-label="Install app">${icon('download')}</button>` : ''}
           <button class="icon-btn" data-action="shortcuts" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">${icon('help')}</button>
           <button class="icon-btn" data-action="toggle-theme" title="Toggle theme" aria-label="Toggle theme">${ui.theme === 'light' ? icon('moon') : icon('sun')}</button>
@@ -152,9 +153,9 @@
         ${card.due ? `<span class="badge due-${dueState(card)}">${fmtDue(card.due)}</span>` : ''}
       </button>`;
     };
-    const widget = (iconName, title, count, body, tone = '') => `
+    const widget = (iconName, title, count, body, tone = '', action = '') => `
       <section class="home-widget ${tone}">
-        <header class="home-widget-head"><span class="widget-icon">${icon(iconName)}</span><h2>${title}</h2>${count ? `<span class="widget-count">${count}</span>` : ''}</header>
+        <header class="home-widget-head"><span class="widget-icon">${icon(iconName)}</span><h2>${title}</h2>${count ? `<span class="widget-count">${count}</span>` : ''}${action ? `<button class="widget-action" data-action="${action}" aria-label="View all ${title.toLowerCase()}">View all ${icon('move')}</button>` : ''}</header>
         <div class="home-widget-body">${body}</div>
       </section>`;
     const stat = (iconName, value, label, tone = '') => `
@@ -209,9 +210,77 @@
         <p class="empty-state" id="homeEmpty" hidden>No boards match your search.</p>
         <section class="home-insights" aria-label="Workspace insights">
           ${widget('clock', 'Due soon', dueSoon.length, dueSoon.length ? dueSoon.map(cardRow).join('') : `<div class="widget-empty">${icon('check')}<p>Nothing due soon</p><small>Your deadlines are under control.</small></div>`, 'tone-warn')}
-          ${widget('user', 'Assigned to you', mine.length, mine.length ? mine.map(cardRow).join('') : `<div class="widget-empty">${icon('target')}<p>No cards assigned</p><small>Pick something up from a board.</small></div>`)}
+          ${widget('user', 'Assigned to you', mine.length, mine.length ? mine.map(cardRow).join('') : `<div class="widget-empty">${icon('target')}<p>No cards assigned</p><small>Pick something up from a board.</small></div>`, '', 'open-work')}
           ${widget('activity', 'Recent activity', '', recent.length ? recent.map((a) => `<div class="home-activity-row">${icon(a.icon)}<span class="home-activity-text">${esc(a.text)}</span><time>${timeAgo(a.ts)}</time></div>`).join('') : `<div class="widget-empty">${icon('activity')}<p>No activity yet</p><small>Changes will show up here.</small></div>`)}
         </section>
+      </main>`;
+  }
+
+  function workItems(includeDone = false) {
+    const items = [];
+    visibleBoards().forEach((board) => {
+      visibleLists(board).forEach((list) => {
+        visibleCards(list).forEach((card) => {
+          if (card.assignee !== 'm_you' && !(card.members || []).includes('m_you')) return;
+          if (!includeDone && card.dueDone) return;
+          items.push({ card, board, list });
+        });
+      });
+    });
+    return items;
+  }
+
+  function renderWork() {
+    const items = workItems(ui.workShowDone);
+    const groups = groupWorkCards(items.map((item) => item.card));
+    const byCard = new Map(items.map((item) => [item.card.id, item]));
+    const openCount = workItems(false).length;
+    const row = ({ card, board, list }) => {
+      const labels = card.labels.map((id) => board.labels.find((l) => l.id === id)).filter(Boolean).slice(0, 3);
+      const search = `${card.title} ${board.title} ${list.title} ${labels.map((l) => l.name).join(' ')}`.toLowerCase();
+      return `<div class="work-row" data-search="${esc(search)}">
+        <button class="work-check ${card.dueDone ? 'is-done' : ''}" data-action="work-toggle-done" data-board-id="${board.id}" data-card-id="${card.id}" title="${card.dueDone ? 'Mark incomplete' : 'Mark complete'}" aria-label="${card.dueDone ? 'Mark incomplete' : 'Mark complete'}: ${esc(card.title)}" ${card.due ? '' : 'disabled'}>${icon(card.dueDone ? 'check-square' : 'check')}</button>
+        <button class="work-open" data-action="search-result" data-board-id="${board.id}" data-card-id="${card.id}">
+          <span class="work-row-main">
+            <span class="work-title">${esc(card.title)}</span>
+            <span class="work-meta">${icon('board')}${esc(board.title)} · ${esc(list.title)}${labels.length ? ` · ${labels.map((l) => esc(l.name)).join(', ')}` : ''}</span>
+          </span>
+          ${card.due ? `<span class="badge due-${dueState(card)}">${fmtDue(card.due)}</span>` : ''}
+          ${icon('arrow-left')}
+        </button>
+      </div>`;
+    };
+    const group = (key, title, iconName, tone = '') => {
+      const cards = groups[key];
+      if (!cards.length) return '';
+      return `<section class="work-group ${tone}">
+        <header class="work-group-head"><span class="work-group-icon">${icon(iconName)}</span><h2>${title}</h2><span class="work-group-count">${cards.length}</span></header>
+        <div class="work-rows">${cards.map((card) => row(byCard.get(card.id))).join('')}</div>
+      </section>`;
+    };
+    return `
+      <main class="work-view">
+        <div class="work-head">
+          <div>
+            <p class="home-eyebrow">${icon('target')} Focus</p>
+            <h1>My work</h1>
+            <p class="work-sub">${openCount} open card${openCount === 1 ? '' : 's'} assigned to you across ${visibleBoards().length} board${visibleBoards().length === 1 ? '' : 's'}.</p>
+          </div>
+          <div class="work-actions">
+            <button class="btn ghost sm ${ui.workShowDone ? 'active' : ''}" data-action="work-toggle-completed">${icon('check-square')} ${ui.workShowDone ? 'Hide completed' : 'Show completed'}</button>
+            <button class="btn ghost sm" data-action="go-home">${icon('board')} All boards</button>
+          </div>
+        </div>
+        <div class="work-groups">
+          ${group('overdue', 'Overdue', 'alert', 'tone-danger')}
+          ${group('today', 'Today', 'clock', 'tone-warn')}
+          ${group('week', 'Next 7 days', 'calendar')}
+          ${group('later', 'Later', 'calendar')}
+          ${group('noDate', 'No due date', 'inbox')}
+          ${group('done', 'Completed', 'check', 'tone-ok')}
+        </div>
+        <div class="work-empty" id="workEmpty" ${ui.q ? '' : 'hidden'}>${icon('search')}<p>No cards match your search.</p></div>
+        ${!items.length ? `<div class="work-empty work-empty-all">${icon('target')}<h2>Nothing assigned to you</h2><p>Assign yourself to a card on any board and it will appear here.</p><button class="btn primary" data-action="go-home">${icon('board')} Browse boards</button></div>` : ''}
       </main>`;
   }
 
@@ -491,7 +560,8 @@
 
     document.documentElement.dataset.theme = ui.theme;
     document.body.classList.toggle('presentation', ui.presentation && ui.view === 'board');
-    $('#app').innerHTML = renderTopbar() + (ui.view === 'board' ? renderBoard() : renderHome());
+    const viewHtml = ui.view === 'board' ? renderBoard() : ui.view === 'work' ? renderWork() : renderHome();
+    $('#app').innerHTML = renderTopbar() + viewHtml;
 
     if (ui.view === 'board') {
       const c = $('#canvas');
@@ -501,6 +571,8 @@
         if (el) el.scrollTop = top;
       });
       applyBoardFilter();
+    } else if (ui.view === 'work') {
+      applyWorkFilter();
     } else {
       applyHomeFilter();
     }

@@ -101,6 +101,7 @@
       const clear = $('.search-clear');
       if (clear) clear.hidden = !ui.q;
       if (ui.view === 'board') applyBoardFilter();
+      else if (ui.view === 'work') applyWorkFilter();
       else applyHomeFilter();
     }
   });
@@ -216,6 +217,11 @@
       openCommandPalette();
       return;
     }
+    if (e.key.toLowerCase() === 'm' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest?.('input, textarea, [contenteditable]')) {
+      e.preventDefault();
+      handleAction('open-work', document.body);
+      return;
+    }
     if (e.key.toLowerCase() === 'p' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest?.('input, textarea, [contenteditable]') && ui.view === 'board') {
       e.preventDefault();
       ui.presentation = !ui.presentation;
@@ -276,6 +282,7 @@
           const clear = $('.search-clear');
           if (clear) clear.hidden = true;
           if (ui.view === 'board') applyBoardFilter();
+          else if (ui.view === 'work') applyWorkFilter();
           else applyHomeFilter();
         } else {
           active.blur();
@@ -396,6 +403,10 @@
       .catch(() => toast('Shared board is unavailable — is the server running?'));
   }
   applyViewFromHash();
+  window.addEventListener('hashchange', () => {
+    applyViewFromHash();
+    render();
+  });
   recordSnapshots();
   runScheduledRules();
   render();

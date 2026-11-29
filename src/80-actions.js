@@ -205,9 +205,9 @@
 
   /* ------------------------------ actions ------------------------------ */
   const READ_ONLY_ACTIONS = new Set([
-    'go-home', 'open-board', 'search-result', 'toggle-theme', 'toggle-notifs',
+    'go-home', 'open-board', 'open-work', 'search-result', 'toggle-theme', 'toggle-notifs',
     'clear-search', 'toggle-filters', 'remove-filter', 'clear-filters',
-    'shortcuts', 'connect-server', 'disconnect-server', 'set-view',
+    'shortcuts', 'connect-server', 'disconnect-server', 'set-view', 'work-toggle-completed',
     'cal-prev', 'cal-next', 'cal-today', 'analytics', 'export-all',
     'focus-checklist', 'install-app',
   ]);
@@ -233,6 +233,34 @@
         }
         render();
         return true;
+
+      case 'open-work':
+        ui.view = 'work';
+        ui.boardId = null;
+        ui.selection.clear();
+        ui.q = '';
+        resetFilters();
+        closePopover();
+        render();
+        return true;
+
+      case 'work-toggle-completed':
+        ui.workShowDone = !ui.workShowDone;
+        render();
+        return true;
+
+      case 'work-toggle-done': {
+        const b = state.boards.find((item) => item.id === el.dataset.boardId);
+        const card = b?.lists.flatMap((list) => list.cards).find((c) => c.id === el.dataset.cardId);
+        if (!card || !card.due) return true;
+        card.dueDone = !card.dueDone;
+        card.updatedAt = Date.now();
+        logCard(card, card.dueDone ? 'Due date marked complete from My work' : 'Due date reopened from My work', 'check');
+        logActivity(b, `You ${card.dueDone ? 'completed' : 'reopened'} “${card.title}” from My work`, 'check');
+        save(card.dueDone ? 'Card completed' : 'Card reopened');
+        render();
+        return true;
+      }
 
       case 'open-board': {
         const id = el.dataset.id;

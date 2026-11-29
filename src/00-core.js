@@ -1001,6 +1001,7 @@
     selection: new Set(),
     pendingTemplate: null,
     viewMode: 'board',
+    workShowDone: false,
     calendarMonth: null,
     swimlane: null,
     descPreview: false,
@@ -1574,12 +1575,21 @@
       const raw = location.hash.match(/view=([^&]+)/)?.[1];
       if (!raw) return;
       const view = JSON.parse(decodeURIComponent(raw));
+      const simple = typeof view === 'string' ? view : view.view;
+      if (simple === 'work' || simple === 'home') {
+        ui.view = simple;
+        ui.boardId = null;
+        ui.q = '';
+        ui.selection?.clear();
+        ui.filters = { labels: [], members: [], due: '', fields: {} };
+        return;
+      }
       const board = state.boards.find((b) => b.id === view.board);
       if (!board) return;
       ui.boardId = board.id;
       ui.view = 'board';
       ui.filters = { labels: [], members: [], due: '', fields: {}, ...(view.filters || {}) };
-      ui.viewMode = ['board', 'calendar', 'table', 'timeline'].includes(view.viewMode) ? view.viewMode : 'board';
+      ui.viewMode = ['board', 'calendar', 'table', 'timeline', 'tv'].includes(view.viewMode) ? view.viewMode : 'board';
       ui.swimlane = view.swimlane || null;
     } catch (err) {
       /* ignore malformed links */
@@ -1811,6 +1821,32 @@
       if (countEl) countEl.textContent = filtering ? `${visible}/${list.cards.length}` : String($$('.card', listEl).length);
       listEl.classList.toggle('no-match', filtering && visible === 0 && list.cards.length > 0);
     });
+  }
+
+  function groupWorkCards(cards, now = Date.now()) {
+    const groups = { overdue: [], today: [], week: [], later: [], noDate: [], done: [] };
+    cards.forEach((card) => {
+      if (card.dueDone) groups.done.push(card);
+      else if (!card.due) groups.noDate.push(card);
+      else {
+        const diff = startOfDay(card.due) - startOfDay(now);
+        if (diff < 0) groups.overdue.push(card);
+        else if (diff === 0) groups.today.push(card);
+        else if (diff <= 7 * DAY) groups.week.push(card);
+        else groups.later.push(card);
+      }
+    });
+    Object.keys(groups).forEach((key) => groups[key].sort((a, b) => (a.due || Infinity) - (b.due || Infinity)));
+    return groups;
+  }
+
+  function applyWorkFilter() {
+    const q = ui.q.trim().toLowerCase();
+    $$('.work-row[data-search]').forEach((row) => {
+      row.classList.toggle('is-filtered-out', !!q && !row.dataset.search.includes(q));
+    });
+    const empty = $('#workEmpty');
+    if (empty) empty.hidden = !(q && !$('.work-row:not(.is-filtered-out)'));
   }
 
   function applyHomeFilter() {

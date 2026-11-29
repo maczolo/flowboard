@@ -28,3 +28,10 @@ test('board view matches baseline', async ({ page }) => {
   await page.mouse.move(0, 0);
   await expect(page).toHaveScreenshot('board.png', { fullPage: false, animations: 'disabled' });
 });
+
+test('my work view matches baseline', async ({ page }) => {
+  await page.locator('.topbar [data-action="open-work"]').click();
+  await expect(page.locator('.work-view')).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(page).toHaveScreenshot('work.png', { fullPage: false, animations: 'disabled' });
+});

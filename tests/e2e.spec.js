@@ -37,6 +37,27 @@ test('home dashboard summarises work and filters by search', async ({ page }) =>
   await expect(page.locator('.board-tile[data-id="b_personal"]')).not.toHaveClass(/is-filtered-out/);
 });
 
+test('my work collects assigned cards across boards', async ({ page }) => {
+  await page.locator('.topbar [data-action="open-work"]').click();
+  await expect(page.getByRole('heading', { name: 'My work' })).toBeVisible();
+  await expect(page.locator('.work-group')).not.toHaveCount(0);
+
+  const row = page.locator('.work-row').first();
+  const title = (await row.locator('.work-title').textContent()).trim();
+  await row.locator('.work-open').click();
+  await expect(page.locator('.modal')).toBeVisible();
+  await expect(page.locator('.modal-title')).toHaveValue(title);
+
+  await page.keyboard.press('Escape');
+  await page.locator('.topbar [data-action="open-work"]').click();
+  const today = page.locator('.work-group.tone-warn .work-row');
+  const before = await today.count();
+  await today.first().locator('.work-check').click();
+  await expect(page.locator('.work-group.tone-warn .work-row')).toHaveCount(before - 1);
+  await page.locator('[data-action="work-toggle-completed"]').click();
+  await expect(page.locator('.work-group.tone-ok .work-row')).not.toHaveCount(0);
+});
+
 test('a card can be added, archived, and undone', async ({ page }) => {
   await page.locator('.board-tile[data-id="b_launch"]').click();
   await page.locator('.list').first().getByRole('button', { name: 'Add a card' }).click();

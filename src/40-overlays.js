@@ -779,6 +779,7 @@
        <div class="shortcut-list">
          ${row(['⌘/Ctrl', 'K'], 'Command palette')}
          ${row(['/'], 'Focus search')}
+         ${row(['M'], 'Open My work')}
          ${row(['Enter'], 'Open the focused card')}
          ${row(['Esc'], 'Close popover, panel, dialog, or card')}
          ${row(['⌘/Ctrl', 'Z'], 'Undo')}
@@ -2887,6 +2888,7 @@
       render();
     };
     const commands = [
+      { label: 'Go to My work', icon: 'target', run: () => handleAction('open-work', document.body) },
       { label: 'Create board', icon: 'plus', run: () => openBoardDialog() },
       { label: 'Create board from starter', icon: 'inbox', run: () => openStartersDialog() },
       { label: 'Import from Trello', icon: 'folder', run: () => openTrelloImportDialog() },
