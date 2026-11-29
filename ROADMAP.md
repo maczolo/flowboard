@@ -72,7 +72,6 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] TOTP two-factor authentication with recovery codes on the optional server
 - [x] Subscribeable `.ics` calendar feed endpoint and Settings UI
 - [x] Connector catalog for two-way outbound/inbound integrations
-- [x] Native app scaffolding: curated `www/` bundle, Capacitor scripts, runtime haptics
 - [x] Unit, server, E2E, and visual coverage for the new features
 
 ## Step 16 — My work view
@@ -133,7 +132,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Public read-only board links
 - [x] System notifications via service worker + Web Push/VAPID (`/api/push/*`, subscribe in Settings); focus/typing presence indicators
 - [x] Offline conflict review UI (keep mine / use theirs)
-- [x] Capacitor config and native integration guide
+- [x] PWA install guide and responsive mobile layout
 
 ## Step 9 — Deeper workflows
 - [x] Historical analytics snapshots (daily card/done counts, sparkline)

@@ -23,6 +23,6 @@ Suggested `tauri.conf.json` settings:
 ## Native extras
 - Global hotkey for quick-add: use `@tauri-apps/api/globalShortcut` and call the server API or open a deep link.
 - System tray: keep the app resident and show due-date badge count.
-- Haptics/share/push on mobile: see `docs/MOBILE.md` for the Capacitor equivalents.
+- For mobile, use the installable PWA described in `docs/MOBILE.md`.
 
 Until a wrapper is built, the PWA install path remains the simplest desktop-like experience.

@@ -4,7 +4,6 @@ coverage/
 playwright-report/
 test-results/
 build-ts/
-www/
 *.log
 server-data.json
 server-users.json

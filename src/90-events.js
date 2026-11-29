@@ -3,8 +3,6 @@
 'use strict';
 
   /* ------------------------------ event wiring ------------------------------ */
-  const IS_NATIVE = !!(window.Capacitor?.isNativePlatform?.());
-  const haptic = (ms = 10) => { if (IS_NATIVE) navigator.vibrate?.(ms); };
   let lastCursorSent = 0;
   let keyboardDrag = null;
 
@@ -91,7 +89,6 @@
           renderSelectionBar();
           return;
         }
-        haptic();
         openCard(cardEl.dataset.cardId);
       }
     },
