@@ -63,6 +63,12 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Cross-board card move/copy with label and member matching, board archive/restore, checklist-to-card promotion
 - [x] Scheduled automation rules (weekday trigger → create card) with last-run tracking
 
+## Step 18 — Web deployment
+- [x] Curated static `dist/` build (`npm run build`)
+- [x] `netlify.toml` with build command, publish directory, and preview headers
+- [x] `_redirects` / `_headers` for hash deep links and static-host compatibility
+- [x] `docs/DEPLOY.md` with repo, manual, and CLI deploy steps
+
 ## Step 17 — Trello gap closure
 - [x] Card start dates, stickers, and geographic locations
 - [x] Reusable checklist templates with board-level management

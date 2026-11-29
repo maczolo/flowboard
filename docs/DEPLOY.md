@@ -1,16 +1,37 @@
-# Deployment
+# Deploying to Netlify
 
-## Static app (no server)
-Copy these files to any static host (GitHub Pages, Netlify, Vercel, S3):
+Flowboard is a static, offline-first web app. The repository root is the development source; Netlify publishes the curated `dist/` folder produced by the build script.
 
+## One-click from the repo
+1. In Netlify, choose **Add new site → Import an existing project** and select this repository.
+2. Build settings are read from `netlify.toml`:
+   - Build command: `npm run build`
+   - Publish directory: `dist`
+3. Deploy. Preview deploys use the same settings.
+
+No environment variables are required. The optional `node server.js` collaboration server is **not** part of a static deployment — local boards, offline sync between tabs, PWA install, and all client features work without it.
+
+## Manual deploy
+```bash
+npm run build          # writes dist/
+# Drag dist/ onto https://app.netlify.com/drop, or:
+npx netlify-cli deploy --dir=dist --prod
 ```
-index.html  styles.css  icon.svg  manifest.webmanifest  sw.js  src/*.js
-```
 
-No build command is needed. Boards stay in each browser's localStorage/IndexedDB.
+## What is in `dist/`
+`index.html`, `styles.css`, `src/*.js`, `vendor/`, `plugins/example.js`, `manifest.webmanifest`, `icon.svg`, `sw.js`, plus `_redirects` and `_headers`. Server code, tests, docs, and `node_modules` are excluded.
+
+## Notes
+- The app uses relative paths, so it works at the site root and on preview URLs.
+- Hash links such as `#view="work"` and `#view="portfolio"` are handled in the browser; `_redirects` sends unknown paths back to `index.html`.
+- `sw.js` and `index.html` are served with `no-cache` so updates appear on the next visit.
+- To enable the shared-workspace features, run `node server.js` separately and connect the client to that URL, or host the server on a platform that supports long-lived Node processes and SSE.
+
+## Other static hosts
+The same `dist/` folder works on GitHub Pages, Vercel, S3, or any static host with `npm run build`.
 
 ## With the collaboration server
-Run `node server.js` behind a reverse proxy (nginx/Caddy). Set `PORT` if needed.
+Run `node server.js` behind a reverse proxy (nginx/Caddy). Set `PORT` if needed:
 
 ```bash
 PORT=3000 node server.js
@@ -20,9 +41,8 @@ The server serves the app itself, so a single process is enough. Persistent stat
 
 For HTTPS, terminate TLS at the proxy. Service workers and push notifications require HTTPS (or localhost).
 
-## Environment
+Environment:
 - `PORT` — listening port (default 3000)
-- No npm dependencies are required at runtime.
+- No npm dependencies are required at runtime by the app itself.
 
-## Backups
 Owners can call `GET /api/backup?token=...` and restore with `POST /api/restore`. The in-app JSON export/import provides a client-side backup path that does not require the server.

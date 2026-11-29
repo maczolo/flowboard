@@ -8,6 +8,8 @@
     "test:e2e": "playwright test tests/e2e.spec.js --config playwright.chromium.config.js",
     "test:visual": "playwright test tests/visual.spec.js --config playwright.chromium.config.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "node tools/build-netlify.js",
+    "build:netlify": "npm run build",
     "build:ts": "tsc -p tsconfig.build.json && cp build-ts/cli.js cli.js",
     "test:cross-browser": "playwright test --config playwright.config.js"
   },
