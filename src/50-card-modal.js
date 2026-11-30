@@ -257,7 +257,7 @@
                           .map((att) => {
                             const isImg = att.type.startsWith('image/');
                             return `<div class="attachment">
-                        <span class="att-thumb" ${isImg && att.data ? `style="background-image:url('${att.data}')"` : isImg ? `data-blob-key="${esc(att.blobKey || att.id)}" data-blob-role="bg"` : ''}>${isImg ? '' : icon('folder')}</span>
+                        <span class="att-thumb" ${isImg && att.data ? `style="background-image:url('${att.data}')"` : isImg ? `data-blob-key="${esc(att.blobKey || att.id)}" data-blob-thumb="1" data-blob-role="bg"` : ''}>${isImg ? '' : icon('folder')}</span>
                         <div class="att-info">
                           <div class="att-name">${esc(att.name)}</div>
                           <div class="att-size">${formatBytes(att.size)}${isImg ? ' · image' : ''}</div>
@@ -334,6 +334,8 @@
 
             <aside class="modal-side">
               <div class="side-title">Add to card</div>
+              <button class="side-btn" data-action="card-type">${icon('layers')} ${cardType(card) ? `Type · ${CARD_TYPE_META[cardType(card)].label}` : 'Set type'}</button>
+              <button class="side-btn ${cardPriority(card) ? `priority-${cardPriority(card)}` : ''}" data-action="card-priority">${icon('flag')} ${cardPriority(card) ? `Priority · ${CARD_PRIORITY_META[cardPriority(card)].label}` : 'Set priority'}</button>
               <button class="side-btn" data-action="card-sprint">${icon('activity')} ${card.sprintId ? `Sprint · ${esc((board.sprints || []).find((s) => s.id === card.sprintId)?.title || 'Unknown')}` : 'Add to sprint'}</button>
               <button class="side-btn" data-action="card-assignee">${icon('user')} ${card.assignee ? `Assignee · ${esc(board.members.find((m) => m.id === card.assignee)?.name || 'Unknown')}` : 'Assign'}</button>
               <button class="side-btn" data-action="card-members">${icon('users')} Members</button>

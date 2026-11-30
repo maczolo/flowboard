@@ -17,7 +17,12 @@ Everything is stored in your browser's `localStorage`, so your boards are there 
 
 - **Home dashboard** — a greeting hero with an overall completion ring, workspace stats, progress-rich board tiles, and due/assigned/activity widgets; search keeps boards with matching cards visible.
 - **My work** — press `M` for a cross-board view of cards assigned to you, grouped by urgency with quick *mark complete* and *open card* actions; deep-link with `#view="work"`.
-- **Supabase sync** — optional cross-device state and blob sync via a public Storage bucket, with local IndexedDB caching.
+- **Supabase sync** — optional cross-device state sync with Realtime presence/cursors, Supabase Auth (password, magic link, TOTP MFA), a private Storage bucket served through signed URLs, browser-generated thumbnails, and local IndexedDB caching. See `docs/SUPABASE.md`.
+- **Workflow guardrails** — card **types** (task/bug/feature/epic) and **priority** badges, per-list **WIP limits** that block drops when a list is full, and a **dependency graph** of “blocks / blocked by” links with at-risk highlighting.
+- **Flow analytics** — sprint **burndown** and **cumulative flow** charts with PNG/CSV export, plus a 52-week workspace **activity heatmap** on the home screen.
+- **Calendar sync** — subscribe boards to external `.ics` feeds and push due dates through the included Supabase Edge Function example.
+- **Cloud extras** — publish and install shared **cloud templates**, and keep a shared **audit log** in Supabase.
+- **Accessibility & scale** — ARIA live announcements for sync/connectivity changes, keyboard home navigation (`H`, `Shift+P`, arrow keys between board tiles), and virtualized rendering for lists over 60 cards.
 - **Card details** — start dates, stickers, and lat/long locations, plus reusable checklist templates applied from the card modal.
 - **More board views** — **Map** plots located cards on an offline grid; **Photos** galleries card covers and image attachments.
 - **Board look** — gradient presets, custom colours, and uploaded background images (stored as blobs).

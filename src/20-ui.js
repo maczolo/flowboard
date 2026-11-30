@@ -3,6 +3,16 @@
 'use strict';
 
   /* ------------------------------ toast ------------------------------ */
+  function announce(message) {
+    const status = $('#a11y-status');
+    if (!status) return;
+    // Clearing first makes repeated messages (e.g. two syncs) speak again.
+    status.textContent = '';
+    requestAnimationFrame(() => {
+      status.textContent = String(message || '');
+    });
+  }
+
   function toast(message, opts = {}) {
     const root = $('#toast-root');
     if (!root) return;

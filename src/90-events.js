@@ -222,6 +222,32 @@
       handleAction('open-work', document.body);
       return;
     }
+    if (e.key.toLowerCase() === 'h' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.target.closest?.('input, textarea, [contenteditable]')) {
+      e.preventDefault();
+      handleAction('go-home', document.body);
+      return;
+    }
+    if (e.key.toLowerCase() === 'p' && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest?.('input, textarea, [contenteditable]')) {
+      e.preventDefault();
+      handleAction('open-portfolio', document.body);
+      return;
+    }
+    if (ui.view === 'home' && e.key.startsWith('Arrow') && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const tile = document.activeElement?.closest?.('.board-tile');
+      if (tile) {
+        e.preventDefault();
+        focusBoardTile(e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1);
+        return;
+      }
+      if (!document.activeElement?.closest?.('input, textarea, select, [contenteditable]')) {
+        const first = $('.board-grid .board-tile:not(.new)');
+        if (first) {
+          e.preventDefault();
+          first.focus();
+          return;
+        }
+      }
+    }
     if (e.key.toLowerCase() === 'p' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest?.('input, textarea, [contenteditable]') && ui.view === 'board') {
       e.preventDefault();
       ui.presentation = !ui.presentation;
@@ -307,6 +333,7 @@
   window.addEventListener('online', () => {
     ui.online = true;
     render();
+    if (typeof announce === 'function') announce('Back online. Syncing changes.');
     toast('Back online — syncing changes');
     if (ui.server.token && !ui.server.connected) reconnectServer();
     flushSync();
@@ -315,6 +342,7 @@
     ui.online = false;
     markDirty();
     render();
+    if (typeof announce === 'function') announce('Offline. Changes are saved locally and will sync later.');
     toast('Offline — changes are saved locally and will sync later');
   });
 
@@ -322,7 +350,8 @@
   function applyExternalState(next) {
     if (!next || !Array.isArray(next.boards)) return;
     if (dragState) return;
-    state = ui.server.connected ? mergeStates(state, next) : normalizeState(next) || next;
+    const cloudSync = typeof supabaseConfig === 'function' && !!supabaseConfig();
+    state = (ui.server.connected || cloudSync) ? mergeStates(state, next) : normalizeState(next) || next;
     state.boards.forEach((b) => b.lists.forEach((l) => l.cards.forEach((c) => {
       if (c.crdt) applyCrdtUpdate(c, c.crdt);
       (c.comments || []).forEach((m) => { if (m.crdt) applyCrdtUpdate(c, m.crdt, `comment:${m.id}`); });

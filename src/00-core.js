@@ -408,6 +408,16 @@
     camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2v11z"/><circle cx="12" cy="13" r="4"/>',
     sticker: '<path d="M20 12V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7l8-9z"/><path d="M12 21v-6a3 3 0 0 1 3-3h5"/>',
     pin: '<path d="M12 21s7-6.4 7-11a7 7 0 1 0-14 0c0 4.6 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+    layers: '<path d="m12 2 9 5-9 5-9-5 9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',
+    flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
+    cloud: '<path d="M17.5 19a4.5 4.5 0 0 0 .5-8.97A6 6 0 0 0 6.3 9.5 4 4 0 0 0 6 17.5"/>',
+    lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    'bar-chart': '<path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="8"/><rect x="12" y="6" width="3" height="12"/><rect x="17" y="13" width="3" height="5"/>',
+    refresh: '<path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
+    shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+    wifi: '<path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0"/><path d="M12 20h.01"/>',
+    key: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
   };
 
   function icon(name, cls = '') {
@@ -898,8 +908,12 @@
       b.slaRules ||= [];
       b.incident ||= { active: false, severity: 'SEV-3', timeline: [] };
       b.embeds ||= [];
+      b.externalCalendars ||= [];
+      b.calendarPushUrl ||= '';
+      b.calendarPushToken ||= '';
       b.lists.forEach((l) => {
         l.cards ||= [];
+        l.wipLimit ||= 0;
         l.cards.forEach((c) => {
           c.labels ||= [];
           c.members ||= [];
@@ -916,6 +930,9 @@
           c.stickers ||= [];
           c.start ||= null;
           c.geo ||= null;
+          c.type ||= '';
+          c.priority ||= '';
+          c.doneAt ||= null;
           if (!Array.isArray(c.votes)) c.votes = [];
           c.resolved ||= false;
           c.assignee ||= null;
@@ -957,6 +974,9 @@
         lb.checklistTemplates = rb.checklistTemplates || lb.checklistTemplates;
         lb.bgImageKey = rb.bgImageKey ?? lb.bgImageKey;
         lb.rules = rb.rules || lb.rules;
+        lb.externalCalendars = rb.externalCalendars || lb.externalCalendars;
+        lb.calendarPushUrl = rb.calendarPushUrl ?? lb.calendarPushUrl;
+        lb.calendarPushToken = rb.calendarPushToken ?? lb.calendarPushToken;
         lb.lastSeen = rb.lastSeen || lb.lastSeen;
       }
       const lists = new Map(lb.lists.map((l) => [l.id, l]));
@@ -969,6 +989,7 @@
         }
         ll.title = rl.title ?? ll.title;
         ll.archived = rl.archived;
+        ll.wipLimit = rl.wipLimit ?? ll.wipLimit;
         const cards = new Map(ll.cards.map((c) => [c.id, c]));
         (rl.cards || []).forEach((rc) => {
           if (!rc || !rc.id) return;
@@ -1006,7 +1027,7 @@
     view: 'home',
     boardId: null,
     q: '',
-    filters: { labels: [], members: [], due: '', fields: {} },
+    filters: { labels: [], members: [], due: '', priority: '', type: '', fields: {} },
     theme: 'light',
     modal: null,
     selection: new Set(),
@@ -1032,6 +1053,9 @@
     remoteCursors: new Map(),
     remoteFocus: {},
     remoteTyping: {},
+    supabase: 'off',
+    supabasePresence: [],
+    supabaseRealtime: 'off',
   };
 
   try {
@@ -1211,6 +1235,7 @@
     if (!board) return;
     board.activity.unshift({ id: uid('a'), ts: Date.now(), icon: iconName, text, target });
     if (board.activity.length > 120) board.activity.length = 120;
+    if (typeof supabaseAudit === 'function') supabaseAudit(iconName, text, board.id);
   }
 
   function logCard(card, text, iconName = 'activity') {
@@ -1245,6 +1270,13 @@
       tx.onerror = () => reject(tx.error);
     });
     if (!localOnly && typeof supabaseUploadBlob === 'function') supabaseUploadBlob(id, blob);
+    if (!localOnly && typeof makeThumbBlob === 'function' && String(blob.type || '').startsWith('image/') && !String(id).endsWith(':thumb')) {
+      makeThumbBlob(blob).then(async (thumb) => {
+        if (!thumb) return;
+        await idbPut(`${id}:thumb`, thumb, true);
+        if (typeof supabaseUploadBlob === 'function') supabaseUploadBlob(`${id}.thumb`, thumb);
+      }).catch(() => {});
+    }
   }
 
   async function idbGet(id) {
@@ -1267,11 +1299,12 @@
   }
 
   const blobUrls = new Map();
-  async function blobUrl(key) {
+  async function blobUrl(key, wantThumb = false) {
     if (!key) return '';
-    if (blobUrls.has(key)) return blobUrls.get(key);
+    const cacheKey = wantThumb ? `${key}:thumb` : key;
+    if (blobUrls.has(cacheKey)) return blobUrls.get(cacheKey);
     try {
-      let blob = await idbGet(key);
+      let blob = await idbGet(wantThumb ? `${key}:thumb` : key);
       if (!blob && ui.server.connected && ui.server.token) {
         const res = await fetch(`${ui.server.url}/api/blobs/${encodeURIComponent(key)}?token=${encodeURIComponent(ui.server.token)}`);
         if (res.ok) {
@@ -1280,12 +1313,13 @@
         }
       }
       if (!blob && typeof supabaseDownloadBlob === 'function') {
-        blob = await supabaseDownloadBlob(key);
-        if (blob) await idbPut(key, blob, true);
+        blob = await supabaseDownloadBlob(key, wantThumb);
+        if (blob) await idbPut(wantThumb ? `${key}:thumb` : key, blob, true);
       }
+      if (!blob && wantThumb) return blobUrl(key, false);
       if (!blob) return '';
       const url = URL.createObjectURL(blob);
-      blobUrls.set(key, url);
+      blobUrls.set(cacheKey, url);
       return url;
     } catch (err) {
       return '';
@@ -1296,12 +1330,13 @@
     const nodes = [...root.querySelectorAll('[data-blob-key]')];
     await Promise.all(
       nodes.map(async (el) => {
-        const url = await blobUrl(el.dataset.blobKey);
+        const url = await blobUrl(el.dataset.blobKey, !!el.dataset.blobThumb);
         if (!url) return;
         if (el.dataset.blobRole === 'bg') el.style.backgroundImage = `url("${url}")`;
         else if (el.tagName === 'A') el.href = url;
         else el.src = url;
         el.removeAttribute('data-blob-key');
+        el.removeAttribute('data-blob-thumb');
       })
     );
   }
@@ -1598,7 +1633,7 @@
         ui.boardId = null;
         ui.q = '';
         ui.selection?.clear();
-        ui.filters = { labels: [], members: [], due: '', fields: {} };
+        ui.filters = { labels: [], members: [], due: '', priority: '', type: '', fields: {} };
         return;
       }
       const board = state.boards.find((b) => b.id === view.board);
@@ -1725,7 +1760,7 @@
 
   function activeFilterCount() {
     const f = ui.filters;
-    return f.labels.length + f.members.length + (f.due ? 1 : 0) + Object.values(f.fields || {}).filter((v) => String(v ?? '').trim()).length;
+    return f.labels.length + f.members.length + (f.due ? 1 : 0) + (f.priority ? 1 : 0) + (f.type ? 1 : 0) + Object.values(f.fields || {}).filter((v) => String(v ?? '').trim()).length;
   }
 
   let searchIndex = new Map();
@@ -1772,6 +1807,8 @@
     const f = ui.filters;
     if (f.labels.length && !card.labels.some((id) => f.labels.includes(id))) return false;
     if (f.members.length && !card.members.some((id) => f.members.includes(id))) return false;
+    if (f.priority && card.priority !== f.priority) return false;
+    if (f.type && card.type !== f.type) return false;
     if (f.due) {
       if (!card.due) return false;
       if (f.due === 'overdue' && (card.dueDone || startOfDay(card.due) >= todayStart())) return false;
@@ -1810,6 +1847,12 @@
       chips.push(
         `<button class="filter-chip" data-action="remove-filter" data-kind="due">${names[f.due] || 'Due'}${icon('x')}</button>`
       );
+    }
+    if (f.priority) {
+      chips.push(`<button class="filter-chip" data-action="remove-filter" data-kind="priority">Priority: ${esc(f.priority)}${icon('x')}</button>`);
+    }
+    if (f.type) {
+      chips.push(`<button class="filter-chip" data-action="remove-filter" data-kind="type">Type: ${esc(f.type)}${icon('x')}</button>`);
     }
     Object.entries(f.fields || {}).forEach(([id, value]) => {
       if (!String(value ?? '').trim()) return;

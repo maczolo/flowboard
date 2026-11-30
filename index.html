@@ -16,6 +16,7 @@
   <div id="app"></div>
   <div id="modal-root"></div>
   <div id="toast-root" class="toast-root" aria-live="polite"></div>
+  <div id="a11y-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
   <!-- Classic scripts load in order; this keeps the app working when index.html
        is opened directly from disk (ES module imports would be blocked). -->
   <script src="vendor/yjs.js" defer></script>
@@ -31,6 +32,7 @@
   <script src="src/60-pickers.js" defer></script>
   <script src="src/70-attachments.js" defer></script>
   <script src="src/80-actions.js" defer></script>
+  <script src="src/85-features.js" defer></script>
   <script src="src/90-events.js" defer></script>
   <script src="src/95-supabase.js" defer></script>
 </body>

@@ -66,6 +66,14 @@
     const targetEl = $(`.card[data-card-id="${cardId}"]`)?.closest('.list');
     const target = board.lists.find((l) => l.id === targetEl?.dataset.listId);
     const moving = findCardById(state, cardId)?.card;
+    if (target && moving) {
+      const wip = typeof wipBlocksMove === 'function' ? wipBlocksMove(board, moving, target) : '';
+      if (wip) {
+        toast(wip);
+        render();
+        return;
+      }
+    }
     if (target && /done|complete|published/i.test(target.title) && moving) {
       const blockers = isCardBlocked(board, moving);
       if (blockers.length) {
@@ -93,6 +101,7 @@
     const to = board.lists.find((l) => l.id === targetListId);
     if (card && to && sourceListId && sourceListId !== targetListId) {
       card.updatedAt = Date.now();
+      card.doneAt = /done|complete|published|shipped/i.test(to.title) ? Date.now() : null;
       logCard(card, `You moved this card from ${from?.title || 'another list'} to ${to.title}`, 'move');
       logActivity(board, `You moved “${card.title}” from ${from?.title || 'another list'} to ${to.title}`, 'move');
       runRules(board, { type: 'card-moved', card, from, to });

@@ -2,6 +2,39 @@
 const url = (process.env.FLOWBOARD_URL || 'http://localhost:3000').replace(/\/$/, '');
 const token = process.env.FLOWBOARD_TOKEN || '';
 const [command, ...args] = process.argv.slice(2);
+const supabaseUrl = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
+const supabaseKey = process.env.SUPABASE_KEY || '';
+function supabaseConfigured() {
+    return !!supabaseUrl && !!supabaseKey;
+}
+async function supabaseRequest(path, method = 'GET', body) {
+    return fetch(`${supabaseUrl}/rest/v1/${path}`, {
+        method,
+        headers: {
+            apikey: supabaseKey,
+            Authorization: `Bearer ${supabaseKey}`,
+            'Content-Type': 'application/json',
+            ...(method === 'POST' ? { Prefer: 'resolution=merge-duplicates,return=minimal' } : {}),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+    });
+}
+async function supabasePull() {
+    const res = await supabaseRequest('flowboard_state?id=eq.default&select=data');
+    if (!res.ok)
+        throw new Error(`Supabase pull failed: HTTP ${res.status} (run supabase/schema.sql first)`);
+    const rows = await res.json();
+    return rows[0]?.data || null;
+}
+async function supabasePush(nextState) {
+    const res = await supabaseRequest('flowboard_state?on_conflict=id', 'POST', {
+        id: 'default',
+        data: nextState,
+        updated_at: new Date().toISOString(),
+    });
+    if (!res.ok)
+        throw new Error(`Supabase push failed: HTTP ${res.status} (run supabase/schema.sql first)`);
+}
 async function api(path, method = 'GET', body) {
     const target = `${url}${path}${path.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
     const res = await fetch(target, {
@@ -59,12 +92,29 @@ async function api(path, method = 'GET', body) {
             console.log(JSON.stringify(data, null, 2));
         }
         else if (command === 'sync') {
-            const { state } = await api('/api/state');
-            await api('/api/state', 'POST', { state });
-            console.log('State synced');
+            const direction = args[0] || 'both';
+            if (supabaseConfigured()) {
+                if (direction === 'pull' || direction === 'both') {
+                    const remote = await supabasePull();
+                    if (!remote)
+                        throw new Error('No Supabase workspace row yet — push first with: sync push');
+                    await api('/api/state', 'POST', { state: remote });
+                    console.log('Pulled Supabase state into the local server');
+                }
+                if (direction === 'push' || direction === 'both') {
+                    const { state } = await api('/api/state');
+                    await supabasePush(state);
+                    console.log('Pushed local state to Supabase');
+                }
+            }
+            else {
+                const { state } = await api('/api/state');
+                await api('/api/state', 'POST', { state });
+                console.log('State synced');
+            }
         }
         else {
-            console.log('Commands: login <name> | boards | add-card <boardId> <listIndex> <title…> | templates | warehouse | openapi | sync');
+            console.log('Commands: login <name> | boards | add-card <boardId> <listIndex> <title…> | templates | warehouse | openapi | sync [pull|push]');
         }
     }
     catch (err) {

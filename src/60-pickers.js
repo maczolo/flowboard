@@ -389,7 +389,7 @@
          images.length
            ? `<div class="popover-title" style="padding-top:8px">From attachments</div>
               <div class="cover-options">
-                ${images.map((a) => `<button class="cover-thumb" data-cover-att="${a.id}" ${a.data ? `style="background-image:url('${a.data}')"` : `data-blob-key="${esc(a.blobKey || a.id)}" data-blob-role="bg"`} aria-label="${esc(a.name)}"></button>`).join('')}
+                ${images.map((a) => `<button class="cover-thumb" data-cover-att="${a.id}" ${a.data ? `style="background-image:url('${a.data}')"` : `data-blob-key="${esc(a.blobKey || a.id)}" data-blob-thumb="1" data-blob-role="bg"`} aria-label="${esc(a.name)}"></button>`).join('')}
               </div>`
            : ''
        }

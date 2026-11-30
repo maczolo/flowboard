@@ -24,7 +24,8 @@
           <button class="icon-btn" data-action="undo" title="Undo (Ctrl/⌘+Z)" aria-label="Undo" ${undoStack.length ? '' : 'disabled'}>${icon('undo')}</button>
           <button class="icon-btn" data-action="redo" title="Redo (Ctrl/⌘+Shift+Z)" aria-label="Redo" ${redoStack.length ? '' : 'disabled'}>${icon('redo')}</button>
           ${ui.server.connected ? `<span id="sync-badge" class="sync-badge ${ui.pendingSync ? 'pending' : ''}" title="Sync status">${ui.pendingSync ? 'Sync pending' : 'Synced'}</span><button class="icon-btn" data-action="sync-now" title="Sync now" aria-label="Sync now" ${ui.pendingSync ? '' : 'hidden'}>${icon('repeat')}</button>` : ''}
-          ${typeof supabaseConfig === 'function' && supabaseConfig() ? `<span class="conn-dot supabase-dot" title="Supabase sync: ${esc(ui.supabase || 'connecting')}"></span>` : ''}
+          ${typeof supabaseConfig === 'function' && supabaseConfig() ? `<span class="conn-dot supabase-dot ${ui.supabaseRealtime === 'live' ? 'is-live' : ''}" title="Supabase: ${esc(ui.supabase || 'connecting')} · realtime ${esc(ui.supabaseRealtime || 'off')}"></span><span id="supabase-presence" class="presence" aria-label="Supabase presence"></span>` : ''}
+          ${ui.conflicts.length ? `<button class="icon-btn conflict-btn" data-action="open-conflicts" title="${ui.conflicts.length} sync conflict${ui.conflicts.length === 1 ? '' : 's'}" aria-label="${ui.conflicts.length} sync conflicts">${icon('alert')}<span class="notif-dot">${ui.conflicts.length > 9 ? '9+' : ui.conflicts.length}</span></button>` : ''}
           ${!ui.online ? `<span class="offline-badge" title="You are offline — changes stay on this device">${icon('alert')}<span class="label">Offline</span></span>` : ''}
           ${ui.server.connected ? `<span class="conn-dot" title="Connected to ${esc(ui.server.url)}"></span><span class="presence" title="${ui.server.presence.map((p) => esc(p.name)).join(', ')}">${ui.server.presence.map((p) => avatar({ name: p.name, color: '#6366f1' }, 24)).join('')}</span>` : ''}
           <button class="icon-btn" data-action="connect-server" title="Shared workspace" aria-label="Shared workspace">${icon('users')}</button>
@@ -193,6 +194,7 @@
           ${stat('clock', metrics.due, 'due soon', metrics.overdue ? 'tone-warn' : '')}
           ${stat('check', metrics.done, 'completed', 'tone-ok')}
         </section>
+        ${typeof heatmapHtml === 'function' ? heatmapHtml(boards) : ''}
         <div class="home-toolbar">
           <div class="home-toolbar-title"><h2 data-i18n="home.title">Your boards</h2><span class="home-count" id="home-count">${boards.length}</span></div>
           <div class="home-actions">
@@ -343,10 +345,11 @@
     const collapsed = cards.length > limit;
     const shown = collapsed ? cards.slice(0, limit) : cards;
     return `
-      <section class="list" data-list-id="${list.id}">
+      <section class="list ${cards.length > 60 ? 'virtualized' : ''}" data-list-id="${list.id}">
         <header class="list-head">
           <button class="list-grip" data-drag-list="${list.id}" title="Drag list" aria-label="Drag list">${icon('grip')}</button>
           <h2 class="list-title" data-action="rename-list" data-list-id="${list.id}" title="Rename list">${esc(list.title)}</h2>
+          ${typeof wipBadge === 'function' ? wipBadge(list) : ''}
           <span class="list-count" data-count="${list.id}">${cards.length}</span>
           <button class="icon-btn small" data-action="list-menu" data-list-id="${list.id}" aria-label="List actions">${icon('dots')}</button>
         </header>
@@ -374,6 +377,9 @@
     const start = card.start ? `<span class="badge" title="Starts ${fmtDue(card.start)}">${icon('calendar')}${fmtDue(card.start)}</span>` : '';
     const geo = card.geo ? `<span class="badge" title="Location: ${esc(card.geo.label || '')}">${icon('pin')}</span>` : '';
     const badges = [
+      typeof cardTypeBadge === 'function' ? cardTypeBadge(card) : '',
+      typeof priorityBadge === 'function' ? priorityBadge(card) : '',
+      typeof blockedBadge === 'function' ? blockedBadge(board, card) : '',
       due,
       start,
       geo,
@@ -404,7 +410,7 @@
         ? `<div class="card-cover" style="background:${card.cover.value}"></div>`
         : String(card.cover.value).startsWith('data:')
           ? `<div class="card-cover image" style="background-image:url('${card.cover.value}')"></div>`
-          : `<div class="card-cover image" data-blob-key="${esc(card.cover.value)}" data-blob-role="bg"></div>`
+          : `<div class="card-cover image" data-blob-key="${esc(card.cover.value)}" data-blob-thumb="1" data-blob-role="bg"></div>`
       : '';
     return `
       <article class="card ${ui.selection.has(card.id) ? 'is-selected' : ''}" data-card-id="${card.id}" tabindex="0" aria-label="${esc(card.title)}">
@@ -433,6 +439,7 @@
       const cards = board.lists
         .flatMap((l) => l.cards)
         .filter((c) => !c.archived && c.due && startOfDay(c.due) === dayStart && cardMatches(board, c));
+      const external = typeof externalEventsForDay === 'function' ? externalEventsForDay(board, dayStart) : [];
       cells.push(`<div class="cal-day ${inMonth ? '' : 'outside'} ${dayStart === todayStart() ? 'today' : ''}">
         <div class="cal-day-num">${d.getDate()}</div>
         ${cards
@@ -440,6 +447,7 @@
             (c) => `<button class="cal-card due-${dueState(c)}" data-action="search-result" data-board-id="${board.id}" data-card-id="${c.id}">${esc(c.title)}</button>`
           )
           .join('')}
+        ${external.map((event) => `<span class="cal-card cal-external" title="${esc(event.calendar || 'Calendar')} · ${esc(event.title)}">${icon('calendar')}${esc(event.title)}</span>`).join('')}
       </div>`);
     }
     const label = anchor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
@@ -610,6 +618,7 @@
               <div class="board-sub">${visibleLists(board).length} lists · ${total} cards</div>
             </div>
             <button class="icon-btn glass ${board.starred ? 'is-starred' : ''}" data-action="star-board" aria-label="${board.starred ? 'Unstar' : 'Star'} board" aria-pressed="${!!board.starred}" style="${board.starred ? 'color:#ffd166' : ''}">${icon(board.starred ? 'star-filled' : 'star')}</button>
+            <button class="icon-btn glass" data-action="board-menu" data-id="${board.id}" aria-label="Board menu" title="Board menu">${icon('dots')}</button>
           </div>
           <div class="board-head-tools">
             <div class="view-toggle" role="group" aria-label="Board view">
@@ -689,4 +698,5 @@
     renderCursors();
     renderDock();
     applyI18n();
+    if (typeof setupListAutoload === 'function') setupListAutoload();
   }

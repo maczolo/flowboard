@@ -20,6 +20,7 @@ const ASSETS = [
   './src/60-pickers.js',
   './src/70-attachments.js',
   './src/80-actions.js',
+  './src/85-features.js',
   './src/90-events.js',
   './src/95-supabase.js',
 ];

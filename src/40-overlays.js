@@ -282,6 +282,13 @@
       { label: 'Board chat', icon: 'message', onSelect: () => openBoardChat(board) },
       { label: 'Daily digest', icon: 'activity', onSelect: () => openDigestDialog(board) },
       { label: 'Board analytics', icon: 'activity', onSelect: () => openAnalyticsDialog(board) },
+      { label: 'Dependency graph', icon: 'git', onSelect: () => openDependencyDialog(board) },
+      { label: 'Sprint burndown & flow', icon: 'bar-chart', onSelect: () => openFlowDialog(board) },
+      { label: 'Calendar sync…', icon: 'calendar', onSelect: () => openCalendarSyncDialog(board) },
+      { label: 'Publish as template…', icon: 'cloud', onSelect: () => openPublishTemplateDialog(board) },
+      { label: 'Cloud templates…', icon: 'grid', onSelect: () => openCloudTemplates() },
+      { label: 'Cloud audit log…', icon: 'shield', onSelect: () => openCloudAuditDialog() },
+      ...(ui.conflicts.length ? [{ label: `Review ${ui.conflicts.length} conflict${ui.conflicts.length === 1 ? '' : 's'}…`, icon: 'alert', onSelect: () => openConflictsDialog() }] : []),
       { label: 'Time report', icon: 'clock', onSelect: () => openTimeReportDialog(board) },
       { label: 'Focus timer', icon: 'clock', onSelect: () => openFocusTimer() },
       { label: 'Goals…', icon: 'star', onSelect: () => openGoalsDialog(board) },
@@ -544,7 +551,7 @@
 
   /* ------------------------------ filters UI ------------------------------ */
   function resetFilters() {
-    ui.filters = { labels: [], members: [], due: '', fields: {} };
+    ui.filters = { labels: [], members: [], due: '', priority: '', type: '', fields: {} };
   }
 
   function refreshFilterUI() {
@@ -592,6 +599,18 @@
            <option value="week" ${f.due === 'week' ? 'selected' : ''}>Due within 7 days</option>
          </select>
        </div>
+       <div class="field"><label>Priority</label>
+         <select data-filter-priority>
+           <option value="">Any priority</option>
+           ${Object.entries(CARD_PRIORITY_META).map(([id, meta]) => `<option value="${id}" ${f.priority === id ? 'selected' : ''}>${meta.label}</option>`).join('')}
+         </select>
+       </div>
+       <div class="field"><label>Type</label>
+         <select data-filter-type>
+           <option value="">Any type</option>
+           ${Object.entries(CARD_TYPE_META).map(([id, meta]) => `<option value="${id}" ${f.type === id ? 'selected' : ''}>${meta.label}</option>`).join('')}
+         </select>
+       </div>
        ${
          (board.fields || []).length
            ? `<div class="popover-title" style="padding-top:8px">Custom fields</div>
@@ -626,6 +645,14 @@
           );
           $('[data-filter-due]', pop).addEventListener('change', (e) => {
             f.due = e.target.value;
+            refreshFilterUI();
+          });
+          $('[data-filter-priority]', pop).addEventListener('change', (e) => {
+            f.priority = e.target.value;
+            refreshFilterUI();
+          });
+          $('[data-filter-type]', pop).addEventListener('change', (e) => {
+            f.type = e.target.value;
             refreshFilterUI();
           });
           $$('[data-filter-field]', pop).forEach((input) => {
@@ -1767,7 +1794,12 @@
          <button class="btn ghost sm" data-supabase-sync>Sync now</button>
          <button class="btn ghost sm" data-supabase-disconnect>Disconnect</button>
        </div>
-       <p class="empty-note" data-supabase-status>${supa ? `Configured · ${esc(ui.supabase || 'connecting')}` : 'Optional: sync boards to a Supabase project.'}</p>
+       <div class="dialog-actions" style="justify-content:flex-start">
+         <button class="btn ghost sm" data-supabase-account>${icon('shield')} Account &amp; MFA</button>
+         <button class="btn ghost sm" data-supabase-cloud-templates>${icon('grid')} Cloud templates</button>
+         <button class="btn ghost sm" data-supabase-audit>${icon('bar-chart')} Audit log</button>
+       </div>
+       <p class="empty-note" data-supabase-status>${supa ? `Configured (${esc(supa.mode || 'shared')}) · ${esc(ui.supabase || 'connecting')} · realtime ${esc(ui.supabaseRealtime || 'off')}` : 'Optional: sync boards to a Supabase project.'}</p>
        <div class="popover-title" style="padding:8px 0 6px">Retention</div>
        <div class="field"><label for="retentionDays">Trash retention (days)</label><input id="retentionDays" type="number" min="1" max="3650" value="30" data-retention-days /></div>
        <label class="check-row"><input type="checkbox" data-legal-hold /> Legal hold (pause automatic purge)</label>
@@ -1902,7 +1934,7 @@
             status.textContent = 'Connecting…';
             try {
               await supabaseConnect(url, key);
-              status.textContent = 'Connected · boards sync every 10 seconds.';
+              status.textContent = 'Connected · boards sync in realtime with a 30-second fallback.';
               toast('Supabase connected');
               render();
             } catch (err) {
@@ -1919,6 +1951,9 @@
             supabaseDisconnect();
             $('[data-supabase-status]', dialog).textContent = 'Disconnected.';
           });
+          $('[data-supabase-account]', dialog)?.addEventListener('click', () => openSupabaseAuthDialog());
+          $('[data-supabase-cloud-templates]', dialog)?.addEventListener('click', () => openCloudTemplates());
+          $('[data-supabase-audit]', dialog)?.addEventListener('click', () => openCloudAuditDialog());
           $('[data-backup-create]', dialog)?.addEventListener('click', async () => {
             const data = await (await opFetch('/api/backups/create', 'POST')).json();
             toast(data.name ? `Backup ${data.name} created` : 'Backup failed');
@@ -3585,9 +3620,11 @@
     if (!board) return;
     if (!Array.isArray(board.sprints)) board.sprints = [];
     const activeSprint = board.sprints.find((s) => s.active);
+    const burndown = activeSprint && typeof sprintBurndown === 'function' ? sprintBurndown(board, activeSprint) : null;
     openDialog(
       `<h2>Sprints</h2>
        <p>${activeSprint ? `Active: <strong>${esc(activeSprint.title)}</strong>` : 'No active sprint.'}</p>
+       ${burndown ? `${svgLineChart([{ name: 'Remaining', values: burndown.points.map((point) => point.remaining), color: '#5b5bd6', area: true }, { name: 'Ideal', values: burndown.points.map((point) => point.ideal), color: '#94a3b8', dashed: true }], burndown.points.map((point) => point.label), { area: true, label: 'Sprint burndown' })}<div class="dialog-actions" style="justify-content:flex-start"><button class="btn ghost sm" data-sprint-export>${icon('download')} Export burndown</button></div>` : ''}
        <div class="template-list" data-sprint-list></div>
        <div class="field"><label for="sprintTitle">Title</label><input id="sprintTitle" data-sprint-title placeholder="e.g. Sprint 14" maxlength="50" /></div>
        <div class="field"><label for="sprintStart">Start</label><input id="sprintStart" type="date" data-sprint-start value="${toISODate(Date.now())}" /></div>
@@ -3597,6 +3634,9 @@
       {
         onMount(dialog) {
           const host = $('[data-sprint-list]', dialog);
+          $('[data-sprint-export]', dialog)?.addEventListener('click', () => {
+            exportChartPng($('.flow-chart', dialog), 'flowboard-burndown.png');
+          });
           const paint = () => {
             host.innerHTML =
               board.sprints
@@ -4630,6 +4670,7 @@
     const maxWip = Math.max(1, ...wip.map(([, n]) => n));
     const history = (board.history || []).slice(-14);
     const maxHistory = Math.max(1, ...history.map((h) => h.total));
+    const flow = typeof cumulativeFlow === 'function' ? cumulativeFlow(board, 28) : null;
 
     openDialog(
       `<h2>Board analytics</h2>
@@ -4657,8 +4698,17 @@
        <div class="chart">
          ${wip.map(([title, n]) => `<div class="chart-row"><span>${esc(title)}</span><div class="chart-bars"><i class="created" style="width:${(n / maxWip) * 100}%"></i></div><span class="chart-nums">${n}</span></div>`).join('')}
        </div>
+       ${flow ? `<div class="popover-title" style="padding:12px 0 6px">Cumulative flow · last 28 days</div>${svgLineChart(flow.series.map((line, index) => ({ ...line, color: CHART_COLORS[index % CHART_COLORS.length] })), flow.labels, { area: true, label: 'Cumulative flow' })}<div class="dialog-actions" style="justify-content:flex-start"><button class="btn ghost sm" data-analytics-flow>${icon('download')} Export flow PNG</button></div>` : ''}
        <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
-      { className: 'analytics-dialog' }
+      {
+        className: 'analytics-dialog',
+        onMount(dialog) {
+          $('[data-analytics-flow]', dialog)?.addEventListener('click', () => {
+            const charts = $$('.flow-chart', dialog);
+            exportChartPng(charts[charts.length - 1], 'flowboard-cumulative-flow.png');
+          });
+        },
+      }
     );
   }
 

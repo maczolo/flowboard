@@ -113,6 +113,11 @@
           toast('List sorted by votes');
         },
       },
+      {
+        label: listWipLimit(list) ? `WIP limit · ${listWipLimit(list)}` : 'Set WIP limit…',
+        icon: 'filter',
+        onSelect: () => openWipDialog(list.id),
+      },
       { sep: true },
       {
         label: 'Archive list',
@@ -152,9 +157,15 @@
                     return;
                   }
                 }
+                const wip = wipBlocksMove(board, card, l);
+                if (wip) {
+                  toast(wip);
+                  return;
+                }
                 list.cards = list.cards.filter((c) => c.id !== card.id);
                 l.cards.push(card);
                 card.updatedAt = Date.now();
+                card.doneAt = /done|complete|published|shipped/i.test(l.title) ? Date.now() : null;
                 logCard(card, `You moved this card from ${list.title} to ${l.title}`, 'move');
                 logActivity(board, `You moved “${card.title}” from ${list.title} to ${l.title}`, 'move');
                 runRules(board, { type: 'card-moved', card, from: list, to: l });
@@ -209,7 +220,8 @@
     'clear-search', 'toggle-filters', 'remove-filter', 'clear-filters',
     'shortcuts', 'connect-server', 'disconnect-server', 'set-view', 'work-toggle-completed',
     'cal-prev', 'cal-next', 'cal-today', 'analytics', 'export-all',
-    'focus-checklist', 'install-app',
+    'focus-checklist', 'install-app', 'open-dependencies', 'open-flow', 'open-conflicts',
+    'cloud-templates', 'cloud-audit', 'supabase-auth', 'supabase-sync-now',
   ]);
 
   function handleAction(action, el, e) {
@@ -317,6 +329,42 @@
 
       case 'analytics':
         openAnalyticsDialog();
+        return true;
+
+      case 'open-dependencies':
+        openDependencyDialog(board || activeBoard());
+        return true;
+
+      case 'open-flow':
+        openFlowDialog(board || activeBoard());
+        return true;
+
+      case 'open-conflicts':
+        openConflictsDialog();
+        return true;
+
+      case 'calendar-sync':
+        openCalendarSyncDialog(board || activeBoard());
+        return true;
+
+      case 'publish-template':
+        openPublishTemplateDialog(board || activeBoard());
+        return true;
+
+      case 'cloud-templates':
+        openCloudTemplates();
+        return true;
+
+      case 'cloud-audit':
+        openCloudAuditDialog();
+        return true;
+
+      case 'supabase-auth':
+        openSupabaseAuthDialog();
+        return true;
+
+      case 'supabase-sync-now':
+        supabaseSyncNow().then((ok) => toast(ok ? 'Supabase sync complete' : 'Supabase sync failed'));
         return true;
 
       case 'swimlanes':
@@ -627,6 +675,8 @@
         if (kind === 'label') ui.filters.labels = ui.filters.labels.filter((id) => id !== el.dataset.id);
         if (kind === 'member') ui.filters.members = ui.filters.members.filter((id) => id !== el.dataset.id);
         if (kind === 'due') ui.filters.due = '';
+        if (kind === 'priority') ui.filters.priority = '';
+        if (kind === 'type') ui.filters.type = '';
         if (kind === 'field') delete ui.filters.fields[el.dataset.id];
         refreshFilterUI();
         return true;
@@ -648,6 +698,14 @@
 
       case 'card-labels':
         openLabelPicker(el);
+        return true;
+
+      case 'card-type':
+        openCardTypePicker(el);
+        return true;
+
+      case 'card-priority':
+        openCardPriorityPicker(el);
         return true;
 
       case 'card-members':

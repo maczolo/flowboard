@@ -63,6 +63,24 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Cross-board card move/copy with label and member matching, board archive/restore, checklist-to-card promotion
 - [x] Scheduled automation rules (weekday trigger → create card) with last-run tracking
 
+## Step 21 — Realtime, guardrails & analytics
+- [x] Supabase Realtime postgres changes, presence and live cursors with polling fallback
+- [x] Supabase Auth: email/password, magic link and TOTP MFA enrollment
+- [x] Private Storage bucket with signed URLs, browser thumbnails and IndexedDB fallback
+- [x] Burndown and cumulative-flow charts with PNG/CSV export
+- [x] External `.ics` calendar sync plus a Supabase Edge Function push example
+- [x] Per-list WIP limits enforced on drag/drop and card moves
+- [x] Card types and priority with badges, filters and board-card metadata
+- [x] Dependency graph dialog with blocks/relates edges and at-risk highlighting
+- [x] Shared cloud templates published to and installed from Supabase
+- [x] Conflict indicator in the top bar and a review entry in the board menu
+- [x] Shared Supabase audit log with a batched client queue
+- [x] 52-week workspace activity heatmap on the home dashboard
+- [x] ARIA live announcements for online/offline and Supabase sync changes
+- [x] Virtualized rendering for long lists (`content-visibility`) with sentinel autoload
+- [x] CLI Supabase `sync pull|push` via `SUPABASE_URL` / `SUPABASE_KEY`
+- [x] Keyboard home navigation (`H`, `Shift+P`, arrow keys between board tiles)
+
 ## Step 20 — Sync and accessibility polish
 - [x] Supabase Storage sync for attachment/background blobs with local IndexedDB cache and remote hydration
 - [x] Keyboard-accessible board tile star/menu buttons, moved outside the tile link with `aria-pressed`

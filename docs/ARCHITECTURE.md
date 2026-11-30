@@ -18,7 +18,9 @@ Treat the load order in `index.html` as the dependency graph. A file may use any
 | `src/60-pickers.js` | Label, member, due date, cover, and move pickers |
 | `src/70-attachments.js` | File picking, data-URL storage, attachment menu |
 | `src/80-actions.js` | Card/list menus and the central `handleAction()` dispatcher |
+| `src/85-features.js` | Card types/priority, WIP limits, dependency graph, flow charts, heatmap, calendar sync, cloud templates/audit, thumbnails |
 | `src/90-events.js` | Global event listeners, multi-tab sync, initial `render()` |
+| `src/95-supabase.js` | Optional Supabase sync, Realtime presence/cursors, Auth + MFA, private Storage, cloud templates and audit |
 
 `index.html` is the shell; `styles.css` holds all styling. `ROADMAP.md` tracks planned work.
 

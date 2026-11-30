@@ -43,6 +43,9 @@ npm start       # serves the existing dist/ folder
 ```
 Set `PORT` and `HOST` to change the address, e.g. `PORT=4173 npm start`. `npx vercel dev` also works with `vercel.json`.
 
+## Supabase (optional)
+Supabase is a separate managed backend, not part of the static build. Run `supabase/schema.sql` once, then connect from **Settings → Supabase sync**. Realtime, Auth/MFA, private Storage, cloud templates, audit and calendar sync all work from the static deploy. See `docs/SUPABASE.md`. Deploy the example calendar proxy with `supabase functions deploy calendar-sync --no-verify-jwt`.
+
 ## Other static hosts
 The same `dist/` folder works on GitHub Pages, Netlify, S3, or any static host with `npm run build`.
 

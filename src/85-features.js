@@ -1,0 +1,907 @@
+/* Flowboard — 85-features.js
+   Optional power features layered on the classic core: card types & priority,
+   WIP limits, dependency graphs, sprint flow charts, activity heatmap,
+   external calendar sync, cloud templates/audit and list virtualization.
+   Loaded before 90-events.js so render helpers are available. */
+'use strict';
+
+  /* ------------------------------ card type & priority ------------------------------ */
+  const CARD_TYPE_META = {
+    task: { label: 'Task', icon: 'check-square' },
+    bug: { label: 'Bug', icon: 'alert' },
+    feature: { label: 'Feature', icon: 'sparkle' },
+    epic: { label: 'Epic', icon: 'layers' },
+  };
+  const CARD_PRIORITY_META = {
+    low: { label: 'Low', rank: 1 },
+    medium: { label: 'Medium', rank: 2 },
+    high: { label: 'High', rank: 3 },
+    urgent: { label: 'Urgent', rank: 4 },
+  };
+
+  function cardType(card) {
+    return card?.type && CARD_TYPE_META[card.type] ? card.type : '';
+  }
+
+  function cardPriority(card) {
+    return card?.priority && CARD_PRIORITY_META[card.priority] ? card.priority : '';
+  }
+
+  function priorityRank(card) {
+    return CARD_PRIORITY_META[cardPriority(card)]?.rank || 0;
+  }
+
+  function cardTypeBadge(card) {
+    const type = cardType(card);
+    if (!type) return '';
+    const meta = CARD_TYPE_META[type];
+    return `<span class="badge type-badge type-${type}" title="Type: ${meta.label}">${icon(meta.icon)}${meta.label}</span>`;
+  }
+
+  function priorityBadge(card) {
+    const priority = cardPriority(card);
+    if (!priority) return '';
+    const meta = CARD_PRIORITY_META[priority];
+    return `<span class="badge priority-badge priority-${priority}" title="Priority: ${meta.label}">${icon('flag')}${meta.label}</span>`;
+  }
+
+  function blockedBadge(board, card) {
+    if (typeof isCardBlocked !== 'function') return '';
+    const blockers = isCardBlocked(board, card);
+    if (!blockers.length) return '';
+    return `<span class="badge due-overdue" title="Blocked by ${esc(blockers.map((b) => b.title).join(', '))}">${icon('lock')}Blocked</span>`;
+  }
+
+  function openCardTypePicker(anchor) {
+    const ctx = modalContext();
+    if (!ctx) return;
+    const { card } = ctx;
+    openMenu(anchor, [
+      { label: 'No type', icon: 'x', onSelect: () => setCardType(card, '') },
+      ...Object.entries(CARD_TYPE_META).map(([id, meta]) => ({
+        label: meta.label,
+        icon: meta.icon,
+        onSelect: () => setCardType(card, id),
+      })),
+    ]);
+  }
+
+  function setCardType(card, type) {
+    card.type = type;
+    card.updatedAt = Date.now();
+    logCard(card, type ? `You set the card type to ${CARD_TYPE_META[type].label}` : 'You cleared the card type', 'layers');
+    save();
+    render();
+    renderModal();
+  }
+
+  function openCardPriorityPicker(anchor) {
+    const ctx = modalContext();
+    if (!ctx) return;
+    const { card } = ctx;
+    openMenu(anchor, [
+      { label: 'No priority', icon: 'x', onSelect: () => setCardPriority(card, '') },
+      ...Object.entries(CARD_PRIORITY_META).map(([id, meta]) => ({
+        label: meta.label,
+        icon: 'flag',
+        onSelect: () => setCardPriority(card, id),
+      })),
+    ]);
+  }
+
+  function setCardPriority(card, priority) {
+    card.priority = priority;
+    card.updatedAt = Date.now();
+    logCard(card, priority ? `You set the priority to ${CARD_PRIORITY_META[priority].label}` : 'You cleared the priority', 'flag');
+    save();
+    render();
+    renderModal();
+  }
+
+  /* ------------------------------ WIP limits ------------------------------ */
+  function listWipLimit(list) {
+    return Math.max(0, Number(list?.wipLimit) || 0);
+  }
+
+  function listActiveCount(list) {
+    return (list?.cards || []).filter((card) => !card.archived).length;
+  }
+
+  function wipBadge(list) {
+    const limit = listWipLimit(list);
+    if (!limit) return '';
+    const count = listActiveCount(list);
+    const tone = count > limit ? 'over' : count === limit ? 'full' : '';
+    return `<span class="wip-badge ${tone}" title="Work in progress: ${count} of ${limit}">${count}/${limit}</span>`;
+  }
+
+  function wipBlocksMove(board, card, targetList) {
+    const limit = listWipLimit(targetList);
+    if (!limit) return '';
+    const already = targetList.cards.some((c) => c.id === card.id);
+    if (already) return '';
+    const count = listActiveCount(targetList);
+    if (count >= limit) return `“${targetList.title}” is at its WIP limit (${count}/${limit}). Finish something first.`;
+    return '';
+  }
+
+  function openWipDialog(listId) {
+    const board = activeBoard();
+    const list = board?.lists.find((l) => l.id === listId);
+    if (!list) return;
+    openDialog(
+      `<h2>WIP limit</h2>
+       <p>Cap how many cards can sit in <strong>${esc(list.title)}</strong> at once.</p>
+       <div class="field"><label for="wipLimit">Maximum cards (0 = no limit)</label><input id="wipLimit" data-wip-input type="number" min="0" max="999" value="${listWipLimit(list)}" /></div>
+       <p class="empty-note">Drops into this list are blocked once the limit is reached.</p>
+       <div class="dialog-actions"><button class="btn ghost" data-close>Cancel</button><button class="btn primary" data-wip-save>Save limit</button></div>`,
+      {
+        onMount(dialog, close) {
+          $('[data-wip-save]', dialog).addEventListener('click', () => {
+            list.wipLimit = Math.max(0, Number($('[data-wip-input]', dialog).value) || 0);
+            logActivity(board, `You set a WIP limit of ${list.wipLimit || 'none'} on “${list.title}”`, 'filter');
+            save('WIP limit saved');
+            render();
+            close();
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ dependency graph ------------------------------ */
+  function dependencyData(board) {
+    const cards = board.lists.flatMap((list) => list.cards.filter((card) => !card.archived));
+    const byId = new Map(cards.map((card) => [card.id, card]));
+    const edges = [];
+    const seen = new Set();
+    const addEdge = (from, to, type) => {
+      if (!byId.has(from) || !byId.has(to) || from === to) return;
+      const key = `${from}>${to}>${type}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      edges.push({ from, to, type });
+    };
+    cards.forEach((card) => {
+      (card.links || []).forEach((id) => {
+        const type = card.linkTypes?.[id] || 'relates';
+        if (type === 'blocked-by') addEdge(id, card.id, 'blocks');
+        else if (type === 'blocks') addEdge(card.id, id, 'blocks');
+        else if (type === 'relates') addEdge(card.id, id, 'relates');
+      });
+    });
+    const involved = new Set();
+    edges.forEach((edge) => {
+      involved.add(edge.from);
+      involved.add(edge.to);
+    });
+    return { cards: cards.filter((card) => involved.has(card.id)), edges, byId };
+  }
+
+  function dependencyNodeLabel(card) {
+    const text = String(card.title || 'Untitled');
+    return text.length > 22 ? `${text.slice(0, 21)}…` : text;
+  }
+
+  function dependencyNodeTone(card) {
+    if (cardPriority(card) === 'urgent' || cardPriority(card) === 'high') return 'high';
+    if (card.due && dueState(card) === 'overdue') return 'overdue';
+    return 'normal';
+  }
+
+  function openDependencyDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    const data = dependencyData(board);
+    if (!data.edges.length) {
+      openDialog(
+        `<h2>Dependencies</h2>
+         <p>Link cards with “blocked by” or “blocks” to see the dependency graph.</p>
+         <div class="empty-note">No dependencies yet. Open a card → Linked cards → Link a card.</div>
+         <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`
+      );
+      return;
+    }
+    const levels = new Map();
+    const listIndex = new Map(board.lists.map((list, index) => [list.id, index]));
+    data.cards.forEach((card) => {
+      const list = board.lists.find((l) => l.cards.includes(card));
+      const level = listIndex.get(list?.id) ?? 0;
+      if (!levels.has(level)) levels.set(level, []);
+      levels.get(level).push(card);
+    });
+    const colWidth = 196;
+    const rowHeight = 66;
+    const nodeW = 156;
+    const nodeH = 42;
+    const maxLevel = Math.max(...levels.keys(), 0);
+    const maxRows = Math.max(...[...levels.values()].map((rows) => rows.length), 1);
+    const width = Math.max(720, (maxLevel + 1) * colWidth + 70);
+    const height = Math.max(260, maxRows * rowHeight + 80);
+    const pos = new Map();
+    [...levels.keys()].sort((a, b) => a - b).forEach((level) => {
+      levels.get(level).sort((a, b) => priorityRank(b) - priorityRank(a));
+      levels.get(level).forEach((card, row) => {
+        pos.set(card.id, { x: 35 + level * colWidth, y: 46 + row * rowHeight });
+      });
+    });
+    const edges = data.edges
+      .map((edge) => {
+        const a = pos.get(edge.from);
+        const b = pos.get(edge.to);
+        if (!a || !b) return '';
+        const x1 = a.x + nodeW;
+        const y1 = a.y + nodeH / 2;
+        const x2 = b.x;
+        const y2 = b.y + nodeH / 2;
+        const mid = (x1 + x2) / 2;
+        return `<path class="dep-edge ${edge.type}" d="M${x1} ${y1} C${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}" marker-end="url(#dep-arrow)" />`;
+      })
+      .join('');
+    const nodes = data.cards
+      .map((card) => {
+        const p = pos.get(card.id);
+        if (!p) return '';
+        const tone = dependencyNodeTone(card);
+        const badge = cardType(card) ? CARD_TYPE_META[cardType(card)].label : '';
+        return `<g class="dep-node ${tone}" data-dep-card="${card.id}" tabindex="0" role="button" aria-label="Open ${esc(card.title)}">
+          <rect x="${p.x}" y="${p.y}" width="${nodeW}" height="${nodeH}" rx="9" />
+          <text x="${p.x + 10}" y="${p.y + 18}" class="dep-title">${esc(dependencyNodeLabel(card))}</text>
+          <text x="${p.x + 10}" y="${p.y + 33}" class="dep-meta">${esc(badge || 'Card')}${card.due ? ` · ${esc(fmtDue(card.due))}` : ''}</text>
+        </g>`;
+      })
+      .join('');
+    const blocked = data.cards.filter((card) => isCardBlocked(board, card).length);
+    openDialog(
+      `<h2>Dependencies</h2>
+       <p>${data.edges.length} link${data.edges.length === 1 ? '' : 's'} across ${data.cards.length} card${data.cards.length === 1 ? '' : 's'}. Select a card to open it.</p>
+       <div class="dep-legend"><span><i class="dep-dot blocks"></i> blocks</span><span><i class="dep-dot relates"></i> relates</span><span><i class="dep-dot overdue"></i> blocked / at risk</span></div>
+       <div class="dep-canvas"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Dependency graph for ${esc(board.title)}">
+         <defs><marker id="dep-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker></defs>
+         ${edges}${nodes}
+       </svg></div>
+       ${blocked.length ? `<p class="empty-note">Blocked now: ${blocked.map((c) => esc(c.title)).join(', ')}</p>` : ''}
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      {
+        className: 'dependency-dialog',
+        onMount(dialog, close) {
+          const open = (id) => {
+            close();
+            openCard(id);
+          };
+          $$('[data-dep-card]', dialog).forEach((node) => {
+            node.addEventListener('click', () => open(node.dataset.depCard));
+            node.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                open(node.dataset.depCard);
+              }
+            });
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ sprint flow charts ------------------------------ */
+  function cardDoneAt(board, card) {
+    const doneLists = board.lists.filter((list) => /done|complete|published|shipped/i.test(list.title));
+    const current = board.lists.find((list) => list.cards.includes(card));
+    if (current && !doneLists.includes(current)) return null;
+    if (card.doneAt) return card.doneAt;
+    const names = doneLists.map((list) => list.title);
+    const doneEntry = (card.activity || []).find((entry) =>
+      names.some((name) => String(entry.text || '').toLowerCase().endsWith(`to ${name.toLowerCase()}`))
+    );
+    if (doneEntry?.ts) return doneEntry.ts;
+    if (current) return card.updatedAt || Date.now();
+    return null;
+  }
+
+  function sprintBurndown(board, sprint) {
+    const cards = board.lists.flatMap((list) => list.cards).filter((card) => card.sprintId === sprint.id && !card.archived);
+    const start = startOfDay(sprint.start || Date.now());
+    const end = startOfDay(sprint.end || Date.now() + 14 * DAY);
+    const total = cards.length;
+    const days = Math.max(2, Math.min(60, Math.round((end - start) / DAY) + 1));
+    const points = [];
+    for (let i = 0; i < days; i++) {
+      const dayStart = start + i * DAY;
+      const dayEnd = dayStart + DAY;
+      const remaining = cards.filter((card) => {
+        const done = cardDoneAt(board, card);
+        return !done || done >= dayEnd;
+      }).length;
+      points.push({
+        date: dayStart,
+        label: toISODate(dayStart),
+        remaining,
+        ideal: Math.max(0, total * (1 - i / (days - 1))),
+      });
+    }
+    return { total, points };
+  }
+
+  function cumulativeFlow(board, days = 28) {
+    const lists = board.lists.filter((list) => !list.archived);
+    const counts = lists.map((list) => list.cards.filter((card) => !card.archived).length);
+    const titleIndex = new Map(lists.map((list, index) => [list.title.toLowerCase(), index]));
+    const events = board.lists
+      .flatMap((list) => list.cards)
+      .flatMap((card) => (card.activity || []).map((entry) => ({ ...entry, card })))
+      .filter((entry) => /moved this card from (.+) to (.+)/i.test(entry.text || ''))
+      .map((entry) => {
+        const match = entry.text.match(/moved this card from (.+) to (.+)/i);
+        return { ts: entry.ts, from: match?.[1]?.toLowerCase(), to: match?.[2]?.toLowerCase() };
+      })
+      .sort((a, b) => a.ts - b.ts);
+    const today = todayStart();
+    const snapshots = [];
+    for (let offset = 0; offset < days; offset++) {
+      const dayStart = today - offset * DAY;
+      const dayEnd = dayStart + DAY;
+      snapshots.push({ date: dayStart, values: [...counts] });
+      events
+        .filter((event) => event.ts >= dayStart && event.ts < dayEnd)
+        .reverse()
+        .forEach((event) => {
+          const from = titleIndex.get(event.from);
+          const to = titleIndex.get(event.to);
+          if (from == null || to == null) return;
+          counts[to] = Math.max(0, counts[to] - 1);
+          counts[from] += 1;
+        });
+    }
+    snapshots.reverse();
+    return {
+      labels: snapshots.map((snapshot) => toISODate(snapshot.date)),
+      series: lists.map((list, index) => ({
+        name: list.title,
+        values: snapshots.map((snapshot) => snapshot.values[index]),
+      })),
+    };
+  }
+
+  const CHART_COLORS = ['#5b5bd6', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#14b8a6', '#ec4899'];
+
+  function svgLineChart(series, labels, options = {}) {
+    const width = 680;
+    const height = 240;
+    const pad = { left: 38, right: 16, top: 16, bottom: 30 };
+    const plotW = width - pad.left - pad.right;
+    const plotH = height - pad.top - pad.bottom;
+    const max = Math.max(1, ...series.flatMap((line) => line.values));
+    const step = labels.length > 1 ? plotW / (labels.length - 1) : 0;
+    const x = (index) => pad.left + index * step;
+    const y = (value) => pad.top + plotH - (value / max) * plotH;
+    const grid = [0, 0.25, 0.5, 0.75, 1]
+      .map((fraction) => {
+        const gy = pad.top + plotH - fraction * plotH;
+        return `<line class="chart-grid" x1="${pad.left}" y1="${gy}" x2="${width - pad.right}" y2="${gy}" /><text class="chart-axis" x="${pad.left - 7}" y="${gy + 4}" text-anchor="end">${Math.round(max * fraction)}</text>`;
+      })
+      .join('');
+    const lines = series
+      .map((line, index) => {
+        const color = line.color || CHART_COLORS[index % CHART_COLORS.length];
+        const path = line.values.map((value, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(value).toFixed(1)}`).join(' ');
+        const area = `${path} L${x(line.values.length - 1)} ${pad.top + plotH} L${x(0)} ${pad.top + plotH} Z`;
+        return `${options.area ? `<path d="${area}" fill="${color}" opacity="0.12" />` : ''}<path d="${path}" fill="none" stroke="${color}" stroke-width="${line.dashed ? 2 : 2.5}" stroke-dasharray="${line.dashed ? '6 5' : ''}" stroke-linecap="round" stroke-linejoin="round" />`;
+      })
+      .join('');
+    const xLabels = [0, Math.floor((labels.length - 1) / 2), labels.length - 1]
+      .filter((value, index, array) => value >= 0 && array.indexOf(value) === index)
+      .map((index) => `<text class="chart-axis" x="${x(index)}" y="${height - 8}" text-anchor="${index === 0 ? 'start' : index === labels.length - 1 ? 'end' : 'middle'}">${esc(labels[index])}</text>`)
+      .join('');
+    const legend = series
+      .map((line, index) => `<span class="chart-legend-item"><i style="background:${line.color || CHART_COLORS[index % CHART_COLORS.length]}"></i>${esc(line.name)}</span>`)
+      .join('');
+    return `<div class="chart-wrap"><div class="chart-legend">${legend}</div><svg class="flow-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(options.label || 'Chart')}">${grid}${lines}${xLabels}</svg></div>`;
+  }
+
+  function downloadBlobFile(filename, blob) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  function exportChartPng(svg, filename) {
+    if (!svg) return;
+    const clone = svg.cloneNode(true);
+    const viewBox = (clone.getAttribute('viewBox') || '0 0 680 240').split(/\s+/).map(Number);
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('width', viewBox[2] || 680);
+    clone.setAttribute('height', viewBox[3] || 240);
+    clone.style.background = '#ffffff';
+    const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+    style.textContent = '.chart-grid{stroke:#e4e7ec;stroke-width:1}.chart-axis{fill:#667085;font-size:10px;font-family:system-ui,sans-serif}';
+    clone.insertBefore(style, clone.firstChild);
+    const xml = new XMLSerializer().serializeToString(clone);
+    const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = (viewBox[2] || 680) * 2;
+      canvas.height = (viewBox[3] || 240) * 2;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      canvas.toBlob((png) => png && downloadBlobFile(filename, png), 'image/png');
+    };
+    image.onerror = () => URL.revokeObjectURL(url);
+    image.src = url;
+  }
+
+  function downloadCSV(filename, rows) {
+    const csv = rows
+      .map((row) => row.map((value) => {
+        const text = String(value ?? '');
+        return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+      }).join(','))
+      .join('\n');
+    downloadText(filename, csv, 'text/csv;charset=utf-8');
+  }
+
+  function openFlowDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    const sprint = (board.sprints || []).find((item) => item.active) || (board.sprints || [])[board.sprints?.length - 1];
+    const burndown = sprint ? sprintBurndown(board, sprint) : null;
+    const flow = cumulativeFlow(board, 28);
+    const burndownSvg = burndown
+      ? svgLineChart(
+          [
+            { name: 'Remaining', values: burndown.points.map((point) => point.remaining), color: '#5b5bd6', area: true },
+            { name: 'Ideal', values: burndown.points.map((point) => point.ideal), color: '#94a3b8', dashed: true },
+          ],
+          burndown.points.map((point) => point.label),
+          { area: true, label: 'Sprint burndown' }
+        )
+      : '';
+    const flowSvg = svgLineChart(
+      flow.series.map((line, index) => ({ ...line, color: CHART_COLORS[index % CHART_COLORS.length] })),
+      flow.labels,
+      { area: true, label: 'Cumulative flow' }
+    );
+    openDialog(
+      `<h2>Sprint burndown &amp; flow</h2>
+       <p>${sprint ? `Sprint <strong>${esc(sprint.title)}</strong> · ${esc(toISODate(sprint.start))} → ${esc(toISODate(sprint.end))}` : 'Create a sprint to see a burndown.'}</p>
+       ${burndownSvg || '<div class="empty-note">No sprint yet. Add one from the board menu → Sprints.</div>'}
+       <div class="dialog-actions" style="justify-content:flex-start">
+         ${burndownSvg ? `<button class="btn ghost sm" data-export-burndown>${icon('download')} Burndown PNG</button><button class="btn ghost sm" data-export-burndown-csv>${icon('download')} Burndown CSV</button>` : ''}
+       </div>
+       <div class="popover-title" style="padding:12px 0 6px">Cumulative flow · last 28 days</div>
+       ${flowSvg}
+       <div class="dialog-actions" style="justify-content:flex-start">
+         <button class="btn ghost sm" data-export-flow>${icon('download')} Flow PNG</button>
+         <button class="btn ghost sm" data-export-flow-csv>${icon('download')} Flow CSV</button>
+       </div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      {
+        className: 'flow-dialog',
+        onMount(dialog) {
+          $('[data-export-burndown]', dialog)?.addEventListener('click', () => exportChartPng($('.flow-chart', dialog), 'flowboard-burndown.png'));
+          $('[data-export-flow]', dialog)?.addEventListener('click', () => {
+            const charts = $$('.flow-chart', dialog);
+            exportChartPng(charts[charts.length - 1], 'flowboard-cumulative-flow.png');
+          });
+          $('[data-export-burndown-csv]', dialog)?.addEventListener('click', () => {
+            if (!burndown) return;
+            downloadCSV('flowboard-burndown.csv', [
+              ['date', 'remaining', 'ideal'],
+              ...burndown.points.map((point) => [point.label, point.remaining, point.ideal.toFixed(2)]),
+            ]);
+          });
+          $('[data-export-flow-csv]', dialog)?.addEventListener('click', () => {
+            downloadCSV('flowboard-cumulative-flow.csv', [
+              ['date', ...flow.series.map((line) => line.name)],
+              ...flow.labels.map((label, index) => [label, ...flow.series.map((line) => line.values[index])]),
+            ]);
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ activity heatmap ------------------------------ */
+  function activityByDay(boards, days = 364) {
+    const counts = new Map();
+    const bump = (ts) => {
+      if (!ts) return;
+      const key = toISODate(ts);
+      counts.set(key, (counts.get(key) || 0) + 1);
+    };
+    boards.forEach((board) => {
+      (board.activity || []).forEach((entry) => bump(entry.ts));
+      board.lists.forEach((list) => list.cards.forEach((card) => (card.activity || []).forEach((entry) => bump(entry.ts))));
+    });
+    const end = todayStart();
+    const start = end - (days - 1) * DAY;
+    return Array.from({ length: days }, (_, index) => {
+      const date = start + index * DAY;
+      return { date, key: toISODate(date), count: counts.get(toISODate(date)) || 0 };
+    });
+  }
+
+  function heatmapHtml(boards) {
+    const days = activityByDay(boards, 364);
+    const max = Math.max(1, ...days.map((day) => day.count));
+    const total = days.reduce((sum, day) => sum + day.count, 0);
+    const activeDays = days.filter((day) => day.count).length;
+    const leading = new Date(days[0].date).getDay();
+    const cells = [];
+    for (let i = 0; i < leading; i++) cells.push('<span class="heat-cell blank"></span>');
+    days.forEach((day) => {
+      const level = day.count ? Math.min(4, Math.ceil((day.count / max) * 4)) : 0;
+      cells.push(`<span class="heat-cell level-${level}" title="${esc(day.key)} · ${day.count} event${day.count === 1 ? '' : 's'}" aria-label="${esc(day.key)}: ${day.count} events"></span>`);
+    });
+    return `<section class="home-heatmap" aria-label="Activity heatmap">
+      <header class="home-heatmap-head">
+        <div><span class="widget-icon">${icon('bar-chart')}</span><h2>Activity</h2></div>
+        <span class="home-heatmap-meta">${total} event${total === 1 ? '' : 's'} · ${activeDays} active day${activeDays === 1 ? '' : 's'}</span>
+      </header>
+      <div class="heatmap-grid" role="img" aria-label="Contribution heatmap for the last 52 weeks">${cells.join('')}</div>
+      <div class="heatmap-legend"><span>Less</span><i class="level-0"></i><i class="level-1"></i><i class="level-2"></i><i class="level-3"></i><i class="level-4"></i><span>More</span></div>
+    </section>`;
+  }
+
+  /* ------------------------------ external calendar sync ------------------------------ */
+  function icsDate(value) {
+    if (!value) return null;
+    const raw = String(value).trim();
+    const utc = raw.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
+    if (utc) return Date.UTC(+utc[1], +utc[2] - 1, +utc[3], +utc[4], +utc[5], +utc[6]);
+    const local = raw.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})$/);
+    if (local) return new Date(+local[1], +local[2] - 1, +local[3], +local[4], +local[5], +local[6]).getTime();
+    const day = raw.match(/^(\d{4})(\d{2})(\d{2})$/);
+    if (day) return new Date(+day[1], +day[2] - 1, +day[3], 12, 0, 0).getTime();
+    const parsed = Date.parse(raw);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  function icsUnescape(value) {
+    return String(value || '')
+      .replace(/\\n/gi, '\n')
+      .replace(/\\,/g, ',')
+      .replace(/\\;/g, ';')
+      .replace(/\\\\/g, '\\')
+      .trim();
+  }
+
+  function parseICS(text) {
+    if (!text) return [];
+    const unfolded = String(text).replace(/\r?\n[ \t]/g, '');
+    const blocks = unfolded.split(/BEGIN:VEVENT/i).slice(1);
+    return blocks
+      .map((block) => {
+        const body = block.split(/END:VEVENT/i)[0];
+        const field = (name) => {
+          const match = body.match(new RegExp(`^${name}(?:;[^:]*)?:(.*)$`, 'im'));
+          return match ? icsUnescape(match[1]) : '';
+        };
+        const start = icsDate(field('DTSTART'));
+        if (!start) return null;
+        const end = icsDate(field('DTEND')) || start + 3600000;
+        return {
+          id: field('UID') || uid('ics'),
+          title: field('SUMMARY') || 'Calendar event',
+          start,
+          end,
+          allDay: /^\d{8}$/.test(field('DTSTART').trim()),
+          location: field('LOCATION'),
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.start - b.start);
+  }
+
+  function externalEventsForDay(board, dayStart) {
+    const events = [];
+    (board.externalCalendars || []).forEach((calendar) => {
+      (calendar.events || []).forEach((event) => {
+        if (startOfDay(event.start) === dayStart) events.push({ ...event, calendar: calendar.name });
+      });
+    });
+    return events.sort((a, b) => a.start - b.start);
+  }
+
+  async function syncExternalCalendar(board, calendar) {
+    const target = calendar.proxy
+      ? `${calendar.proxy}${calendar.proxy.includes('?') ? '&' : '?'}url=${encodeURIComponent(calendar.url)}`
+      : calendar.url;
+    const res = await fetch(target, { headers: { Accept: 'text/calendar, text/plain, */*' } });
+    if (!res.ok) throw new Error(`Calendar returned HTTP ${res.status}.`);
+    const text = await res.text();
+    const events = parseICS(text);
+    calendar.events = events.slice(0, 1000);
+    calendar.lastSync = Date.now();
+    calendar.error = '';
+    return events.length;
+  }
+
+  function openCalendarSyncDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return toast('Open a board first.');
+    if (!Array.isArray(board.externalCalendars)) board.externalCalendars = [];
+    const paint = (dialog) => {
+      const host = $('[data-calendar-list]', dialog);
+      if (!host) return;
+      host.innerHTML = board.externalCalendars.length
+        ? board.externalCalendars.map((calendar) => `<div class="template-row">${icon('calendar')}<span class="grow"><strong>${esc(calendar.name || 'Calendar')}</strong><small>${calendar.events?.length || 0} events · ${calendar.lastSync ? `synced ${timeAgo(calendar.lastSync)}` : 'not synced'}${calendar.error ? ` · ${esc(calendar.error)}` : ''}</small></span>
+          <button class="btn sm" data-sync-calendar="${calendar.id}">Sync</button>
+          <button class="btn danger sm" data-remove-calendar="${calendar.id}" aria-label="Remove ${esc(calendar.name || 'calendar')}">${icon('trash')}</button></div>`).join('')
+        : '<p class="empty-note">No external calendars yet.</p>';
+    };
+    openDialog(
+      `<h2>Calendar sync</h2>
+       <p>Subscribe to an external <code>.ics</code> feed and push due dates back through a Supabase Edge Function.</p>
+       <div class="template-list" data-calendar-list></div>
+       <div class="popover-title" style="padding:10px 0 6px">Add a feed</div>
+       <div class="field"><label for="calName">Name</label><input id="calName" data-cal-name placeholder="Team calendar" /></div>
+       <div class="field"><label for="calUrl">ICS URL</label><input id="calUrl" data-cal-url placeholder="https://example.com/calendar.ics" /></div>
+       <div class="field"><label for="calProxy">CORS proxy (optional)</label><input id="calProxy" data-cal-proxy placeholder="https://your-project.supabase.co/functions/v1/calendar-sync" /></div>
+       <div class="dialog-actions" style="justify-content:flex-start"><button class="btn ghost sm" data-add-calendar>${icon('plus')} Add &amp; sync</button></div>
+       <div class="popover-title" style="padding:10px 0 6px">Push due dates</div>
+       <div class="field"><label for="calPushUrl">Edge Function URL</label><input id="calPushUrl" data-cal-push-url value="${esc(board.calendarPushUrl || '')}" placeholder="https://your-project.supabase.co/functions/v1/calendar-sync" /></div>
+       <div class="field"><label for="calPushToken">Shared token (optional)</label><input id="calPushToken" type="password" data-cal-push-token value="${esc(board.calendarPushToken || '')}" /></div>
+       <div class="dialog-actions" style="justify-content:flex-start"><button class="btn ghost sm" data-push-calendar>${icon('upload')} Push board due dates</button></div>
+       <p class="empty-note">Browsers block many calendar feeds with CORS. Point the proxy field at the included Supabase Edge Function to fetch and push safely.</p>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          paint(dialog);
+          dialog.addEventListener('click', async (e) => {
+            const sync = e.target.closest('[data-sync-calendar]');
+            const remove = e.target.closest('[data-remove-calendar]');
+            if (sync) {
+              const calendar = board.externalCalendars.find((item) => item.id === sync.dataset.syncCalendar);
+              if (!calendar) return;
+              sync.disabled = true;
+              sync.textContent = 'Syncing…';
+              try {
+                const count = await syncExternalCalendar(board, calendar);
+                save(`Synced ${count} calendar events`);
+                render();
+                paint(dialog);
+                toast(`${count} events imported`);
+              } catch (err) {
+                calendar.error = err.message || 'Sync failed';
+                save();
+                paint(dialog);
+                toast(calendar.error);
+              }
+            } else if (remove) {
+              board.externalCalendars = board.externalCalendars.filter((item) => item.id !== remove.dataset.removeCalendar);
+              save('Calendar removed');
+              render();
+              paint(dialog);
+            }
+          });
+          $('[data-add-calendar]', dialog).addEventListener('click', async () => {
+            const url = $('[data-cal-url]', dialog).value.trim();
+            if (!/^https?:\/\//i.test(url)) return toast('Enter a valid http(s) ICS URL.');
+            const calendar = {
+              id: uid('cal'),
+              name: $('[data-cal-name]', dialog).value.trim() || 'External calendar',
+              url,
+              proxy: $('[data-cal-proxy]', dialog).value.trim(),
+              events: [],
+              lastSync: 0,
+              error: '',
+            };
+            board.externalCalendars.push(calendar);
+            try {
+              const count = await syncExternalCalendar(board, calendar);
+              toast(`${count} events imported`);
+            } catch (err) {
+              calendar.error = err.message || 'Sync failed';
+              toast(calendar.error);
+            }
+            save('Calendar added');
+            render();
+            paint(dialog);
+          });
+          $('[data-push-calendar]', dialog).addEventListener('click', async () => {
+            board.calendarPushUrl = $('[data-cal-push-url]', dialog).value.trim();
+            board.calendarPushToken = $('[data-cal-push-token]', dialog).value.trim();
+            if (!board.calendarPushUrl) return toast('Add an Edge Function URL first.');
+            const events = board.lists.flatMap((list) => list.cards)
+              .filter((card) => card.due && !card.archived)
+              .map((card) => ({
+                uid: card.id,
+                title: card.title,
+                start: card.due,
+                end: card.due + 3600000,
+                done: !!card.dueDone,
+              }));
+            try {
+              const res = await fetch(board.calendarPushUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ token: board.calendarPushToken, board: board.title, events }),
+              });
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
+              save('Due dates pushed to calendar');
+              toast(`${events.length} due dates pushed`);
+            } catch (err) {
+              toast('Calendar push failed — check the Edge Function URL.');
+            }
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ cloud templates & audit ------------------------------ */
+  function cloudReady() {
+    return typeof supabaseConfig === 'function' && !!supabaseConfig();
+  }
+
+  function openPublishTemplateDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return;
+    if (!cloudReady()) return toast('Connect Supabase in Settings first.');
+    openDialog(
+      `<h2>Publish as template</h2>
+       <p>Share the list structure and card titles from <strong>${esc(board.title)}</strong> with your workspace.</p>
+       <div class="field"><label for="tplTitle">Title</label><input id="tplTitle" data-tpl-title value="${esc(board.title)}" maxlength="80" /></div>
+       <div class="field"><label for="tplDesc">Description</label><input id="tplDesc" data-tpl-desc placeholder="What is this template for?" maxlength="160" /></div>
+       <p class="empty-note">Attachments, comments and member data are not published.</p>
+       <div class="dialog-actions"><button class="btn ghost" data-close>Cancel</button><button class="btn primary" data-tpl-publish>Publish</button></div>`,
+      {
+        onMount(dialog, close) {
+          $('[data-tpl-publish]', dialog).addEventListener('click', async () => {
+            const lists = board.lists.filter((list) => !list.archived).map((list) => ({
+              title: list.title,
+              cards: list.cards.filter((card) => !card.archived).map((card) => card.title),
+            }));
+            try {
+              await supabasePublishTemplate({
+                title: $('[data-tpl-title]', dialog).value.trim() || board.title,
+                description: $('[data-tpl-desc]', dialog).value.trim(),
+                bg: board.bg || 'slate',
+                lists,
+              });
+              close();
+              toast('Template published');
+            } catch (err) {
+              toast(err.message || 'Could not publish the template.');
+            }
+          });
+        },
+      }
+    );
+  }
+
+  async function openCloudTemplates() {
+    if (!cloudReady()) return toast('Connect Supabase in Settings first.');
+    try {
+      const templates = await supabaseTemplates();
+      openDialog(
+        `<h2>Cloud templates</h2>
+         <p>Boards published by this Supabase project.</p>
+         <div class="template-list">${templates.length ? templates.map((template) => `<div class="template-row"><span class="starter-swatch bg-${esc(template.bg || 'slate')}"></span><span class="grow"><strong>${esc(template.title)}</strong><small>${esc(template.description || 'No description')} · ${template.lists?.length || 0} lists · ${template.installs || 0} installs</small></span><button class="btn primary sm" data-install-cloud="${esc(template.id)}">Install</button></div>`).join('') : '<p class="empty-note">No cloud templates yet. Publish one from a board menu.</p>'}</div>
+         <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+        {
+          onMount(dialog, close) {
+            $$('[data-install-cloud]', dialog).forEach((button) => button.addEventListener('click', async () => {
+              if (ui.publicShare || (ui.server.connected && ui.server.user?.role === 'viewer')) return toast('Viewers cannot install templates.');
+              const template = templates.find((item) => String(item.id) === button.dataset.installCloud);
+              if (!template) return;
+              const board = makeBoardFromStarter({
+                title: template.title,
+                bg: template.bg || 'slate',
+                lists: (template.lists || []).map((list) => ({ title: list.title, cards: list.cards || [] })),
+              });
+              state.boards.unshift(board);
+              ui.view = 'board';
+              ui.boardId = board.id;
+              ui.q = '';
+              ui.selection.clear();
+              resetFilters();
+              save(`Board “${board.title}” installed from the cloud`);
+              render();
+              close();
+              toast(`Installed “${board.title}”`);
+              supabaseBumpTemplate(template.id, template.installs || 0).catch(() => {});
+            }));
+          },
+        }
+      );
+    } catch (err) {
+      toast(err.message || 'Could not load cloud templates.');
+    }
+  }
+
+  async function openCloudAuditDialog() {
+    const board = activeBoard();
+    if (cloudReady()) {
+      try {
+        const entries = await supabaseAuditLog(120);
+        openDialog(
+          `<h2>Cloud audit log</h2>
+           <p>The latest ${entries.length} events recorded in Supabase.</p>
+           <div class="template-list">${entries.length ? entries.map((entry) => `<div class="template-row">${icon(entry.action || 'activity')}<span class="grow"><strong>${esc(entry.action || 'event')}</strong><small>${esc(entry.actor || 'Someone')} · ${esc(entry.detail || '')} · ${timeAgo(Date.parse(entry.created_at) || 0)}</small></span></div>`).join('') : '<p class="empty-note">No cloud audit events yet.</p>'}</div>
+           <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`
+        );
+        return;
+      } catch (err) {
+        toast('Could not load the cloud audit log — showing local activity.');
+      }
+    }
+    const entries = (board?.activity || []).slice(0, 80);
+    openDialog(
+      `<h2>Audit log</h2>
+       <p>Local board activity. Connect Supabase to keep a shared audit trail.</p>
+       <div class="template-list">${entries.length ? entries.map((entry) => `<div class="template-row">${icon(entry.icon || 'activity')}<span class="grow"><strong>${esc(entry.text)}</strong><small>${timeAgo(entry.ts)}</small></span></div>`).join('') : '<p class="empty-note">No activity yet.</p>'}</div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`
+    );
+  }
+
+  /* ------------------------------ thumbnails ------------------------------ */
+  async function makeThumbBlob(blob, max = 480) {
+    if (!blob || typeof document === 'undefined') return null;
+    try {
+      let source;
+      let width;
+      let height;
+      if (typeof createImageBitmap === 'function') {
+        source = await createImageBitmap(blob);
+        width = source.width;
+        height = source.height;
+      } else {
+        source = await new Promise((resolve, reject) => {
+          const image = new Image();
+          const url = URL.createObjectURL(blob);
+          image.onload = () => {
+            URL.revokeObjectURL(url);
+            resolve(image);
+          };
+          image.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error('image load failed'));
+          };
+          image.src = url;
+        });
+        width = source.naturalWidth;
+        height = source.naturalHeight;
+      }
+      if (!width || !height) return null;
+      const scale = Math.min(1, max / Math.max(width, height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(width * scale));
+      canvas.height = Math.max(1, Math.round(height * scale));
+      canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
+      return await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.72));
+    } catch (err) {
+      return null;
+    }
+  }
+
+  /* ------------------------------ keyboard & list autoload ------------------------------ */
+  function focusBoardTile(delta) {
+    const tiles = $$('.board-grid .board-tile:not(.new)');
+    if (!tiles.length) return;
+    const current = tiles.indexOf(document.activeElement?.closest?.('.board-tile') || document.activeElement);
+    const next = clamp((current < 0 ? 0 : current) + delta, 0, tiles.length - 1);
+    tiles[next].focus();
+  }
+
+  let listAutoloadObserver = null;
+  function setupListAutoload() {
+    if (typeof IntersectionObserver === 'undefined') return;
+    listAutoloadObserver?.disconnect();
+    listAutoloadObserver = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) entry.target.click();
+      });
+    }, { rootMargin: '500px' });
+    $$('.load-sentinel').forEach((sentinel) => listAutoloadObserver.observe(sentinel));
+  }
