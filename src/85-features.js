@@ -1041,3 +1041,126 @@
         ${labels}
       </svg></div>`;
   }
+
+  /* ------------------------------ risk radar ------------------------------ */
+  function openRiskRadarDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return toast('Open a board first.');
+    const openCards = board.lists
+      .filter((list) => !/done|complete|published|shipped/i.test(list.title))
+      .flatMap((list) => list.cards.filter((card) => !card.archived).map((card) => ({ card, list })));
+    const ranked = openCards
+      .map((entry) => ({ ...entry, risk: cardRisk(board, entry.card) }))
+      .sort((a, b) => b.risk.score - a.risk.score)
+      .slice(0, 12);
+    const suggest = (reasons) => {
+      const tips = [];
+      if (reasons.includes('blocked')) tips.push('Resolve blocker cards first.');
+      if (reasons.includes('overdue')) tips.push('Renegotiate or extend the due date.');
+      if (reasons.includes('stale')) tips.push('Add an update or move it forward.');
+      if (reasons.includes('no due date')) tips.push('Set a due date.');
+      if (reasons.includes('unapproved')) tips.push('Request approval.');
+      if (reasons.includes('open checklist')) tips.push('Close remaining checklist items.');
+      return tips.join(' ') || 'Review and reprioritize.';
+    };
+    openDialog(
+      `<h2>Risk radar</h2>
+       <p>${openCards.length} open card${openCards.length === 1 ? '' : 's'} · sorted by risk score.</p>
+       <div class="template-list">
+         ${ranked.length ? ranked.map((entry) => `<div class="template-row">
+           <span class="badge due-overdue">${entry.risk.score}</span>
+           <span class="grow">
+             <strong>${esc(entry.card.title)}</strong>
+             <small>${esc(entry.list.title)} · ${entry.risk.reasons.join(', ') || 'low risk'} · ${esc(suggest(entry.risk.reasons))}</small>
+           </span>
+           <button class="btn sm" data-risk-open="${entry.card.id}">Open</button>
+         </div>`).join('') : '<p class="empty-note">No open cards.</p>'}
+       </div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog, close) {
+          $$('[data-risk-open]', dialog).forEach((btn) => btn.addEventListener('click', () => {
+            close();
+            openCard(btn.dataset.riskOpen);
+          }));
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ ask the board (NL queries) ------------------------------ */
+  function parseBoardQuery(board, text) {
+    const q = String(text || '').toLowerCase();
+    const terms = q.split(/\s+/).filter(Boolean);
+    const priority = ['urgent', 'high', 'medium', 'low'].find((value) => terms.includes(value));
+    const type = ['bug', 'feature', 'epic', 'task'].find((value) => terms.includes(value));
+    const label = board.labels.find((item) => terms.some((term) => item.name.toLowerCase().includes(term)));
+    const member = board.members.find((item) => terms.some((term) => item.name.toLowerCase().includes(term)));
+    const dueFilter = /overdue/.test(q) ? 'overdue' : /this week|week/.test(q) ? 'week' : '';
+    const blockedOnly = /blocked/.test(q);
+    const openOnly = /open|todo|in progress/.test(q);
+    return { priority, type, label, member, dueFilter, blockedOnly, openOnly };
+  }
+
+  function askBoard(board, text) {
+    const parsed = parseBoardQuery(board, text);
+    const doneLists = board.lists.filter((list) => /done|complete|published|shipped/i.test(list.title));
+    return board.lists
+      .filter((list) => !parsed.openOnly || !doneLists.includes(list))
+      .flatMap((list) => list.cards.filter((card) => !card.archived).map((card) => ({ card, list })))
+      .filter((entry) => {
+        const { card } = entry;
+        if (parsed.priority && card.priority !== parsed.priority) return false;
+        if (parsed.type && card.type !== parsed.type) return false;
+        if (parsed.label && !card.labels.includes(parsed.label.id)) return false;
+        if (parsed.member && !card.members.includes(parsed.member.id) && card.assignee !== parsed.member.id) return false;
+        if (parsed.blockedOnly && !isCardBlocked(board, card).length) return false;
+        if (parsed.dueFilter === 'overdue' && !(card.due && dueState(card) === 'overdue')) return false;
+        if (parsed.dueFilter === 'week' && !(card.due && ['overdue', 'today', 'soon'].includes(dueState(card)))) return false;
+        return true;
+      });
+  }
+
+  function openAskBoardDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return toast('Open a board first.');
+    const saved = (() => { try { return JSON.parse(localStorage.getItem('flowboard.savedQueries') || '[]'); } catch (err) { return []; } })();
+    openDialog(
+      `<h2>Ask the board</h2>
+       <p>Try “urgent blocked cards”, “high priority bugs due this week”, or a member/label name.</p>
+       <div class="field"><input data-ask-input placeholder="urgent blocked cards due this week" /></div>
+       <div class="goal-cards" data-saved-queries>${saved.length ? saved.map((query) => `<button class="btn ghost sm" data-saved-query="${esc(query)}">${esc(query)}</button>`).join('') : ''}</div>
+       <div class="template-list" data-ask-results></div>
+       <div class="dialog-actions">
+         <button class="btn ghost sm" data-save-query>Save query</button>
+         <button class="btn primary" data-close>Done</button>
+       </div>`,
+      {
+        onMount(dialog) {
+          const input = $('[data-ask-input]', dialog);
+          const results = $('[data-ask-results]', dialog);
+          const renderResults = () => {
+            const matches = askBoard(board, input.value);
+            results.innerHTML = matches.length
+              ? matches.map((entry) => `<div class="template-row">${icon('search')}<span class="grow"><strong>${esc(entry.card.title)}</strong><small>${esc(entry.list.title)}${entry.card.priority ? ` · ${esc(entry.card.priority)}` : ''}${entry.card.due ? ` · ${esc(fmtDue(entry.card.due))}` : ''}</small></span><button class="btn sm" data-ask-open="${entry.card.id}">Open</button></div>`).join('')
+              : '<p class="empty-note">No matching cards.</p>';
+            $$('[data-ask-open]', results).forEach((btn) => btn.addEventListener('click', () => { openCard(btn.dataset.askOpen); dialog.closest('.modal-backdrop')?.remove(); }));
+          };
+          input.addEventListener('input', renderResults);
+          renderResults();
+          $('[data-save-query]', dialog).addEventListener('click', () => {
+            const value = input.value.trim();
+            if (!value) return;
+            const list = (() => { try { return JSON.parse(localStorage.getItem('flowboard.savedQueries') || '[]'); } catch (err) { return []; } })();
+            if (!list.includes(value)) list.unshift(value);
+            localStorage.setItem('flowboard.savedQueries', JSON.stringify(list.slice(0, 8)));
+            toast('Query saved');
+          });
+          $$('[data-saved-query]', dialog).forEach((btn) => btn.addEventListener('click', () => {
+            input.value = btn.dataset.savedQuery;
+            renderResults();
+          }));
+        },
+      }
+    );
+  }

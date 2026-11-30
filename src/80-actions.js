@@ -331,6 +331,14 @@
         openAnalyticsDialog();
         return true;
 
+      case 'risk-radar':
+        openRiskRadarDialog(board || activeBoard());
+        return true;
+
+      case 'ask-board':
+        openAskBoardDialog(board || activeBoard());
+        return true;
+
       case 'open-forecast':
         openForecastDialog(board || activeBoard());
         return true;
