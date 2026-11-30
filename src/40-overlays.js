@@ -282,6 +282,7 @@
       { label: 'Board chat', icon: 'message', onSelect: () => openBoardChat(board) },
       { label: 'Daily digest', icon: 'activity', onSelect: () => openDigestDialog(board) },
       { label: 'Board analytics', icon: 'activity', onSelect: () => openAnalyticsDialog(board) },
+      { label: 'Forecast & cycle time', icon: 'bar-chart', onSelect: () => openForecastDialog(board) },
       { label: 'Dependency graph', icon: 'git', onSelect: () => openDependencyDialog(board) },
       { label: 'Sprint burndown & flow', icon: 'bar-chart', onSelect: () => openFlowDialog(board) },
       { label: 'Calendar sync…', icon: 'calendar', onSelect: () => openCalendarSyncDialog(board) },

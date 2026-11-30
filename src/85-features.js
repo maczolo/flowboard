@@ -905,3 +905,105 @@
     }, { rootMargin: '500px' });
     $$('.load-sentinel').forEach((sentinel) => listAutoloadObserver.observe(sentinel));
   }
+
+  /* ------------------------------ forecasting & cycle time ------------------------------ */
+  function doneCards(board) {
+    return board.lists
+      .filter((list) => /done|complete|published|shipped/i.test(list.title))
+      .flatMap((list) => list.cards.filter((card) => !card.archived));
+  }
+
+  function cycleDays(card) {
+    const start = card.createdAt || card.updatedAt || Date.now();
+    const end = card.doneAt || card.updatedAt || start;
+    return Math.max(0, (end - start) / DAY);
+  }
+
+  function weeklyThroughput(board, weeks = 8) {
+    const now = todayStart();
+    const buckets = Array.from({ length: weeks }, () => 0);
+    doneCards(board).forEach((card) => {
+      const end = card.doneAt || card.updatedAt || now;
+      const ageWeeks = Math.floor((now - end) / (7 * DAY));
+      if (ageWeeks >= 0 && ageWeeks < weeks) buckets[ageWeeks] += Number(card.points) || 1;
+    });
+    return buckets.reverse();
+  }
+
+  function monteCarloForecast(board, runs = 1000) {
+    const buckets = weeklyThroughput(board, 8).filter((value) => value > 0);
+    if (!buckets.length) return null;
+    const remaining = board.lists
+      .filter((list) => !/done|complete|published|shipped/i.test(list.title))
+      .flatMap((list) => list.cards.filter((card) => !card.archived))
+      .reduce((sum, card) => sum + (Number(card.points) || 1), 0);
+    if (!remaining) return { remaining: 0, percentiles: { 50: 0, 85: 0, 95: 0 } };
+    const results = [];
+    for (let run = 0; run < runs; run++) {
+      let left = remaining;
+      let weeks = 0;
+      while (left > 0 && weeks < 52) {
+        const sample = buckets[Math.floor(Math.random() * buckets.length)];
+        left -= sample || 1;
+        weeks++;
+      }
+      results.push(weeks);
+    }
+    results.sort((a, b) => a - b);
+    const percentile = (p) => results[Math.min(results.length - 1, Math.floor((p / 100) * results.length))];
+    return { remaining, percentiles: { 50: percentile(50), 85: percentile(85), 95: percentile(95) } };
+  }
+
+  function memberCapacity(board, days = 14) {
+    const horizon = todayStart() + days * DAY;
+    const byMember = new Map(board.members.map((member) => [member.id, { member, points: 0, cards: 0 }]));
+    board.lists
+      .filter((list) => !/done|complete|published|shipped/i.test(list.title))
+      .flatMap((list) => list.cards.filter((card) => !card.archived && card.due && card.due <= horizon))
+      .forEach((card) => {
+        const ids = card.members?.length ? card.members : [card.assignee].filter(Boolean);
+        ids.forEach((id) => {
+          if (!byMember.has(id)) byMember.set(id, { member: { id, name: id, color: '#6366f1' }, points: 0, cards: 0 });
+          const entry = byMember.get(id);
+          entry.points += Number(card.points) || 1;
+          entry.cards += 1;
+        });
+      });
+    return [...byMember.values()].sort((a, b) => b.points - a.points);
+  }
+
+  function openForecastDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return toast('Open a board first.');
+    const done = doneCards(board);
+    const cycles = done.map(cycleDays).filter((value) => value > 0).sort((a, b) => a - b);
+    const average = cycles.length ? cycles.reduce((sum, value) => sum + value, 0) / cycles.length : 0;
+    const median = cycles.length ? cycles[Math.floor(cycles.length / 2)] : 0;
+    const forecast = monteCarloForecast(board);
+    const capacity = memberCapacity(board, 14);
+    const maxCapacity = Math.max(1, ...capacity.map((entry) => entry.points));
+    const cycleHistogram = cycles.length
+      ? svgLineChart(
+          [{ name: 'Cycle time (days)', values: cycles.slice(-20), color: '#5b5bd6', area: true }],
+          cycles.slice(-20).map((_, index) => String(index + 1)),
+          { area: true, label: 'Cycle time trend' }
+        )
+      : '';
+    openDialog(
+      `<h2>Forecast & cycle time</h2>
+       <p>${done.length} completed card${done.length === 1 ? '' : 's'} · ${board.lists.filter((l) => !/done|complete|published|shipped/i.test(l.title)).flatMap((l) => l.cards.filter((c) => !c.archived)).length} open.</p>
+       <div class="popover-title" style="padding:8px 0 6px">Cycle time</div>
+       <p class="empty-note">Average ${average.toFixed(1)} days · median ${median.toFixed(1)} days · ${cycles.length} sample${cycles.length === 1 ? '' : 's'}.</p>
+       ${cycleHistogram}
+       <div class="popover-title" style="padding:12px 0 6px">Monte Carlo forecast (1,000 runs)</div>
+       ${forecast ? (forecast.remaining === 0
+         ? '<p class="empty-note">No open work — you’re done!</p>'
+         : `<p class="empty-note">${forecast.remaining} points remaining. 50% by ${forecast.percentiles[50]} week${forecast.percentiles[50] === 1 ? '' : 's'}, 85% by ${forecast.percentiles[85]}, 95% by ${forecast.percentiles[95]}.</p>`) : '<p class="empty-note">Need at least one completed card with points to forecast.</p>'}
+       <div class="popover-title" style="padding:12px 0 6px">Capacity · next 14 days</div>
+       <div class="chart">
+         ${capacity.length ? capacity.map((entry) => `<div class="chart-row"><span>${esc(entry.member.name || entry.member.id)}</span><div class="chart-bars"><i class="created" style="width:${(entry.points / maxCapacity) * 100}%"></i></div><span class="chart-nums">${entry.points}pt · ${entry.cards}</span></div>`).join('') : '<p class="empty-note">No members assigned to upcoming cards.</p>'}
+       </div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      { className: 'analytics-dialog' }
+    );
+  }

@@ -220,7 +220,7 @@
     'clear-search', 'toggle-filters', 'remove-filter', 'clear-filters',
     'shortcuts', 'connect-server', 'disconnect-server', 'set-view', 'work-toggle-completed',
     'cal-prev', 'cal-next', 'cal-today', 'analytics', 'export-all',
-    'focus-checklist', 'install-app', 'open-dependencies', 'open-flow', 'open-conflicts',
+    'focus-checklist', 'install-app', 'open-dependencies', 'open-flow', 'open-conflicts', 'open-forecast',
     'cloud-templates', 'cloud-audit', 'supabase-auth', 'supabase-sync-now',
   ]);
 
@@ -329,6 +329,10 @@
 
       case 'analytics':
         openAnalyticsDialog();
+        return true;
+
+      case 'open-forecast':
+        openForecastDialog(board || activeBoard());
         return true;
 
       case 'open-dependencies':
