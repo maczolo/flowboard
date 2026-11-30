@@ -48,25 +48,25 @@
     const dueCount = cards.filter((c) => c.due && !c.dueDone && ['overdue', 'today', 'soon'].includes(dueState(c))).length;
     const people = (board.members || []).slice(0, 3);
     return `
-      <button class="board-tile bg-${esc(board.bg)}" ${board.bg === 'custom' ? `style="--board-custom:${esc(board.bgColor || '#6366f1')}"` : ''} ${board.bgImageKey ? `data-blob-key="${esc(board.bgImageKey)}" data-blob-role="bg"` : ''} data-action="open-board" data-id="${board.id}" data-title="${esc(board.title)}">
-        <span class="tile-top">
-          <span class="tile-badge" aria-hidden="true">${icon('board')}</span>
-          <span class="tile-actions" aria-hidden="true">
-            <span class="tile-star ${board.starred ? 'is-starred' : ''}" data-action="star-board" data-id="${board.id}" title="Star board">${icon(board.starred ? 'star-filled' : 'star')}</span>
-            <span class="tile-menu" data-action="board-menu" data-id="${board.id}" title="Board menu">${icon('dots')}</span>
+      <div class="board-tile-wrap" data-board-id="${board.id}">
+        <button class="board-tile bg-${esc(board.bg)}" ${board.bg === 'custom' ? `style="--board-custom:${esc(board.bgColor || '#6366f1')}"` : ''} ${board.bgImageKey ? `data-blob-key="${esc(board.bgImageKey)}" data-blob-role="bg"` : ''} data-action="open-board" data-id="${board.id}" data-title="${esc(board.title)}">
+          <span class="tile-top"><span class="tile-badge" aria-hidden="true">${icon('board')}</span></span>
+          <span class="tile-body">
+            <span class="tile-title">${esc(board.title)}</span>
+            <span class="tile-sub">${lists.length} list${lists.length === 1 ? '' : 's'} · ${total} card${total === 1 ? '' : 's'}</span>
           </span>
+          <span class="tile-progress" aria-hidden="true"><i style="width:${pct}%"></i></span>
+          <span class="tile-foot">
+            <span class="tile-stat">${pct}% done</span>
+            ${dueCount ? `<span class="tile-due">${icon('clock')}${dueCount} due</span>` : ''}
+            ${people.length ? `<span class="tile-avatars" aria-hidden="true">${people.map((m) => avatar(m, 20)).join('')}</span>` : `<span class="tile-open" aria-hidden="true">Open ${icon('move')}</span>`}
+          </span>
+        </button>
+        <span class="tile-actions" data-board-id="${board.id}">
+          <button class="tile-star ${board.starred ? 'is-starred' : ''}" data-action="star-board" data-id="${board.id}" title="${board.starred ? 'Unstar' : 'Star'} board" aria-label="${board.starred ? 'Unstar' : 'Star'} ${esc(board.title)}" aria-pressed="${!!board.starred}">${icon(board.starred ? 'star-filled' : 'star')}</button>
+          <button class="tile-menu" data-action="board-menu" data-id="${board.id}" title="Board menu" aria-label="Board menu for ${esc(board.title)}">${icon('dots')}</button>
         </span>
-        <span class="tile-body">
-          <span class="tile-title">${esc(board.title)}</span>
-          <span class="tile-sub">${lists.length} list${lists.length === 1 ? '' : 's'} · ${total} card${total === 1 ? '' : 's'}</span>
-        </span>
-        <span class="tile-progress" aria-hidden="true"><i style="width:${pct}%"></i></span>
-        <span class="tile-foot">
-          <span class="tile-stat">${pct}% done</span>
-          ${dueCount ? `<span class="tile-due">${icon('clock')}${dueCount} due</span>` : ''}
-          ${people.length ? `<span class="tile-avatars" aria-hidden="true">${people.map((m) => avatar(m, 20)).join('')}</span>` : `<span class="tile-open" aria-hidden="true">Open ${icon('move')}</span>`}
-        </span>
-      </button>`;
+      </div>`;
   }
 
   function renderSearchResults() {
@@ -194,7 +194,7 @@
           ${stat('check', metrics.done, 'completed', 'tone-ok')}
         </section>
         <div class="home-toolbar">
-          <div class="home-toolbar-title"><h2 data-i18n="home.title">Your boards</h2><span class="home-count">${boards.length}</span></div>
+          <div class="home-toolbar-title"><h2 data-i18n="home.title">Your boards</h2><span class="home-count" id="home-count">${boards.length}</span></div>
           <div class="home-actions">
             <button class="workspace-chip" data-action="workspace-menu" title="Switch workspace">${icon('folder')}<span>${esc(wsName)}</span>${icon('chevron')}</button>
             <button class="btn ghost sm" data-action="marketplace" title="Template marketplace" aria-label="Template marketplace">${icon('grid')}<span class="label">Marketplace</span></button>
@@ -609,7 +609,7 @@
               <h1 class="board-title" data-action="rename-board" title="Rename board">${esc(board.title)}</h1>
               <div class="board-sub">${visibleLists(board).length} lists · ${total} cards</div>
             </div>
-            <button class="icon-btn glass ${board.starred ? 'is-starred' : ''}" data-action="star-board" aria-label="Star board" style="${board.starred ? 'color:#ffd166' : ''}">${icon(board.starred ? 'star-filled' : 'star')}</button>
+            <button class="icon-btn glass ${board.starred ? 'is-starred' : ''}" data-action="star-board" aria-label="${board.starred ? 'Unstar' : 'Star'} board" aria-pressed="${!!board.starred}" style="${board.starred ? 'color:#ffd166' : ''}">${icon(board.starred ? 'star-filled' : 'star')}</button>
           </div>
           <div class="board-head-tools">
             <div class="view-toggle" role="group" aria-label="Board view">

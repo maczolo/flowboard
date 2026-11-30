@@ -63,6 +63,12 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] Cross-board card move/copy with label and member matching, board archive/restore, checklist-to-card promotion
 - [x] Scheduled automation rules (weekday trigger → create card) with last-run tracking
 
+## Step 20 — Sync and accessibility polish
+- [x] Supabase Storage sync for attachment/background blobs with local IndexedDB cache and remote hydration
+- [x] Keyboard-accessible board tile star/menu buttons, moved outside the tile link with `aria-pressed`
+- [x] Home board count updates live while searching
+- [x] Stable time-independent home visual baseline
+
 ## Step 19 — Vercel, Supabase and localhost
 - [x] `vercel.json` with static build, SPA rewrite and headers
 - [x] Optional Supabase sync adapter (fetch-based push/poll/merge) and SQL schema

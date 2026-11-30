@@ -17,6 +17,7 @@ Everything is stored in your browser's `localStorage`, so your boards are there 
 
 - **Home dashboard** — a greeting hero with an overall completion ring, workspace stats, progress-rich board tiles, and due/assigned/activity widgets; search keeps boards with matching cards visible.
 - **My work** — press `M` for a cross-board view of cards assigned to you, grouped by urgency with quick *mark complete* and *open card* actions; deep-link with `#view="work"`.
+- **Supabase sync** — optional cross-device state and blob sync via a public Storage bucket, with local IndexedDB caching.
 - **Card details** — start dates, stickers, and lat/long locations, plus reusable checklist templates applied from the card modal.
 - **More board views** — **Map** plots located cards on an offline grid; **Photos** galleries card covers and image attachments.
 - **Board look** — gradient presets, custom colours, and uploaded background images (stored as blobs).

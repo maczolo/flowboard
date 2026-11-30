@@ -33,3 +33,21 @@ create policy "flowboard update"
   to anon, authenticated
   using (true)
   with check (true);
+
+-- Public bucket for attachment/background blobs synced from IndexedDB.
+insert into storage.buckets (id, name, public)
+values ('flowboard-attachments', 'flowboard-attachments', true)
+on conflict (id) do update set public = true;
+
+drop policy if exists "flowboard blobs read" on storage.objects;
+drop policy if exists "flowboard blobs write" on storage.objects;
+
+create policy "flowboard blobs read"
+  on storage.objects for select
+  to anon, authenticated
+  using (bucket_id = 'flowboard-attachments');
+
+create policy "flowboard blobs write"
+  on storage.objects for insert
+  to anon, authenticated
+  with check (bucket_id = 'flowboard-attachments');

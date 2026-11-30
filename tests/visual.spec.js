@@ -18,6 +18,11 @@ test.beforeEach(async ({ page }) => {
 
 test('home view matches baseline', async ({ page }) => {
   await expect(page.locator('.board-grid')).toBeVisible();
+  // The greeting is time-dependent; pin it so the baseline is stable across runs.
+  await page.evaluate(() => {
+    const heading = document.querySelector('.home-hero h1');
+    if (heading) heading.textContent = 'Good morning, You';
+  });
   await page.mouse.move(0, 0);
   await expect(page).toHaveScreenshot('home.png', { fullPage: false, animations: 'disabled' });
 });

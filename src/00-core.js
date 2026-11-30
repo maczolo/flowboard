@@ -1236,14 +1236,15 @@
     return dbPromise;
   }
 
-  async function idbPut(id, blob) {
+  async function idbPut(id, blob, localOnly = false) {
     const db = await idb();
-    return new Promise((resolve, reject) => {
+    await new Promise((resolve, reject) => {
       const tx = db.transaction('attachments', 'readwrite');
       tx.objectStore('attachments').put(blob, id);
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error);
     });
+    if (!localOnly && typeof supabaseUploadBlob === 'function') supabaseUploadBlob(id, blob);
   }
 
   async function idbGet(id) {
@@ -1275,8 +1276,12 @@
         const res = await fetch(`${ui.server.url}/api/blobs/${encodeURIComponent(key)}?token=${encodeURIComponent(ui.server.token)}`);
         if (res.ok) {
           blob = await res.blob();
-          await idbPut(key, blob);
+          await idbPut(key, blob, true);
         }
+      }
+      if (!blob && typeof supabaseDownloadBlob === 'function') {
+        blob = await supabaseDownloadBlob(key);
+        if (blob) await idbPut(key, blob, true);
       }
       if (!blob) return '';
       const url = URL.createObjectURL(blob);
@@ -1897,9 +1902,12 @@
     let shown = 0;
     $$('.board-tile[data-title]').forEach((tile) => {
       const match = !q || tile.dataset.title.toLowerCase().includes(q) || boardsWithMatches.has(tile.dataset.id);
+      tile.closest('.board-tile-wrap')?.classList.toggle('is-filtered-out', !match);
       tile.classList.toggle('is-filtered-out', !match);
       if (match) shown++;
     });
+    const count = $('#home-count');
+    if (count) count.textContent = String(shown);
     const slot = $('#search-results-slot');
     if (slot) slot.innerHTML = q ? renderSearchResults() : '';
     const empty = $('#homeEmpty');

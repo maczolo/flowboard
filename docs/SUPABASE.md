@@ -11,7 +11,7 @@ Flowboard can sync its whole workspace state to a Supabase table using plain `fe
 The top bar shows a purple dot while Supabase sync is configured.
 
 ## Data model
-One row (`id = 'default'`) holds the entire app state as `jsonb`, with an `updated_at` timestamp used to skip echoing our own writes. Attachments remain in IndexedDB on each device; Supabase syncs board/card metadata only.
+One row (`id = 'default'`) holds the entire app state as `jsonb`, with an `updated_at` timestamp used to skip echoing our own writes. Blobs (card attachments, covers, board backgrounds) are cached in IndexedDB and also uploaded to the public `flowboard-attachments` Storage bucket, so other devices can hydrate them when the local cache is empty.
 
 ## Security
 The sample SQL uses permissive anon policies so the demo works without Supabase Auth. For production, scope the row to an authenticated user/workspace and replace the policies with `auth.uid()` checks. Never put a service-role key in the browser.

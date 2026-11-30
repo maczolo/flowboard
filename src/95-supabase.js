@@ -121,6 +121,45 @@
     }
   }
 
+  const supabaseUploaded = new Set();
+
+  function supabaseBlobUrl(key) {
+    const config = supabaseConfig();
+    if (!config) return '';
+    return `${config.url.replace(/\/$/, '')}/storage/v1/object/public/flowboard-attachments/${encodeURIComponent(key)}`;
+  }
+
+  async function supabaseUploadBlob(key, blob) {
+    const config = supabaseConfig();
+    if (!config || !blob || supabaseUploaded.has(key)) return;
+    supabaseUploaded.add(key);
+    try {
+      await fetch(`${config.url.replace(/\/$/, '')}/storage/v1/object/flowboard-attachments/${encodeURIComponent(key)}`, {
+        method: 'POST',
+        headers: {
+          apikey: config.key,
+          Authorization: `Bearer ${config.key}`,
+          'Content-Type': blob.type || 'application/octet-stream',
+          'x-upsert': 'true',
+        },
+        body: blob,
+      });
+    } catch (err) {
+      supabaseUploaded.delete(key);
+    }
+  }
+
+  async function supabaseDownloadBlob(key) {
+    const url = supabaseBlobUrl(key);
+    if (!url) return null;
+    try {
+      const res = await fetch(url);
+      return res.ok ? await res.blob() : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
   function supabaseStart() {
     clearInterval(supabasePollTimer);
     if (!supabaseConfig()) return;
