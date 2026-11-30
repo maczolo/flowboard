@@ -13,6 +13,9 @@
   }
 
   function openCard(cardId) {
+    if (typeof window !== 'undefined' && window.parent && window.parent !== window && ui.embed) {
+      try { window.parent.postMessage({ type: 'flowboard:cardOpened', cardId }, '*'); } catch (err) { /* ignore */ }
+    }
     const board = activeBoard();
     if (!board) return;
     ui.modal = { boardId: board.id, cardId };

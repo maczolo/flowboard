@@ -1164,3 +1164,380 @@
       }
     );
   }
+
+  /* ------------------------------ board as code ------------------------------ */
+  function boardAsCode(board) {
+    return JSON.stringify({
+      title: board.title,
+      bg: board.bg,
+      bgImageKey: board.bgImageKey || null,
+      starred: !!board.starred,
+      labels: board.labels || [],
+      members: board.members || [],
+      fields: board.fields || [],
+      lists: (board.lists || []).map((list) => ({
+        title: list.title,
+        archived: !!list.archived,
+        wipLimit: list.wipLimit || 0,
+        cards: list.cards.map((card) => ({
+          title: card.title,
+          desc: card.desc || '',
+          type: card.type || '',
+          priority: card.priority || '',
+          due: card.due || null,
+          points: card.points || 0,
+          labels: card.labels || [],
+          members: card.members || [],
+          checklist: card.checklist || [],
+        })),
+      })),
+    }, null, 2);
+  }
+
+  function openBoardAsCodeDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return toast('Open a board first.');
+    openDialog(
+      `<h2>Board as code</h2>
+       <p>Edit the JSON below and apply to update this board. Unknown fields are ignored.</p>
+       <div class="field"><textarea data-bac-code rows="18" spellcheck="false">${esc(boardAsCode(board))}</textarea></div>
+       <p class="empty-note" data-bac-status>Valid JSON required.</p>
+       <div class="dialog-actions">
+         <button class="btn ghost sm" data-bac-copy>Copy</button>
+         <button class="btn primary" data-bac-apply>Apply</button>
+         <button class="btn ghost" data-close>Cancel</button>
+       </div>`,
+      {
+        onMount(dialog, close) {
+          const code = $('[data-bac-code]', dialog);
+          const status = $('[data-bac-status]', dialog);
+          $('[data-bac-copy]', dialog).addEventListener('click', async () => {
+            try { await navigator.clipboard.writeText(code.value); toast('Copied'); } catch (err) { toast('Copy failed'); }
+          });
+          $('[data-bac-apply]', dialog).addEventListener('click', () => {
+            let parsed;
+            try { parsed = JSON.parse(code.value); } catch (err) { status.textContent = 'Invalid JSON — check syntax.'; return; }
+            if (!parsed || !Array.isArray(parsed.lists)) { status.textContent = 'Missing lists array.'; return; }
+            board.title = parsed.title ?? board.title;
+            board.bg = parsed.bg ?? board.bg;
+            board.starred = !!parsed.starred;
+            board.labels = Array.isArray(parsed.labels) ? parsed.labels : board.labels;
+            board.members = Array.isArray(parsed.members) ? parsed.members : board.members;
+            board.fields = Array.isArray(parsed.fields) ? parsed.fields : board.fields;
+            board.lists = parsed.lists.map((list, index) => {
+              const existing = board.lists[index];
+              const cards = (list.cards || []).map((card, cardIndex) => {
+                const base = existing?.cards?.[cardIndex] || {};
+                return {
+                  ...base,
+                  title: card.title ?? base.title ?? 'Untitled',
+                  desc: card.desc ?? base.desc ?? '',
+                  type: card.type ?? base.type ?? '',
+                  priority: card.priority ?? base.priority ?? '',
+                  due: card.due ?? base.due ?? null,
+                  points: card.points ?? base.points ?? 0,
+                  labels: Array.isArray(card.labels) ? card.labels : base.labels || [],
+                  members: Array.isArray(card.members) ? card.members : base.members || [],
+                  checklist: Array.isArray(card.checklist) ? card.checklist : base.checklist || [],
+                  updatedAt: Date.now(),
+                };
+              });
+              return {
+                id: existing?.id || uid('list'),
+                title: list.title ?? existing?.title ?? 'List',
+                archived: !!list.archived,
+                wipLimit: Number(list.wipLimit) || 0,
+                cards,
+              };
+            });
+            save('Board updated from code');
+            render();
+            close();
+            toast('Board updated from code');
+          });
+        },
+      }
+    );
+  }
+
+
+  /* ------------------------------ auto-triage & self-healing ------------------------------ */
+  function triageCard(board, card) {
+    const text = `${card.title || ''} ${card.desc || ''}`.toLowerCase();
+    const rules = [
+      { keys: ['bug', 'error', 'crash', 'fix', 'broken'], type: 'bug', priority: 'high', labels: ['Bug'] },
+      { keys: ['feature', 'add', 'new', 'implement'], type: 'feature', priority: 'medium' },
+      { keys: ['urgent', 'asap', 'critical', 'blocker'], priority: 'urgent' },
+      { keys: ['design', 'ui', 'ux', 'style'], labels: ['Design'] },
+      { keys: ['docs', 'documentation', 'readme'], labels: ['Docs'] },
+    ];
+    const priorityRank = { low: 1, medium: 2, high: 3, urgent: 4 };
+    rules.forEach((rule) => {
+      if (!rule.keys.some((key) => text.includes(key))) return;
+      if (rule.type && !card.type) card.type = rule.type;
+      if (rule.priority && (!card.priority || priorityRank[rule.priority] > priorityRank[card.priority])) card.priority = rule.priority;
+      (rule.labels || []).forEach((name) => {
+        const label = (board.labels || []).find((item) => String(item.name || '').toLowerCase() === name.toLowerCase());
+        if (label && !(card.labels || []).includes(label.id)) {
+          card.labels = card.labels || [];
+          card.labels.push(label.id);
+        }
+      });
+    });
+  }
+
+  function selfHealBoard(board) {
+    const staleCutoff = Date.now() - 30 * DAY;
+    const archived = [];
+    board.lists.forEach((list) => {
+      list.cards.forEach((card) => {
+        if (card.archived) return;
+        const last = card.activity?.[0]?.ts || card.updatedAt || card.createdAt || 0;
+        if (last && last < staleCutoff) {
+          card.archived = true;
+          archived.push(card.title);
+          logCard(card, 'Self-heal archived this stale card', 'archive');
+        }
+      });
+    });
+    board.lists.forEach((list) => { list.cards = list.cards.filter((card) => !card.archived || true); });
+    return archived;
+  }
+
+  function openSelfHealDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return toast('Open a board first.');
+    const stale = board.lists.flatMap((list) => list.cards.filter((card) => {
+      if (card.archived) return false;
+      const last = card.activity?.[0]?.ts || card.updatedAt || card.createdAt || 0;
+      return last && last < Date.now() - 30 * DAY;
+    }));
+    openDialog(
+      `<h2>Self-heal board</h2>
+       <p>${stale.length} card${stale.length === 1 ? '' : 's'} have had no activity for 30 days.</p>
+       <div class="template-list">${stale.length ? stale.map((card) => `<div class="template-row">${icon('archive')}<span class="grow"><strong>${esc(card.title)}</strong><small>last touched ${timeAgo(card.activity?.[0]?.ts || card.updatedAt || card.createdAt)}</small></span></div>`).join('') : '<p class="empty-note">Nothing to clean up.</p>'}</div>
+       <div class="dialog-actions">
+         <button class="btn danger" data-self-heal ${stale.length ? '' : 'disabled'}>Archive stale cards</button>
+         <button class="btn primary" data-close>Done</button>
+       </div>`,
+      {
+        onMount(dialog, close) {
+          $('[data-self-heal]', dialog)?.addEventListener('click', () => {
+            const archived = selfHealBoard(board);
+            save(`Self-healed ${archived.length} cards`);
+            render();
+            close();
+            toast(`Archived ${archived.length} stale card${archived.length === 1 ? '' : 's'}`);
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ portfolio forecast ------------------------------ */
+  function portfolioThroughput(boards, weeks = 8) {
+    const now = todayStart();
+    const buckets = Array.from({ length: weeks }, () => 0);
+    boards.forEach((board) => {
+      doneCards(board).forEach((card) => {
+        const end = card.doneAt || card.updatedAt || now;
+        const ageWeeks = Math.floor((now - end) / (7 * DAY));
+        if (ageWeeks >= 0 && ageWeeks < weeks) buckets[ageWeeks] += Number(card.points) || 1;
+      });
+    });
+    return buckets.reverse();
+  }
+
+  function portfolioForecast(boards, runs = 1000) {
+    const buckets = portfolioThroughput(boards, 8).filter((value) => value > 0);
+    if (!buckets.length) return null;
+    const remaining = boards.reduce((sum, board) => sum + board.lists
+      .filter((list) => !/done|complete|published|shipped/i.test(list.title))
+      .flatMap((list) => list.cards.filter((card) => !card.archived))
+      .reduce((inner, card) => inner + (Number(card.points) || 1), 0), 0);
+    if (!remaining) return { remaining: 0, percentiles: { 50: 0, 85: 0, 95: 0 } };
+    const results = [];
+    for (let run = 0; run < runs; run++) {
+      let left = remaining;
+      let weeks = 0;
+      while (left > 0 && weeks < 52) {
+        const sample = buckets[Math.floor(Math.random() * buckets.length)];
+        left -= sample || 1;
+        weeks++;
+      }
+      results.push(weeks);
+    }
+    results.sort((a, b) => a - b);
+    const percentile = (p) => results[Math.min(results.length - 1, Math.floor((p / 100) * results.length))];
+    return { remaining, percentiles: { 50: percentile(50), 85: percentile(85), 95: percentile(95) } };
+  }
+
+  function openPortfolioForecastDialog() {
+    const boards = visibleBoards();
+    const forecast = portfolioForecast(boards);
+    const atRisk = boards.flatMap((board) => board.lists
+      .filter((list) => !/done|complete|published|shipped/i.test(list.title))
+      .flatMap((list) => list.cards.filter((card) => !card.archived).map((card) => ({ board, list, card, risk: cardRisk(board, card) }))))
+      .sort((a, b) => b.risk.score - a.risk.score)
+      .slice(0, 10);
+    openDialog(
+      `<h2>Portfolio forecast</h2>
+       <p>${boards.length} board${boards.length === 1 ? '' : 's'} · ${forecast ? forecast.remaining : 0} points remaining.</p>
+       <div class="popover-title" style="padding:8px 0 6px">Monte Carlo (1,000 runs)</div>
+       ${forecast ? (forecast.remaining === 0
+         ? '<p class="empty-note">All work is done.</p>'
+         : `<p class="empty-note">50% by ${forecast.percentiles[50]} week${forecast.percentiles[50] === 1 ? '' : 's'}, 85% by ${forecast.percentiles[85]}, 95% by ${forecast.percentiles[95]}.</p>`) : '<p class="empty-note">Need completed cards with points to forecast.</p>'}
+       <div class="popover-title" style="padding:12px 0 6px">Top risks across boards</div>
+       <div class="template-list">
+         ${atRisk.length ? atRisk.map((entry) => `<div class="template-row"><span class="badge due-overdue">${entry.risk.score}</span><span class="grow"><strong>${esc(entry.card.title)}</strong><small>${esc(entry.board.title)} · ${esc(entry.list.title)} · ${entry.risk.reasons.join(', ') || 'low risk'}</small></span><button class="btn sm" data-pf-open="${entry.card.id}" data-pf-board="${entry.board.id}">Open</button></div>`).join('') : '<p class="empty-note">No open risks.</p>'}
+       </div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog, close) {
+          $$('[data-pf-open]', dialog).forEach((btn) => btn.addEventListener('click', () => {
+            const board = state.boards.find((item) => item.id === btn.dataset.pfBoard);
+            if (board) { ui.view = 'board'; ui.boardId = board.id; ui.q = ''; resetFilters(); render(); }
+            close();
+            setTimeout(() => openCard(btn.dataset.pfOpen), 50);
+          }));
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ auto-sprint planning ------------------------------ */
+  function proposeSprintScope(board, capacity = 20) {
+    const open = board.lists
+      .filter((list) => !/done|complete|published|shipped/i.test(list.title))
+      .flatMap((list) => list.cards.filter((card) => !card.archived && !card.sprintId))
+      .map((card) => ({ card, risk: cardRisk(board, card) }))
+      .sort((a, b) => b.risk.score - a.risk.score || (b.card.priority === 'urgent') - (a.card.priority === 'urgent'));
+    const chosen = [];
+    let total = 0;
+    open.forEach((entry) => {
+      const points = Number(entry.card.points) || 1;
+      if (total + points <= capacity) {
+        chosen.push(entry);
+        total += points;
+      }
+    });
+    return { chosen, total, capacity };
+  }
+
+  function openAutoSprintDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return toast('Open a board first.');
+    const { chosen, total, capacity } = proposeSprintScope(board, 20);
+    openDialog(
+      `<h2>Auto-plan sprint</h2>
+       <p>Proposed scope: ${chosen.length} card${chosen.length === 1 ? '' : 's'} · ${total}/${capacity} points. Sorted by risk and priority.</p>
+       <div class="template-list">
+         ${chosen.length ? chosen.map((entry) => `<div class="template-row">${icon('check-square')}<span class="grow"><strong>${esc(entry.card.title)}</strong><small>${entry.card.points || 1}pt · risk ${entry.risk.score}${entry.card.priority ? ` · ${esc(entry.card.priority)}` : ''}</small></span></div>`).join('') : '<p class="empty-note">No open cards available.</p>'}
+       </div>
+       <div class="field"><label for="autoSprintTitle">Sprint title</label><input id="autoSprintTitle" value="Auto sprint" maxlength="50" /></div>
+       <div class="dialog-actions">
+         <button class="btn primary" data-auto-sprint-create ${chosen.length ? '' : 'disabled'}>Create sprint</button>
+         <button class="btn ghost" data-close>Cancel</button>
+       </div>`,
+      {
+        onMount(dialog, close) {
+          $('[data-auto-sprint-create]', dialog)?.addEventListener('click', () => {
+            const title = $('[data-autoSprintTitle]', dialog).value.trim() || 'Auto sprint';
+            const sprint = { id: uid('sprint'), title, start: Date.now(), end: Date.now() + 14 * DAY, goal: 'Auto-planned scope', active: true };
+            board.sprints = board.sprints || [];
+            board.sprints.forEach((item) => (item.active = false));
+            board.sprints.push(sprint);
+            chosen.forEach((entry) => (entry.card.sprintId = sprint.id));
+            save(`Created ${title} with ${chosen.length} cards`);
+            render();
+            close();
+            toast(`Created ${title}`);
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ immutable audit chain ------------------------------ */
+  function verifyAuditChain(board) {
+    if (!board?.auditChain?.length) return { ok: true, checked: 0 };
+    let prev = 'GENESIS';
+    let checked = 0;
+    for (const entry of board.auditChain) {
+      if (entry.prevHash !== prev) return { ok: false, checked, brokenAt: entry.ts };
+      const expected = auditHash ? auditHash(`${entry.prevHash}|${entry.ts}|${entry.action}|${entry.detail}`) : entry.hash;
+      if (expected !== entry.hash) return { ok: false, checked, brokenAt: entry.ts };
+      prev = entry.hash;
+      checked++;
+    }
+    return { ok: true, checked };
+  }
+
+  function openAuditChainDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return toast('Open a board first.');
+    const result = verifyAuditChain(board);
+    const entries = (board.auditChain || []).slice(-40).reverse();
+    openDialog(
+      `<h2>Immutable audit chain</h2>
+       <p>${board.auditChain?.length || 0} entries · ${result.ok ? 'chain intact' : 'chain broken'}.</p>
+       <div class="template-list">
+         ${entries.length ? entries.map((entry) => `<div class="template-row">${icon(entry.action || 'activity')}<span class="grow"><strong>${esc(entry.detail)}</strong><small>${timeAgo(entry.ts)} · ${esc(entry.hash)}</small></span></div>`).join('') : '<p class="empty-note">No audit entries yet.</p>'}
+       </div>
+       <div class="dialog-actions">
+         <button class="btn ghost sm" data-verify-audit>Verify chain</button>
+         <button class="btn primary" data-close>Done</button>
+       </div>`,
+      {
+        onMount(dialog) {
+          $('[data-verify-audit]', dialog)?.addEventListener('click', () => {
+            const next = verifyAuditChain(board);
+            toast(next.ok ? `Chain intact · ${next.checked} entries` : 'Chain broken — tampering detected');
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ offline AI standup ------------------------------ */
+  function boardStandup(board) {
+    const openCards = board.lists.flatMap((list) => list.cards.filter((card) => !card.archived && !/done|complete|published|shipped/i.test(list.title)));
+    const doneCardsList = board.lists.filter((list) => /done|complete|published|shipped/i.test(list.title)).flatMap((list) => list.cards.filter((card) => !card.archived));
+    const overdue = openCards.filter((card) => card.due && dueState(card) === 'overdue');
+    const blocked = openCards.filter((card) => isCardBlocked(board, card).length);
+    const urgent = openCards.filter((card) => card.priority === 'urgent' || card.priority === 'high');
+    const unassigned = openCards.filter((card) => !(card.members || []).length && !card.assignee);
+    const top = [...openCards].sort((a, b) => cardRisk(board, b).score - cardRisk(board, a).score).slice(0, 5);
+    const lines = [];
+    lines.push(`Standup for ${board.title}: ${openCards.length} open, ${doneCardsList.length} done.`);
+    if (overdue.length) lines.push(`Overdue: ${overdue.length} (${overdue.map((card) => card.title).slice(0, 3).join(', ')}).`);
+    if (blocked.length) lines.push(`Blocked: ${blocked.length}.`);
+    if (urgent.length) lines.push(`High/urgent priority: ${urgent.length}.`);
+    if (unassigned.length) lines.push(`Unassigned: ${unassigned.length}.`);
+    lines.push('Top focus:');
+    top.forEach((card, index) => lines.push(`${index + 1}. ${card.title} (risk ${cardRisk(board, card).score})`));
+    if (!top.length) lines.push('No open work — great job!');
+    return lines.join('\n');
+  }
+
+  function openStandupDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return toast('Open a board first.');
+    const text = boardStandup(board);
+    openDialog(
+      `<h2>AI standup (offline)</h2>
+       <p>Generated locally from board activity — no network needed.</p>
+       <div class="field"><textarea data-standup readonly rows="14">${esc(text)}</textarea></div>
+       <div class="dialog-actions">
+         <button class="btn ghost sm" data-copy-standup>Copy</button>
+         <button class="btn primary" data-close>Done</button>
+       </div>`,
+      {
+        onMount(dialog) {
+          $('[data-copy-standup]', dialog)?.addEventListener('click', async () => {
+            try { await navigator.clipboard.writeText($('[data-standup]', dialog).value); toast('Copied'); } catch (err) { toast('Copy failed'); }
+          });
+        },
+      }
+    );
+  }

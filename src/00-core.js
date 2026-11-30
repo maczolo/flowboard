@@ -272,6 +272,13 @@
     return plugins;
   }
 
+  if (typeof window !== 'undefined') {
+    window.Flowboard = window.Flowboard || {};
+    window.Flowboard.version = '2.0';
+    window.Flowboard.registerPlugin = registerPlugin;
+    window.Flowboard.getPlugins = getPlugins;
+  }
+
   /* ------------------------------ CRDT text ------------------------------ */
   const crdtDocs = new Map();
 
@@ -908,6 +915,7 @@
       b.slaRules ||= [];
       b.incident ||= { active: false, severity: 'SEV-3', timeline: [] };
       b.embeds ||= [];
+      b.auditChain ||= [];
       b.externalCalendars ||= [];
       b.calendarPushUrl ||= '';
       b.calendarPushToken ||= '';
@@ -930,6 +938,8 @@
           c.stickers ||= [];
           c.start ||= null;
           c.geo ||= null;
+          c.x = (typeof c.x === 'number') ? c.x : null;
+          c.y = (typeof c.y === 'number') ? c.y : null;
           c.type ||= '';
           c.priority ||= '';
           c.doneAt ||= null;
@@ -974,6 +984,7 @@
         lb.checklistTemplates = rb.checklistTemplates || lb.checklistTemplates;
         lb.bgImageKey = rb.bgImageKey ?? lb.bgImageKey;
         lb.rules = rb.rules || lb.rules;
+        lb.auditChain = rb.auditChain || lb.auditChain;
         lb.externalCalendars = rb.externalCalendars || lb.externalCalendars;
         lb.calendarPushUrl = rb.calendarPushUrl ?? lb.calendarPushUrl;
         lb.calendarPushToken = rb.calendarPushToken ?? lb.calendarPushToken;
@@ -1037,11 +1048,14 @@
     workShowDone: false,
     calendarMonth: null,
     swimlane: null,
+    canvasPan: { x: 0, y: 0 },
+    canvasZoom: 1,
     descPreview: false,
     expandedLists: new Set(),
     listPages: {},
     presentation: false,
     online: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
+    embed: typeof location !== 'undefined' ? new URLSearchParams(location.search).has('embed') : false,
     publicShare: false,
     flags: {},
     pendingSync: false,
@@ -1232,10 +1246,26 @@
     return null;
   }
 
+  function auditHash(text) {
+    let hash = 2166136261;
+    for (let i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return (hash >>> 0).toString(16).padStart(8, '0');
+  }
+
   function logActivity(board, text, iconName = 'activity', target = '') {
     if (!board) return;
-    board.activity.unshift({ id: uid('a'), ts: Date.now(), icon: iconName, text, target });
+    const ts = Date.now();
+    board.activity.unshift({ id: uid('a'), ts, icon: iconName, text, target });
     if (board.activity.length > 120) board.activity.length = 120;
+    if (!Array.isArray(board.auditChain)) board.auditChain = [];
+    const prev = board.auditChain.length ? board.auditChain[board.auditChain.length - 1].hash : 'GENESIS';
+    const entry = { ts, action: iconName, detail: text, prevHash: prev };
+    entry.hash = auditHash(`${prev}|${ts}|${iconName}|${text}`);
+    board.auditChain.push(entry);
+    if (board.auditChain.length > 500) board.auditChain = board.auditChain.slice(-500);
     if (typeof supabaseAudit === 'function') supabaseAudit(iconName, text, board.id);
   }
 

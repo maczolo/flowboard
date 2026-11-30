@@ -220,7 +220,7 @@
     'clear-search', 'toggle-filters', 'remove-filter', 'clear-filters',
     'shortcuts', 'connect-server', 'disconnect-server', 'set-view', 'work-toggle-completed',
     'cal-prev', 'cal-next', 'cal-today', 'analytics', 'export-all',
-    'focus-checklist', 'install-app', 'open-dependencies', 'open-flow', 'open-conflicts', 'open-forecast',
+    'focus-checklist', 'install-app', 'open-dependencies', 'open-flow', 'open-conflicts', 'open-forecast', 'canvas-zoom-in', 'canvas-zoom-out', 'canvas-reset',
     'cloud-templates', 'cloud-audit', 'supabase-auth', 'supabase-sync-now',
   ]);
 
@@ -319,7 +319,7 @@
       }
 
       case 'set-view':
-        ui.viewMode = ['calendar', 'table', 'timeline', 'map', 'photos', 'tv'].includes(el.dataset.mode) ? el.dataset.mode : 'board';
+        ui.viewMode = ['calendar', 'table', 'timeline', 'map', 'photos', 'tv', 'canvas'].includes(el.dataset.mode) ? el.dataset.mode : 'board';
         render();
         return true;
 
@@ -329,6 +329,26 @@
 
       case 'analytics':
         openAnalyticsDialog();
+        return true;
+
+      case 'canvas-zoom-in':
+        ui.canvasZoom = Math.min(2, (ui.canvasZoom || 1) + 0.1);
+        render();
+        return true;
+
+      case 'canvas-zoom-out':
+        ui.canvasZoom = Math.max(0.4, (ui.canvasZoom || 1) - 0.1);
+        render();
+        return true;
+
+      case 'canvas-reset':
+        ui.canvasPan = { x: 0, y: 0 };
+        ui.canvasZoom = 1;
+        render();
+        return true;
+
+      case 'portfolio-forecast':
+        openPortfolioForecastDialog();
         return true;
 
       case 'risk-radar':

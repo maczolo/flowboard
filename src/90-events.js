@@ -483,3 +483,88 @@
   } catch (err) {
     /* ignore saved connection errors */
   }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('message', (event) => {
+      const data = event.data || {};
+      if (data.type === 'flowboard:openCard' && data.cardId) {
+        const found = findCardById(state, data.cardId);
+        if (found) openCard(data.cardId);
+      }
+      if (data.type === 'flowboard:goHome') {
+        handleAction('go-home', document.body);
+      }
+    });
+  }
+
+  function setupCanvasInteractions() {
+    const viewport = document.getElementById('canvas-viewport');
+    const layer = document.getElementById('canvas-layer');
+    if (!viewport || !layer) return;
+    let panning = false;
+    let panStart = null;
+    let nodeDrag = null;
+    viewport.onpointerdown = (e) => {
+      if (e.target.classList && e.target.classList.contains('canvas-node')) return;
+      panning = true;
+      panStart = { x: e.clientX - (ui.canvasPan?.x || 0), y: e.clientY - (ui.canvasPan?.y || 0) };
+      try { viewport.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    };
+    viewport.onpointermove = (e) => {
+      if (panning && panStart) {
+        ui.canvasPan = { x: e.clientX - panStart.x, y: e.clientY - panStart.y };
+        layer.style.transform = `translate(${ui.canvasPan.x}px, ${ui.canvasPan.y}px) scale(${ui.canvasZoom || 1})`;
+      }
+      if (nodeDrag) {
+        const rect = viewport.getBoundingClientRect();
+        const x = (e.clientX - rect.left - (ui.canvasPan?.x || 0)) / (ui.canvasZoom || 1) - nodeDrag.offsetX;
+        const y = (e.clientY - rect.top - (ui.canvasPan?.y || 0)) / (ui.canvasZoom || 1) - nodeDrag.offsetY;
+        nodeDrag.el.style.left = `${x}px`;
+        nodeDrag.el.style.top = `${y}px`;
+        nodeDrag.x = x;
+        nodeDrag.y = y;
+      }
+    };
+    const finish = (e) => {
+      if (panning) {
+        panning = false;
+        panStart = null;
+        try { viewport.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      }
+      if (nodeDrag) {
+        const board = activeBoard();
+        const card = board?.lists.flatMap((list) => list.cards).find((c) => c.id === nodeDrag.id);
+        if (card) {
+          card.x = Math.round(nodeDrag.x);
+          card.y = Math.round(nodeDrag.y);
+          save();
+        }
+        nodeDrag = null;
+      }
+    };
+    viewport.onpointerup = finish;
+    viewport.onpointercancel = finish;
+    layer.querySelectorAll('.canvas-node').forEach((node) => {
+      node.onpointerdown = (e) => {
+        e.stopPropagation();
+        const rect = node.getBoundingClientRect();
+        const vrect = viewport.getBoundingClientRect();
+        const x = (rect.left - vrect.left - (ui.canvasPan?.x || 0)) / (ui.canvasZoom || 1);
+        const y = (rect.top - vrect.top - (ui.canvasPan?.y || 0)) / (ui.canvasZoom || 1);
+        nodeDrag = {
+          el: node,
+          id: node.dataset.cardId,
+          offsetX: x - parseFloat(node.style.left || 0),
+          offsetY: y - parseFloat(node.style.top || 0),
+        };
+        try { node.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      };
+      node.onclick = () => openCard(node.dataset.cardId);
+    });
+    viewport.onwheel = (e) => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.1 : -0.1;
+      ui.canvasZoom = Math.min(2, Math.max(0.4, (ui.canvasZoom || 1) + delta));
+      layer.style.transform = `translate(${ui.canvasPan?.x || 0}px, ${ui.canvasPan?.y || 0}px) scale(${ui.canvasZoom})`;
+    };
+  }

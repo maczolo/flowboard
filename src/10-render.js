@@ -309,7 +309,7 @@
             <h1>Portfolio</h1>
             <p class="work-sub">Progress across ${summary.boards} board${summary.boards === 1 ? '' : 's'} in this workspace.</p>
           </div>
-          <div class="work-actions"><button class="btn ghost sm" data-action="go-home">${icon('board')} All boards</button></div>
+          <div class="work-actions"><button class="btn ghost sm" data-action="portfolio-forecast">${icon('bar-chart')} Forecast</button><button class="btn ghost sm" data-action="go-home">${icon('board')} All boards</button></div>
         </div>
         <section class="portfolio-stats" aria-label="Portfolio summary">
           ${stat('board', summary.boards, 'boards')}
@@ -558,6 +558,34 @@
     </div>`;
   }
 
+  function renderCanvas(board) {
+    const cards = board.lists.flatMap((list) => list.cards.filter((card) => !card.archived).map((card) => ({ card, list })));
+    let auto = 0;
+    cards.forEach((entry) => {
+      if (typeof entry.card.x !== 'number' || typeof entry.card.y !== 'number') {
+        entry.card.x = 40 + (auto % 4) * 260;
+        entry.card.y = 40 + Math.floor(auto / 4) * 150;
+        auto++;
+      }
+    });
+    const nodes = cards.map((entry) => `<div class="canvas-node" data-card-id="${entry.card.id}" style="left:${entry.card.x}px;top:${entry.card.y}px">
+      <strong>${esc(entry.card.title)}</strong>
+      <small>${esc(entry.list.title)}</small>
+    </div>`).join('');
+    return `<main class="canvas-view">
+      <div class="canvas-viewport" id="canvas-viewport">
+        <div class="canvas-layer" id="canvas-layer" style="transform: translate(${ui.canvasPan.x}px, ${ui.canvasPan.y}px) scale(${ui.canvasZoom})">
+          ${nodes}
+        </div>
+      </div>
+      <div class="canvas-controls">
+        <button class="btn glass sm" data-action="canvas-zoom-in">+</button>
+        <button class="btn glass sm" data-action="canvas-zoom-out">−</button>
+        <button class="btn glass sm" data-action="canvas-reset">Reset</button>
+      </div>
+    </main>`;
+  }
+
   function renderMap(board) {
     const located = visibleLists(board)
       .flatMap((list) => visibleCards(list).filter((card) => cardMatches(board, card)).map((card) => ({ card, list })))
@@ -629,6 +657,7 @@
               <button class="btn glass sm ${ui.viewMode === 'timeline' ? 'active' : ''}" data-action="set-view" data-mode="timeline">${icon('activity')}<span class="label">Timeline</span></button>
               <button class="btn glass sm ${ui.viewMode === 'map' ? 'active' : ''}" data-action="set-view" data-mode="map">${icon('map')}<span class="label">Map</span></button>
               <button class="btn glass sm ${ui.viewMode === 'photos' ? 'active' : ''}" data-action="set-view" data-mode="photos">${icon('camera')}<span class="label">Photos</span></button>
+              <button class="btn glass sm ${ui.viewMode === 'canvas' ? 'active' : ''}" data-action="set-view" data-mode="canvas">${icon('grid')}<span class="label">Canvas</span></button>
               <button class="btn glass sm ${ui.viewMode === 'tv' ? 'active' : ''}" data-action="set-view" data-mode="tv">${icon('image')}<span class="label">TV</span></button>
             </div>
             <div class="board-members" data-action="open-members" role="button" tabindex="0" title="Board members">${shownMembers}${extra}</div>
@@ -655,6 +684,8 @@
                     ? renderMap(board)
                     : ui.viewMode === 'photos'
                       ? renderPhotos(board)
+                      : ui.viewMode === 'canvas'
+                        ? renderCanvas(board)
                       : ui.viewMode === 'tv'
                         ? renderTv(board)
                 : ui.swimlane
@@ -676,6 +707,7 @@
     if (ui.view === 'board' && !activeBoard()) ui.view = 'home';
 
     document.documentElement.dataset.theme = ui.theme;
+    document.body.classList.toggle('embed-mode', !!ui.embed);
     document.documentElement.classList.toggle('high-contrast', !!ui.highContrast);
     document.body.classList.toggle('presentation', ui.presentation && ui.view === 'board');
     const viewHtml = ui.view === 'board' ? renderBoard() : ui.view === 'work' ? renderWork() : ui.view === 'portfolio' ? renderPortfolio() : renderHome();
@@ -701,4 +733,5 @@
     renderDock();
     applyI18n();
     if (typeof setupListAutoload === 'function') setupListAutoload();
+    if (typeof setupCanvasInteractions === 'function') setupCanvasInteractions();
   }

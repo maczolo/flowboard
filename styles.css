@@ -2141,3 +2141,18 @@ html.high-contrast :focus-visible {
   outline-offset: 2px;
 }
 html.high-contrast .badge { border: 1px solid var(--border-strong); }
+
+/* ------------------------------ embedded mode ------------------------------ */
+body.embed-mode .topbar { display: none !important; }
+body.embed-mode .home-hero-actions { display: none !important; }
+
+/* ------------------------------ spatial canvas view ------------------------------ */
+.canvas-view { position: relative; height: calc(100vh - 120px); overflow: hidden; }
+.canvas-viewport { width: 100%; height: 100%; cursor: grab; background: radial-gradient(circle at 1px 1px, var(--border) 1px, transparent 0) 0 0 / 24px 24px; }
+.canvas-viewport:active { cursor: grabbing; }
+.canvas-layer { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.canvas-node { position: absolute; width: 220px; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--card-bg); box-shadow: var(--card-shadow); cursor: grab; user-select: none; }
+.canvas-node:active { cursor: grabbing; }
+.canvas-node strong { display: block; font-size: 13px; margin-bottom: 4px; }
+.canvas-node small { color: var(--muted); font-size: 11px; }
+.canvas-controls { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
