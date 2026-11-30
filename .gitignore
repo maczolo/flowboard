@@ -13,3 +13,4 @@ server-events.log
 server-blobs/
 backups/
 .vercel
+supabase/.temp/
