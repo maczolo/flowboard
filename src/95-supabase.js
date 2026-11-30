@@ -38,6 +38,23 @@
     } catch (err) {
       supabaseConfigCache = null;
     }
+    if (!supabaseConfigCache && typeof window !== 'undefined' && window.FLOWBOARD_SUPABASE) {
+      const injected = window.FLOWBOARD_SUPABASE;
+      if (injected?.url && injected?.key) {
+        supabaseConfigCache = {
+          url: String(injected.url).trim().replace(/\/$/, ''),
+          key: String(injected.key).trim(),
+          mode: 'shared',
+          realtime: true,
+          supportsOwner: true,
+        };
+        try {
+          localStorage.setItem(SUPABASE_CONFIG_KEY, JSON.stringify(supabaseConfigCache));
+        } catch (err) {
+          /* storage optional */
+        }
+      }
+    }
     return supabaseConfigCache;
   }
 

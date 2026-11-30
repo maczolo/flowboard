@@ -12,3 +12,4 @@ server-audit.log
 server-events.log
 server-blobs/
 backups/
+.vercel

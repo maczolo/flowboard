@@ -58,4 +58,15 @@ fs.writeFileSync(
   ].join('\n')
 );
 
-console.log(`Built static site in dist/ (${files.length} files)`);
+// Optional Supabase auto-connect config. Keys are public (anon) by design; RLS
+// still governs access. Set SUPABASE_URL and SUPABASE_KEY at build time.
+const supabaseUrl = String(process.env.SUPABASE_URL || '').trim().replace(/\/$/, '');
+const supabaseKey = String(process.env.SUPABASE_KEY || '').trim();
+fs.writeFileSync(
+  path.join(out, 'supabase-config.js'),
+  supabaseUrl && supabaseKey
+    ? `window.FLOWBOARD_SUPABASE = ${JSON.stringify({ url: supabaseUrl, key: supabaseKey })};\n`
+    : 'window.FLOWBOARD_SUPABASE = null;\n'
+);
+
+console.log(`Built static site in dist/ (${files.length + 1} files)`);
