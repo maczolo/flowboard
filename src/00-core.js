@@ -1029,6 +1029,7 @@
     q: '',
     filters: { labels: [], members: [], due: '', priority: '', type: '', fields: {} },
     theme: 'light',
+    highContrast: (function () { try { return localStorage.getItem('flowboard.highContrast') === '1'; } catch (err) { return false; } })(),
     modal: null,
     selection: new Set(),
     pendingTemplate: null,

@@ -33,6 +33,7 @@
           ${deferredInstallPrompt ? `<button class="icon-btn" data-action="install-app" title="Install app" aria-label="Install app">${icon('download')}</button>` : ''}
           <button class="icon-btn" data-action="shortcuts" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">${icon('help')}</button>
           <button class="icon-btn" data-action="toggle-theme" title="Toggle theme" aria-label="Toggle theme">${ui.theme === 'light' ? icon('moon') : icon('sun')}</button>
+          <button class="icon-btn" data-action="toggle-contrast" title="Toggle high contrast" aria-label="Toggle high contrast" aria-pressed="${!!ui.highContrast}">${icon('shield')}</button>
           <button class="icon-btn notif" data-action="toggle-notifs" title="Notifications" aria-label="Notifications${unread ? `, ${unread} unread` : ''}">${icon('bell')}${unread ? `<span class="notif-dot">${unread > 9 ? '9+' : unread}</span>` : ''}</button>
           <button class="avatar-btn" data-action="open-members" title="Members" aria-label="Members"><span aria-hidden="true">Y</span></button>
         </div>
@@ -675,6 +676,7 @@
     if (ui.view === 'board' && !activeBoard()) ui.view = 'home';
 
     document.documentElement.dataset.theme = ui.theme;
+    document.documentElement.classList.toggle('high-contrast', !!ui.highContrast);
     document.body.classList.toggle('presentation', ui.presentation && ui.view === 'board');
     const viewHtml = ui.view === 'board' ? renderBoard() : ui.view === 'work' ? renderWork() : ui.view === 'portfolio' ? renderPortfolio() : renderHome();
     $('#app').innerHTML = renderTopbar() + viewHtml;

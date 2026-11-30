@@ -601,6 +601,16 @@
         render();
         return true;
 
+      case 'toggle-contrast':
+        ui.highContrast = !ui.highContrast;
+        try {
+          localStorage.setItem('flowboard.highContrast', ui.highContrast ? '1' : '0');
+        } catch (err) {
+          /* ignore */
+        }
+        render();
+        return true;
+
       case 'toggle-notifs':
         toggleNotifications();
         return true;

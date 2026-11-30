@@ -995,6 +995,8 @@
        <div class="popover-title" style="padding:8px 0 6px">Cycle time</div>
        <p class="empty-note">Average ${average.toFixed(1)} days · median ${median.toFixed(1)} days · ${cycles.length} sample${cycles.length === 1 ? '' : 's'}.</p>
        ${cycleHistogram}
+       <div class="popover-title" style="padding:12px 0 6px">Lead-time control chart</div>
+       ${leadTimeControlChart(board)}
        <div class="popover-title" style="padding:12px 0 6px">Monte Carlo forecast (1,000 runs)</div>
        ${forecast ? (forecast.remaining === 0
          ? '<p class="empty-note">No open work — you’re done!</p>'
@@ -1006,4 +1008,36 @@
        <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
       { className: 'analytics-dialog' }
     );
+  }
+
+  /* ------------------------------ lead-time control chart ------------------------------ */
+  function leadTimeControlChart(board) {
+    const cycles = doneCards(board).map(cycleDays).filter((value) => value > 0);
+    if (cycles.length < 3) return '';
+    const mean = cycles.reduce((sum, value) => sum + value, 0) / cycles.length;
+    const variance = cycles.reduce((sum, value) => sum + (value - mean) ** 2, 0) / cycles.length;
+    const std = Math.sqrt(variance) || 1;
+    const ucl = mean + 2 * std;
+    const lcl = Math.max(0, mean - 2 * std);
+    const width = 520;
+    const height = 180;
+    const pad = { left: 36, right: 12, top: 12, bottom: 24 };
+    const plotW = width - pad.left - pad.right;
+    const plotH = height - pad.top - pad.bottom;
+    const max = Math.max(ucl, ...cycles) * 1.1;
+    const x = (index) => pad.left + (index / Math.max(1, cycles.length - 1)) * plotW;
+    const y = (value) => pad.top + plotH - (value / max) * plotH;
+    const dots = cycles.map((value, index) => `<circle cx="${x(index).toFixed(1)}" cy="${y(value).toFixed(1)}" r="3.5" fill="var(--accent)" opacity="0.85" />`).join('');
+    const line = (value, color, dash = '') => `<line x1="${pad.left}" y1="${y(value).toFixed(1)}" x2="${width - pad.right}" y2="${y(value).toFixed(1)}" stroke="${color}" stroke-width="1.5" stroke-dasharray="${dash}" />`;
+    const labels = `<text x="${pad.left - 6}" y="${y(mean) + 4}" text-anchor="end" font-size="10" fill="var(--muted)">${mean.toFixed(1)}</text>
+      <text x="${width - pad.right + 4}" y="${y(ucl) + 4}" font-size="9" fill="var(--muted)">UCL</text>
+      <text x="${width - pad.right + 4}" y="${y(lcl) + 4}" font-size="9" fill="var(--muted)">LCL</text>`;
+    return `<div class="chart-wrap"><div class="chart-legend"><span class="chart-legend-item"><i style="background:var(--accent)"></i>Cycle time</span><span class="chart-legend-item"><i style="background:#94a3b8"></i>Mean / ±2σ</span></div>
+      <svg class="flow-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Lead time control chart">
+        ${line(mean, '#94a3b8')}
+        ${line(ucl, '#ef4444', '4 3')}
+        ${line(lcl, '#ef4444', '4 3')}
+        ${dots}
+        ${labels}
+      </svg></div>`;
   }

@@ -2099,3 +2099,45 @@ body.sr-mode .card { border: 1px solid var(--border-strong); }
   .heat-cell { width: 9px; height: 9px; }
   .dep-canvas { max-height: 50vh; }
 }
+
+/* ------------------------------ high contrast mode ------------------------------ */
+html.high-contrast {
+  --border: rgba(0, 0, 0, 0.35);
+  --border-strong: rgba(0, 0, 0, 0.6);
+  --muted: #1f2937;
+  --faint: #374151;
+  --surface-2: #f3f4f6;
+  --surface-3: #e5e7eb;
+  --card-bg: #ffffff;
+  --card-shadow: 0 1px 0 rgba(0, 0, 0, 0.15);
+}
+html.high-contrast [data-theme="dark"] {
+  --border: rgba(255, 255, 255, 0.35);
+  --border-strong: rgba(255, 255, 255, 0.65);
+  --muted: #e5e7eb;
+  --faint: #d1d5db;
+  --surface-2: #1f2937;
+  --surface-3: #374151;
+  --card-bg: #111827;
+  --card-shadow: 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+html.high-contrast .glass,
+html.high-contrast .btn.glass {
+  background: var(--surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid var(--border-strong);
+}
+html.high-contrast .card,
+html.high-contrast .list,
+html.high-contrast .home-widget,
+html.high-contrast .modal,
+html.high-contrast .dialog {
+  border: 2px solid var(--border-strong);
+  box-shadow: none;
+}
+html.high-contrast :focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+html.high-contrast .badge { border: 1px solid var(--border-strong); }
