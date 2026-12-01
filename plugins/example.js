@@ -2,7 +2,7 @@
    Plugins can add board-menu items and command-palette commands. */
 'use strict';
 
-  registerPlugin({
+  (window.Flowboard || {}).registerPlugin?.({
     id: 'example-plugin',
     name: 'Example plugin',
     description: 'Adds a board menu item that counts cards.',

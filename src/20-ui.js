@@ -125,10 +125,19 @@
       })
       .join('');
     $$('.card.remote-viewing').forEach((el) => el.classList.remove('remote-viewing'));
+    $$('.remote-viewing-label').forEach((el) => el.remove());
     cursors.forEach(([, c]) => {
       if (!c.cardId) return;
       const card = $(`.card[data-card-id="${CSS.escape(c.cardId)}"]`);
-      if (card) card.classList.add('remote-viewing');
+      if (!card) return;
+      card.classList.add('remote-viewing');
+      const rect = card.getBoundingClientRect();
+      const label = document.createElement('div');
+      label.className = 'remote-viewing-label';
+      label.textContent = c.name;
+      label.style.left = `${rect.left}px`;
+      label.style.top = `${rect.top - 18}px`;
+      layer.appendChild(label);
     });
   }
 

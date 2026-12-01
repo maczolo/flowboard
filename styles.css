@@ -2156,3 +2156,17 @@ body.embed-mode .home-hero-actions { display: none !important; }
 .canvas-node strong { display: block; font-size: 13px; margin-bottom: 4px; }
 .canvas-node small { color: var(--muted); font-size: 11px; }
 .canvas-controls { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
+
+/* ------------------------------ ambient presence ------------------------------ */
+.remote-viewing-label {
+  position: fixed;
+  z-index: 120;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  pointer-events: none;
+  white-space: nowrap;
+}

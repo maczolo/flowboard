@@ -1541,3 +1541,167 @@
       }
     );
   }
+
+  /* ------------------------------ encrypted backups (E2E) ------------------------------ */
+  async function deriveKey(passphrase, salt) {
+    const encoder = new TextEncoder();
+    const baseKey = await crypto.subtle.importKey('raw', encoder.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' },
+      baseKey,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+  }
+
+  async function encryptBackup(text, passphrase) {
+    const encoder = new TextEncoder();
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveKey(passphrase, salt);
+    const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoder.encode(text));
+    const bundle = {
+      v: 1,
+      salt: Array.from(salt),
+      iv: Array.from(iv),
+      data: Array.from(new Uint8Array(ciphertext)),
+    };
+    return JSON.stringify(bundle);
+  }
+
+  async function decryptBackup(bundleText, passphrase) {
+    const bundle = JSON.parse(bundleText);
+    const salt = new Uint8Array(bundle.salt);
+    const iv = new Uint8Array(bundle.iv);
+    const data = new Uint8Array(bundle.data);
+    const key = await deriveKey(passphrase, salt);
+    const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, data);
+    return new TextDecoder().decode(plaintext);
+  }
+
+  function openEncryptedBackupDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    openDialog(
+      `<h2>Encrypted backup</h2>
+       <p>Export this board (or all boards) as an AES-GCM encrypted file. The passphrase never leaves your browser.</p>
+       <div class="field"><label for="encPass">Passphrase</label><input id="encPass" type="password" data-enc-pass placeholder="Strong passphrase" /></div>
+       <div class="field"><label for="encScope">Scope</label><select id="encScope" data-enc-scope><option value="board">This board</option><option value="all">All boards</option></select></div>
+       <div class="dialog-actions" style="justify-content:flex-start">
+         <button class="btn primary sm" data-enc-export>Export encrypted</button>
+       </div>
+       <div class="popover-title" style="padding:12px 0 6px">Import</div>
+       <div class="field"><label for="encFile">Encrypted file</label><input id="encFile" type="file" accept=".enc,.json" data-enc-file /></div>
+       <div class="field"><label for="encPassImport">Passphrase</label><input id="encPassImport" type="password" data-enc-pass-import placeholder="Passphrase used to encrypt" /></div>
+       <div class="dialog-actions" style="justify-content:flex-start">
+         <button class="btn ghost sm" data-enc-import>Import & replace</button>
+       </div>
+       <p class="empty-note" data-enc-status></p>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          const status = $('[data-enc-status]', dialog);
+          $('[data-enc-export]', dialog).addEventListener('click', async () => {
+            const pass = $('[data-enc-pass]', dialog).value;
+            if (!pass) return toast('Enter a passphrase.');
+            const scope = $('[data-enc-scope]', dialog).value;
+            const payload = scope === 'all' ? JSON.stringify(state) : JSON.stringify(board);
+            status.textContent = 'Encrypting…';
+            try {
+              const encrypted = await encryptBackup(payload, pass);
+              const blob = new Blob([encrypted], { type: 'application/json' });
+              downloadBlobFile(`${scope === 'all' ? 'flowboard-all' : board.title}.enc`, blob);
+              status.textContent = 'Encrypted backup downloaded.';
+            } catch (err) {
+              status.textContent = 'Encryption failed.';
+            }
+          });
+          $('[data-enc-import]', dialog).addEventListener('click', async () => {
+            const file = $('[data-enc-file]', dialog).files?.[0];
+            const pass = $('[data-enc-pass-import]', dialog).value;
+            if (!file || !pass) return toast('Choose a file and enter the passphrase.');
+            status.textContent = 'Decrypting…';
+            try {
+              const text = await file.text();
+              const json = await decryptBackup(text, pass);
+              const parsed = JSON.parse(json);
+              if (parsed.boards) {
+                state = normalizeState(parsed) || parsed;
+                persistNow(JSON.stringify(state));
+              } else {
+                const target = activeBoard();
+                if (!target) throw new Error('Open a board first.');
+                target.title = parsed.title ?? target.title;
+                target.lists = parsed.lists || target.lists;
+              }
+              render();
+              status.textContent = 'Imported successfully.';
+              toast('Encrypted backup imported');
+            } catch (err) {
+              status.textContent = 'Decryption failed — wrong passphrase or file.';
+            }
+          });
+        },
+      }
+    );
+  }
+
+  /* ------------------------------ offline smart search (TF-IDF) ------------------------------ */
+  function tokenize(text) {
+    return String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(/\s+/).filter((word) => word.length > 2);
+  }
+
+  function tfidfSearch(board, query) {
+    const cards = board.lists.flatMap((list) => list.cards.filter((card) => !card.archived).map((card) => ({ card, list, text: `${card.title} ${card.desc || ''} ${(card.labels || []).map((id) => board.labels.find((l) => l.id === id)?.name || '').join(' ')}` })));
+    const queryTerms = tokenize(query);
+    if (!queryTerms.length) return [];
+    const docs = cards.map((entry) => tokenize(entry.text));
+    const df = new Map();
+    docs.forEach((terms) => new Set(terms).forEach((term) => df.set(term, (df.get(term) || 0) + 1)));
+    const n = docs.length || 1;
+    const idf = (term) => Math.log((n + 1) / ((df.get(term) || 0) + 1)) + 1;
+    const vector = (terms) => {
+      const counts = new Map();
+      terms.forEach((term) => counts.set(term, (counts.get(term) || 0) + 1));
+      const vec = new Map();
+      counts.forEach((count, term) => { vec.set(term, count * idf(term)); });
+      return vec;
+    };
+    const queryVec = vector(queryTerms);
+    const queryNorm = Math.sqrt([...queryVec.values()].reduce((sum, value) => sum + value * value, 0)) || 1;
+    return cards.map((entry, index) => {
+      const docVec = vector(docs[index]);
+      const docNorm = Math.sqrt([...docVec.values()].reduce((sum, value) => sum + value * value, 0)) || 1;
+      let dot = 0;
+      queryVec.forEach((value, term) => { dot += value * (docVec.get(term) || 0); });
+      return { ...entry, score: dot / (queryNorm * docNorm) };
+    }).filter((entry) => entry.score > 0).sort((a, b) => b.score - a.score).slice(0, 12);
+  }
+
+  function openSmartSearchDialog(targetBoard) {
+    const board = targetBoard || activeBoard();
+    if (!board) return toast('Open a board first.');
+    openDialog(
+      `<h2>Smart search (offline)</h2>
+       <p>Rank cards by semantic similarity — no network, no embeddings model.</p>
+       <div class="field"><input data-smart-input placeholder="e.g. login crash urgent" /></div>
+       <div class="template-list" data-smart-results></div>
+       <div class="dialog-actions"><button class="btn primary" data-close>Done</button></div>`,
+      {
+        onMount(dialog) {
+          const input = $('[data-smart-input]', dialog);
+          const results = $('[data-smart-results]', dialog);
+          const renderResults = () => {
+            const matches = tfidfSearch(board, input.value);
+            results.innerHTML = matches.length
+              ? matches.map((entry) => `<div class="template-row">${icon('search')}<span class="grow"><strong>${esc(entry.card.title)}</strong><small>${esc(entry.list.title)} · score ${entry.score.toFixed(2)}</small></span><button class="btn sm" data-smart-open="${entry.card.id}">Open</button></div>`).join('')
+              : '<p class="empty-note">Type a query to rank cards.</p>';
+            $$('[data-smart-open]', results).forEach((btn) => btn.addEventListener('click', () => { openCard(btn.dataset.smartOpen); dialog.closest('.modal-backdrop')?.remove(); }));
+          };
+          input.addEventListener('input', renderResults);
+          renderResults();
+          input.focus();
+        },
+      }
+    );
+  }

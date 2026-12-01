@@ -282,6 +282,8 @@
       { label: 'Board chat', icon: 'message', onSelect: () => openBoardChat(board) },
       { label: 'Daily digest', icon: 'activity', onSelect: () => openDigestDialog(board) },
       { label: 'Board analytics', icon: 'activity', onSelect: () => openAnalyticsDialog(board) },
+      { label: 'Smart search', icon: 'search', onSelect: () => openSmartSearchDialog(board) },
+      { label: 'Encrypted backup…', icon: 'lock', onSelect: () => openEncryptedBackupDialog(board) },
       { label: 'AI standup', icon: 'sparkle', onSelect: () => openStandupDialog(board) },
       { label: 'Audit chain', icon: 'shield', onSelect: () => openAuditChainDialog(board) },
       { label: 'Auto-plan sprint', icon: 'zap', onSelect: () => openAutoSprintDialog(board) },
