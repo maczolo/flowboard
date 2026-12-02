@@ -153,6 +153,10 @@
           <span class="today-meta">${icon('board')}${esc(board?.title || '')}${card.due ? ` · ${fmtDue(card.due)}` : ''}</span>
         </button>
         ${card.due ? `<span class="badge due-${dueState(card)}">${fmtDue(card.due)}</span>` : ''}
+        <div class="today-row-actions">
+          ${card.due && !card.dueDone ? `<button class="today-action" data-action="today-reschedule" data-board-id="${board?.id || ''}" data-card-id="${card.id}" data-days="1" title="Move to tomorrow" aria-label="Move to tomorrow: ${esc(card.title)}">${icon('calendar')}</button>` : ''}
+          <button class="today-action ${(state.dock || []).includes(card.id) ? 'is-on' : ''}" data-action="pin-card" data-card-id="${card.id}" title="${(state.dock || []).includes(card.id) ? 'Unpin from focus dock' : 'Pin to focus dock'}" aria-label="${(state.dock || []).includes(card.id) ? 'Unpin' : 'Pin'} ${esc(card.title)} to focus dock" aria-pressed="${(state.dock || []).includes(card.id)}">${icon((state.dock || []).includes(card.id) ? 'star-filled' : 'star')}</button>
+        </div>
       </div>`;
     };
     return `<section class="home-today" aria-label="Today">

@@ -111,6 +111,12 @@ test('saved view tabs and today panel', async ({ page }) => {
 
   await page.keyboard.press('h');
   await expect(page.locator('.home-today')).toBeVisible();
+  const panelActions = page.locator('.home-today .today-row-actions .today-action');
+  await expect(panelActions.first()).toBeVisible();
+  await page.locator('.home-today [data-action="today-reschedule"]').first().click();
+  await expect(page.locator('.toast').filter({ hasText: 'Moved to tomorrow' })).toBeVisible();
+  await page.locator('.home-today [data-action="pin-card"]').first().click();
+  await expect(page.locator('#focus-dock .dock-chip')).toHaveCount(1);
   await page.locator('.today-focus').click();
   await expect(page.getByRole('heading', { name: 'Focus timer' })).toBeVisible();
   await page.locator('.dialog [data-close]').click();
