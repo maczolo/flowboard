@@ -7,6 +7,7 @@
 
   const SUPABASE_CONFIG_KEY = 'flowboard.supabase';
   const SUPABASE_SESSION_KEY = 'flowboard.supabase.session';
+  const SUPABASE_PENDING_KEY = 'flowboard.supabase.pending';
   const SUPABASE_TABLE = 'flowboard_state';
   const SUPABASE_TEMPLATES = 'flowboard_templates';
   const SUPABASE_AUDIT = 'flowboard_audit';
@@ -17,6 +18,7 @@
   let supabasePollTimer = null;
   let supabasePushTimer = null;
   let supabasePushing = false;
+  let supabaseDirty = false;
   let supabaseLastPush = 0;
   let supabaseLastRemote = 0;
   let supabaseRealtimeSocket = null;
@@ -214,6 +216,7 @@
     try {
       localStorage.removeItem(SUPABASE_CONFIG_KEY);
       localStorage.removeItem(SUPABASE_SESSION_KEY);
+      localStorage.removeItem(SUPABASE_PENDING_KEY);
     } catch (err) {
       /* ignore */
     }
@@ -235,14 +238,70 @@
   }
 
   /* ------------------------------ state sync ------------------------------ */
-  async function supabasePush() {
+  function supabasePendingAt() {
+    try {
+      return Number(localStorage.getItem(SUPABASE_PENDING_KEY)) || 0;
+    } catch (err) {
+      return 0;
+    }
+  }
+
+  function supabaseHasPending() {
+    return supabasePendingAt() > 0;
+  }
+
+  function supabaseClearPending() {
+    try {
+      localStorage.removeItem(SUPABASE_PENDING_KEY);
+    } catch (err) {
+      /* storage optional */
+    }
+  }
+
+  async function supabaseRegisterBackgroundSync() {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      if (registration.sync) await registration.sync.register('flowboard-sync');
+    } catch (err) {
+      /* background sync is optional */
+    }
+  }
+
+  function supabaseMarkPending() {
+    try {
+      localStorage.setItem(SUPABASE_PENDING_KEY, String(Date.now()));
+    } catch (err) {
+      /* storage optional */
+    }
+    ui.supabase = navigator.onLine === false ? 'offline' : 'error';
+    supabaseRegisterBackgroundSync();
+  }
+
+  async function supabasePush(immediate = false) {
     const config = supabaseConfig();
-    if (!config || supabasePushing) return;
-    if (config.mode === 'user' && !supabaseCurrentUser()) return;
-    clearTimeout(supabasePushTimer);
-    supabasePushTimer = setTimeout(async () => {
-      if (!supabaseConfig() || !navigator.onLine || supabasePushing) return;
+    if (!config) return false;
+    if (config.mode === 'user' && !supabaseCurrentUser()) return false;
+    if (!navigator.onLine) {
+      supabaseMarkPending();
+      return false;
+    }
+    if (supabasePushing) {
+      supabaseDirty = true;
+      return false;
+    }
+    const run = async () => {
+      if (!supabaseConfig() || supabasePushing) {
+        if (supabasePushing) supabaseDirty = true;
+        return false;
+      }
+      if (!navigator.onLine) {
+        supabaseMarkPending();
+        return false;
+      }
       supabasePushing = true;
+      supabaseDirty = false;
+      const hadPending = supabaseHasPending();
       try {
         const res = await supabaseFetch(`${SUPABASE_TABLE}?on_conflict=${supabaseOnConflict()}`, {
           method: 'POST',
@@ -252,19 +311,29 @@
         if (res.ok) {
           supabaseLastPush = Date.now();
           supabaseLastRemote = supabaseLastPush;
+          supabaseClearPending();
           if (ui.supabase !== 'connected') {
             ui.supabase = 'connected';
             if (typeof announce === 'function') announce('Synced to Supabase');
           }
+          if (hadPending) toast('Offline changes synced to Supabase');
         } else {
-          ui.supabase = 'error';
+          supabaseMarkPending();
           if (typeof announce === 'function') announce('Supabase sync failed');
         }
+        return res.ok;
       } catch (err) {
-        ui.supabase = 'error';
+        supabaseMarkPending();
+        return false;
+      } finally {
+        supabasePushing = false;
+        if (supabaseDirty) supabasePush();
       }
-      supabasePushing = false;
-    }, 600);
+    };
+    clearTimeout(supabasePushTimer);
+    if (immediate) return run();
+    supabasePushTimer = setTimeout(run, 600);
+    return true;
   }
 
   async function supabasePull(force = false) {
@@ -298,7 +367,7 @@
           }
         }
       } else if (force) {
-        await supabasePush();
+        await supabasePush(true);
       }
       ui.supabase = 'connected';
       return true;
@@ -310,8 +379,14 @@
 
   async function supabaseSyncNow() {
     if (!supabaseConfig()) return false;
+    // Offline edits must reach the server before a pull can overwrite them.
+    if (supabaseHasPending()) {
+      const pushed = await supabasePush(true);
+      if (pushed) await supabasePull(true);
+      return pushed;
+    }
     const pulled = await supabasePull(true);
-    await supabasePush();
+    await supabasePush(true);
     return pulled;
   }
 
@@ -319,9 +394,13 @@
     supabaseStop();
     if (!supabaseConfig()) return;
     ui.supabase = 'connecting';
-    supabasePollTimer = setInterval(() => supabasePull(), 30000);
+    supabasePollTimer = setInterval(() => {
+      if (supabaseHasPending()) supabasePush(true);
+      else supabasePull();
+    }, 30000);
     supabaseRealtimeStart();
-    supabasePull(true);
+    if (supabaseHasPending()) supabaseSyncNow();
+    else supabasePull(true);
     setTimeout(() => supabaseSyncLocalBlobs(), 800);
   }
 
@@ -457,6 +536,18 @@
         ui.remoteTyping[`supa:${payload.clientId}`] = { name: payload.name || 'Guest', cardId: payload.cardId, ts: Date.now() };
         if (typeof renderCollabIndicators === 'function') renderCollabIndicators();
       }
+    } else if (name === 'huddle') {
+      if (payload.clientId === supabaseClientId) return;
+      if (typeof handleRtcSignal === 'function') {
+        handleRtcSignal({
+          from: payload.clientId,
+          name: payload.name,
+          boardId: payload.boardId,
+          type: payload.type,
+          target: payload.target,
+          payload: payload.payload,
+        });
+      }
     }
   }
 
@@ -516,6 +607,28 @@
       .map((person) => avatar({ name: person.name, color: person.color }, 24))
       .join('');
     host.title = (ui.supabasePresence || []).map((person) => person.name).join(', ');
+  }
+
+  function supabaseBroadcastHuddle(boardId, type, payload, target) {
+    if (!supabaseRealtimeLive()) return false;
+    supabaseRealtimeSend({
+      topic: 'realtime:flowboard',
+      event: 'broadcast',
+      ref: String(++supabaseRealtimeRef),
+      payload: {
+        type: 'broadcast',
+        event: 'huddle',
+        payload: {
+          clientId: supabaseClientId,
+          name: supabaseCurrentUser()?.email?.split('@')[0] || 'Guest',
+          boardId,
+          type,
+          target: target || null,
+          payload,
+        },
+      },
+    });
+    return true;
   }
 
   function supabaseBroadcastCursor(event) {
@@ -1055,6 +1168,22 @@
     }
     if (typeof announce === 'function') announce('Signed in with a magic link');
     return true;
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', () => {
+      if (supabaseConfig()) supabaseSyncNow();
+    });
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && supabaseConfig() && supabaseHasPending()) supabasePush(true);
+      });
+    }
+    if (typeof navigator !== 'undefined') {
+      navigator.serviceWorker?.addEventListener?.('message', (event) => {
+        if (event.data?.type === 'flowboard:flush-supabase' && supabaseConfig()) supabaseSyncNow();
+      });
+    }
   }
 
   supabaseConsumeAuthRedirect().finally(() => supabaseStart());

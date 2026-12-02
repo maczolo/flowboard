@@ -217,6 +217,11 @@
       openCommandPalette();
       return;
     }
+    if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest?.('input, textarea, [contenteditable]') && !ui.modal) {
+      e.preventDefault();
+      openFocusTimer();
+      return;
+    }
     if (e.key.toLowerCase() === 'm' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest?.('input, textarea, [contenteditable]')) {
       e.preventDefault();
       handleAction('open-work', document.body);

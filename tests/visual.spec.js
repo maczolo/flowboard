@@ -4,8 +4,11 @@ const { test, expect } = require('@playwright/test');
 const path = require('node:path');
 
 const url = 'file://' + path.resolve(__dirname, '..', 'index.html');
+const FIXED_NOW = new Date('2026-12-02T09:00:00');
 
 test.beforeEach(async ({ page }) => {
+  // Pin Date.now so seeded activity and relative time labels stay stable.
+  await page.clock.setFixedTime(FIXED_NOW);
   await page.goto(url);
   await page.evaluate(() => {
     localStorage.clear();
@@ -14,6 +17,7 @@ test.beforeEach(async ({ page }) => {
     indexedDB.deleteDatabase('flowboard');
   });
   await page.reload();
+  await page.clock.setFixedTime(FIXED_NOW);
 });
 
 test('home view matches baseline', async ({ page }) => {

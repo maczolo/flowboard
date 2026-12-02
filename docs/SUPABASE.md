@@ -14,6 +14,14 @@ Flowboard can sync its whole workspace state to a Supabase project using plain `
 
 The top bar shows a purple dot while Supabase sync is configured. A second dot turns green when the Realtime socket is live, and avatars show who else is present.
 
+## Offline edits and edge sync
+
+Saves made while offline are queued in `localStorage` under `flowboard.supabase.pending`. When the browser reports that it is back online, Flowboard pushes the queued state **before** pulling, so a stale remote row cannot overwrite local work. On supported browsers the app also registers a `flowboard-sync` Background Sync tag; the service worker wakes open clients to flush the queue. The 30-second poll and tab-visibility checks act as fallbacks, and the queued state is cleared only after a successful server response.
+
+## Huddles
+
+**Board menu → Huddle** starts an audio/video mesh. Peer offers, answers, and ICE candidates travel over the existing Supabase Realtime broadcast channel, so no extra signaling server is required. The local Node server remains supported as an alternative transport. Camera and microphone permissions are requested only after you click **Join huddle**.
+
 ## Sync modes
 - **Shared** (default) — one workspace row (`id = 'default'`) for everyone using the project. No sign-in required. Good for a personal demo or a trusted team.
 - **Per-user** — sign in from **Settings → Supabase sync → Account & MFA**. Flowboard switches to a row keyed by `owner = auth.uid()` and the SQL policies enforce row-level security. Signing out returns to shared mode.

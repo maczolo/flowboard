@@ -562,11 +562,15 @@
   /* ------------------------------ filters UI ------------------------------ */
   function resetFilters() {
     ui.filters = { labels: [], members: [], due: '', priority: '', type: '', fields: {} };
+    ui.savedViewId = null;
   }
 
-  function refreshFilterUI() {
+  function refreshFilterUI(keepSavedView = false) {
     const board = activeBoard();
     if (!board) return;
+    if (!keepSavedView) ui.savedViewId = null;
+    const tabs = $('.saved-view-tabs');
+    if (tabs) tabs.outerHTML = savedViewTabs(board);
     const slot = $('#filter-bar-slot');
     if (slot) slot.innerHTML = filterChips(board);
     const badge = $('[data-filter-count]');
@@ -1534,10 +1538,11 @@
       swimlane: ui.swimlane ? { ...ui.swimlane } : null,
     });
     const applyView = (v) => {
-      ui.filters = { labels: [], members: [], due: '', fields: {}, ...JSON.parse(JSON.stringify(v.filters)) };
+      ui.filters = { labels: [], members: [], due: '', priority: '', type: '', fields: {}, ...JSON.parse(JSON.stringify(v.filters)) };
+      ui.savedViewId = v.id;
       ui.viewMode = v.viewMode || 'board';
       ui.swimlane = v.swimlane || null;
-      refreshFilterUI();
+      refreshFilterUI(true);
       render();
       toast(`View “${v.name}” applied`);
     };
@@ -1573,17 +1578,21 @@
               if (v) applyView(v);
             } else if (del) {
               board.savedViews = board.savedViews.filter((x) => x.id !== del.dataset.deleteView);
+              if (ui.savedViewId === del.dataset.deleteView) ui.savedViewId = null;
               save('Saved view deleted');
               paint();
+              render();
             }
           });
           $('[data-save-view]', dialog).addEventListener('click', () => {
             const name = $('[data-view-name]', dialog).value.trim();
             if (!name) return $('[data-view-name]', dialog).focus();
             board.savedViews.push({ id: uid('view'), name, ...snapshot() });
+            ui.savedViewId = board.savedViews[board.savedViews.length - 1].id;
             save('Saved view created');
             $('[data-view-name]', dialog).value = '';
             paint();
+            render();
           });
           $('[data-copy-view]', dialog).addEventListener('click', async () => {
             const payload = encodeURIComponent(JSON.stringify({ board: board.id, ...snapshot() }));
@@ -1809,7 +1818,7 @@
          <button class="btn ghost sm" data-supabase-cloud-templates>${icon('grid')} Cloud templates</button>
          <button class="btn ghost sm" data-supabase-audit>${icon('bar-chart')} Audit log</button>
        </div>
-       <p class="empty-note" data-supabase-status>${supa ? `Configured (${esc(supa.mode || 'shared')}) · ${esc(ui.supabase || 'connecting')} · realtime ${esc(ui.supabaseRealtime || 'off')}` : 'Optional: sync boards to a Supabase project.'}</p>
+       <p class="empty-note" data-supabase-status>${supa ? `Configured (${esc(supa.mode || 'shared')}) · ${esc(ui.supabase || 'connecting')} · realtime ${esc(ui.supabaseRealtime || 'off')}${typeof supabaseHasPending === 'function' && supabaseHasPending() ? ' · queued changes' : ''}` : 'Optional: sync boards to a Supabase project.'}</p>
        <div class="popover-title" style="padding:8px 0 6px">Retention</div>
        <div class="field"><label for="retentionDays">Trash retention (days)</label><input id="retentionDays" type="number" min="1" max="3650" value="30" data-retention-days /></div>
        <label class="check-row"><input type="checkbox" data-legal-hold /> Legal hold (pause automatic purge)</label>
@@ -3083,6 +3092,7 @@
       { label: 'Add list', icon: 'plus', run: () => board && startAddList() },
       { label: 'Add card', icon: 'plus', run: () => board && startAddCard(visibleLists(board)[0]?.id) },
       { label: 'Toggle theme', icon: ui.theme === 'light' ? 'moon' : 'sun', run: () => handleAction('toggle-theme', document.body) },
+      { label: 'Start focus timer', icon: 'clock', run: () => openFocusTimer() },
       { label: 'Undo', icon: 'undo', run: undo },
       { label: 'Redo', icon: 'redo', run: redo },
       { label: 'Show archives', icon: 'archive', run: () => board && openArchiveDialog() },
@@ -3842,26 +3852,104 @@
   /* ------------------------------ collaboration 2.0 ------------------------------ */
   let rtc = null;
 
-  async function sendRtcSignal(boardId, type, payload) {
+  function rtcTransportLive() {
+    return ui.server.connected || (typeof supabaseRealtimeLive === 'function' && supabaseRealtimeLive());
+  }
+
+  async function sendRtcSignal(boardId, type, payload, target = null) {
+    if (typeof supabaseBroadcastHuddle === 'function' && supabaseBroadcastHuddle(boardId, type, payload, target)) return;
     if (!ui.server.connected) return;
     await fetch(`${ui.server.url}/api/rtc/signal?token=${encodeURIComponent(ui.server.token)}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ boardId, type, payload }),
+      body: JSON.stringify({ boardId, type, payload, target }),
     }).catch(() => {});
   }
 
+  function rtcPeerId(data) {
+    return data.from || data.clientId || data.peerId || '';
+  }
+
+  function rtcTargeted(data) {
+    return !data.target || !rtc?.selfId || data.target === rtc.selfId;
+  }
+
+  function updateHuddleStatus() {
+    if (!rtc?.statusEl) return;
+    const count = rtc.peers?.size || 0;
+    rtc.statusEl.textContent = count ? `${count} peer${count === 1 ? '' : 's'} connected.` : 'Waiting for peers…';
+  }
+
+  function removeRtcPeer(peerId) {
+    if (!rtc?.peers?.has(peerId)) return;
+    const peer = rtc.peers.get(peerId);
+    try { peer.pc.close(); } catch (err) { /* ignore */ }
+    peer.tile?.remove();
+    rtc.peers.delete(peerId);
+    updateHuddleStatus();
+  }
+
+  function ensureRtcPeer(peerId, name) {
+    if (!rtc?.peers || !rtc.dialog || !peerId) return null;
+    let peer = rtc.peers.get(peerId);
+    if (peer) {
+      if (name) peer.name = name;
+      return peer;
+    }
+    const grid = $('[data-remote-grid]', rtc.dialog);
+    if (!grid) return null;
+    const tile = document.createElement('div');
+    tile.className = 'huddle-tile';
+    tile.innerHTML = `<video autoplay playsinline></video><span>${esc(name || 'Peer')}</span>`;
+    grid.appendChild(tile);
+    const video = $('video', tile);
+    peer = { pc: null, video, tile, name: name || 'Peer', pendingIce: [] };
+    rtc.peers.set(peerId, peer);
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    peer.pc = pc;
+    rtc.stream?.getTracks().forEach((track) => pc.addTrack(track, rtc.stream));
+    pc.onicecandidate = (event) => {
+      if (event.candidate) sendRtcSignal(rtc.boardId, 'ice', event.candidate, peerId);
+    };
+    pc.ontrack = (event) => {
+      video.srcObject = event.streams[0] || new MediaStream([event.track]);
+      updateHuddleStatus();
+    };
+    pc.onconnectionstatechange = () => {
+      if (['failed', 'closed'].includes(pc.connectionState)) removeRtcPeer(peerId);
+      else if (pc.connectionState === 'connected') updateHuddleStatus();
+    };
+    return peer;
+  }
+
   async function handleRtcSignal(data) {
-    if (!rtc || !rtc.pc || data.boardId !== rtc.boardId) return;
+    if (!rtc || !rtc.peers || data.boardId !== rtc.boardId || !rtcTargeted(data)) return;
+    const peerId = rtcPeerId(data);
+    if (!peerId || peerId === rtc.selfId) return;
+    const peer = ensureRtcPeer(peerId, data.name);
+    if (!peer) return;
     try {
-      if (data.type === 'offer') {
-        await rtc.pc.setRemoteDescription(data.payload);
-        const answer = await rtc.pc.createAnswer();
-        await rtc.pc.setLocalDescription(answer);
-        await sendRtcSignal(rtc.boardId, 'answer', answer);
+      if (data.type === 'join') {
+        // The earlier participant offers; this avoids both sides negotiating at once.
+        const joinedAt = Number(data.payload?.joinedAt) || 0;
+        const tie = String(rtc.selfId) < String(peerId);
+        if (rtc.joinedAt > joinedAt || (rtc.joinedAt === joinedAt && !tie)) return;
+        const offer = await peer.pc.createOffer();
+        await peer.pc.setLocalDescription(offer);
+        await sendRtcSignal(rtc.boardId, 'offer', offer, peerId);
+      } else if (data.type === 'offer') {
+        await peer.pc.setRemoteDescription(data.payload);
+        peer.pendingIce.splice(0).forEach((candidate) => peer.pc.addIceCandidate(candidate).catch(() => {}));
+        const answer = await peer.pc.createAnswer();
+        await peer.pc.setLocalDescription(answer);
+        await sendRtcSignal(rtc.boardId, 'answer', answer, peerId);
       } else if (data.type === 'answer') {
-        await rtc.pc.setRemoteDescription(data.payload);
+        if (peer.pc.signalingState === 'have-local-offer') await peer.pc.setRemoteDescription(data.payload);
+        peer.pendingIce.splice(0).forEach((candidate) => peer.pc.addIceCandidate(candidate).catch(() => {}));
       } else if (data.type === 'ice' && data.payload) {
-        await rtc.pc.addIceCandidate(data.payload);
+        if (peer.pc.remoteDescription) await peer.pc.addIceCandidate(data.payload);
+        else peer.pendingIce.push(data.payload);
+      } else if (data.type === 'leave') {
+        removeRtcPeer(peerId);
       }
     } catch (err) {
       toast('Could not complete the peer connection.');
@@ -3870,42 +3958,47 @@
 
   function stopHuddle() {
     if (!rtc) return;
-    rtc.stream?.getTracks().forEach((t) => t.stop());
-    rtc.pc?.close();
+    try { sendRtcSignal(rtc.boardId, 'leave', {}); } catch (err) { /* ignore */ }
+    rtc.stream?.getTracks().forEach((track) => track.stop());
+    rtc.peers?.forEach((peer) => {
+      try { peer.pc.close(); } catch (err) { /* ignore */ }
+    });
     rtc = null;
   }
 
   function openHuddleDialog(board) {
-    if (!ui.server.connected) return toast('Connect to the shared workspace to huddle.');
-    postCollab('focus', '');
+    if (!rtcTransportLive()) return toast('Connect Supabase or the shared workspace to huddle.');
+    if (ui.server.connected) postCollab('focus', '');
     openDialog(
       `<h2>Board huddle</h2>
        <p>Live audio/video with peers on ${esc(board.title)}.</p>
-       <div class="huddle-videos"><video data-local autoplay muted playsinline></video><video data-remote autoplay playsinline></video></div>
-       <p class="empty-note" data-huddle-status>Not connected yet.</p>
+       <div class="huddle-videos"><video data-local autoplay muted playsinline></video><div class="huddle-remote-grid" data-remote-grid></div></div>
+       <p class="empty-note" data-huddle-status>Join to start a peer connection.</p>
        <div class="dialog-actions"><button class="btn primary" data-join-huddle>Join huddle</button><button class="btn ghost" data-mic>Mute mic</button><button class="btn ghost" data-cam>Camera off</button><button class="btn danger" data-leave-huddle>Leave</button></div>`,
       {
         onMount(dialog, close) {
           const local = $('[data-local]', dialog);
-          const remote = $('[data-remote]', dialog);
           const status = $('[data-huddle-status]', dialog);
           $('[data-join-huddle]', dialog).addEventListener('click', async () => {
             try {
               if (!navigator.mediaDevices?.getUserMedia) return toast('Media devices are unavailable.');
+              if (!window.RTCPeerConnection) return toast('WebRTC is unavailable here.');
               const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
               local.srcObject = stream;
-              const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
-              rtc = { pc, stream, boardId: board.id };
-              stream.getTracks().forEach((t) => pc.addTrack(t, stream));
-              pc.onicecandidate = (e) => { if (e.candidate) sendRtcSignal(board.id, 'ice', e.candidate); };
-              pc.ontrack = (e) => {
-                remote.srcObject = e.streams[0];
-                status.textContent = 'Peer connected.';
+              const selfId = (typeof supabaseRealtimeLive === 'function' && supabaseRealtimeLive())
+                ? supabaseClientId
+                : (ui.server.connected ? ui.server.token : uid('peer'));
+              rtc = {
+                stream,
+                boardId: board.id,
+                selfId,
+                joinedAt: Date.now(),
+                peers: new Map(),
+                dialog,
+                statusEl: status,
               };
-              const offer = await pc.createOffer();
-              await pc.setLocalDescription(offer);
-              await sendRtcSignal(board.id, 'offer', offer);
               status.textContent = 'Waiting for peers…';
+              await sendRtcSignal(board.id, 'join', { joinedAt: rtc.joinedAt });
             } catch (err) {
               toast('Could not start the huddle.');
             }
@@ -3926,6 +4019,9 @@
             stopHuddle();
             close();
           });
+        },
+        onClose() {
+          stopHuddle();
         },
       }
     );

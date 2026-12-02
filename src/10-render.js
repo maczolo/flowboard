@@ -24,7 +24,7 @@
           <button class="icon-btn" data-action="undo" title="Undo (Ctrl/⌘+Z)" aria-label="Undo" ${undoStack.length ? '' : 'disabled'}>${icon('undo')}</button>
           <button class="icon-btn" data-action="redo" title="Redo (Ctrl/⌘+Shift+Z)" aria-label="Redo" ${redoStack.length ? '' : 'disabled'}>${icon('redo')}</button>
           ${ui.server.connected ? `<span id="sync-badge" class="sync-badge ${ui.pendingSync ? 'pending' : ''}" title="Sync status">${ui.pendingSync ? 'Sync pending' : 'Synced'}</span><button class="icon-btn" data-action="sync-now" title="Sync now" aria-label="Sync now" ${ui.pendingSync ? '' : 'hidden'}>${icon('repeat')}</button>` : ''}
-          ${typeof supabaseConfig === 'function' && supabaseConfig() ? `<span class="conn-dot supabase-dot ${ui.supabaseRealtime === 'live' ? 'is-live' : ''}" title="Supabase: ${esc(ui.supabase || 'connecting')} · realtime ${esc(ui.supabaseRealtime || 'off')}"></span><span id="supabase-presence" class="presence" aria-label="Supabase presence"></span>` : ''}
+          ${typeof supabaseConfig === 'function' && supabaseConfig() ? `<span class="conn-dot supabase-dot ${ui.supabaseRealtime === 'live' ? 'is-live' : ''}" title="Supabase: ${esc(ui.supabase || 'connecting')} · realtime ${esc(ui.supabaseRealtime || 'off')}${typeof supabaseHasPending === 'function' && supabaseHasPending() ? ' · queued changes' : ''}"></span><span id="supabase-presence" class="presence" aria-label="Supabase presence"></span>` : ''}
           ${ui.conflicts.length ? `<button class="icon-btn conflict-btn" data-action="open-conflicts" title="${ui.conflicts.length} sync conflict${ui.conflicts.length === 1 ? '' : 's'}" aria-label="${ui.conflicts.length} sync conflicts">${icon('alert')}<span class="notif-dot">${ui.conflicts.length > 9 ? '9+' : ui.conflicts.length}</span></button>` : ''}
           ${!ui.online ? `<span class="offline-badge" title="You are offline — changes stay on this device">${icon('alert')}<span class="label">Offline</span></span>` : ''}
           ${ui.server.connected ? `<span class="conn-dot" title="Connected to ${esc(ui.server.url)}"></span><span class="presence" title="${ui.server.presence.map((p) => esc(p.name)).join(', ')}">${ui.server.presence.map((p) => avatar({ name: p.name, color: '#6366f1' }, 24)).join('')}</span>` : ''}
@@ -129,6 +129,54 @@
     return { total, done, due, overdue, pct: total ? Math.round((done / total) * 100) : 0 };
   }
 
+  function homeTodayPanel(cards, indexed) {
+    const open = cards.filter((card) => !card.archived);
+    const today = open
+      .filter((card) => card.due && !card.dueDone && ['overdue', 'today'].includes(dueState(card)))
+      .sort((a, b) => a.due - b.due);
+    const blocked = open.filter((card) => {
+      const board = indexed.get(card.id)?.board;
+      return board && typeof isCardBlocked === 'function' && isCardBlocked(board, card).length;
+    });
+    const doneWeek = open.filter((card) => card.doneAt && card.doneAt >= Date.now() - 7 * DAY).length;
+    const inFlight = open.filter((card) => !card.dueDone && !card.doneAt).length;
+    const agenda = (today.length ? today : open.filter((card) => card.assignee === 'm_you' || (card.members || []).includes('m_you'))).slice(0, 5);
+    const dateLabel = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+    const row = (card) => {
+      const board = indexed.get(card.id)?.board;
+      return `<div class="today-row">
+        ${card.due ? `<button class="today-check" data-action="work-toggle-done" data-board-id="${board?.id || ''}" data-card-id="${card.id}" aria-label="Mark complete: ${esc(card.title)}">${icon('check')}</button>` : `<span class="today-dot" aria-hidden="true">${icon('target')}</span>`}
+        <button class="today-open" data-action="search-result" data-board-id="${board?.id || ''}" data-card-id="${card.id}">
+          <span class="today-title">${esc(card.title)}</span>
+          <span class="today-meta">${icon('board')}${esc(board?.title || '')}${card.due ? ` · ${fmtDue(card.due)}` : ''}</span>
+        </button>
+        ${card.due ? `<span class="badge due-${dueState(card)}">${fmtDue(card.due)}</span>` : ''}
+      </div>`;
+    };
+    return `<section class="home-today" aria-label="Today">
+      <div class="home-today-agenda">
+        <header class="home-today-head">
+          <span class="home-today-date">${icon('calendar')}${esc(dateLabel)}</span>
+          <h2>Today</h2>
+          <span class="home-today-sub">${today.length ? `${today.length} due or overdue` : 'Nothing due today'}</span>
+          <button class="btn ghost sm home-today-all" data-action="open-work">${icon('target')} My work</button>
+        </header>
+        <div class="today-rows">
+          ${agenda.length ? agenda.map(row).join('') : `<div class="widget-empty">${icon('check')}<p>You are clear for today</p><small>Pick something from a board or plan tomorrow.</small></div>`}
+        </div>
+      </div>
+      <aside class="home-today-side">
+        <div class="today-stat-grid">
+          <div class="today-stat"><strong>${today.length}</strong><span>Due today</span></div>
+          <div class="today-stat"><strong>${inFlight}</strong><span>In flight</span></div>
+          <div class="today-stat ${blocked.length ? 'warn' : ''}"><strong>${blocked.length}</strong><span>Blocked</span></div>
+          <div class="today-stat ok"><strong>${doneWeek}</strong><span>Done this week</span></div>
+        </div>
+        <button class="today-focus" data-action="focus-timer">${icon('clock')} Start focus session <span class="kbd">F</span></button>
+      </aside>
+    </section>`;
+  }
+
   function renderHome() {
     const q = ui.q.trim();
     const boards = visibleBoards();
@@ -189,6 +237,7 @@
             </div>
           </div>
         </section>
+        ${homeTodayPanel(allCards, indexed)}
         <section class="home-stats" aria-label="Workspace summary">
           ${stat('board', boards.length, `board${boards.length === 1 ? '' : 's'}`, 'tone-accent')}
           ${stat('inbox', metrics.total, `card${metrics.total === 1 ? '' : 's'} in flight`)}
@@ -420,6 +469,12 @@
         <div class="card-title">${esc(card.title)}</div>
         ${(card.stickers || []).length ? `<div class="card-stickers">${card.stickers.map((s) => `<span class="sticker-chip">${esc(s)}</span>`).join('')}</div>` : ''}
         ${badges || memberHtml ? `<div class="card-meta">${badges}${memberHtml ? `<span class="spacer"></span>${memberHtml}` : ''}</div>` : ''}
+        <div class="card-quick" role="toolbar" aria-label="Quick actions for ${esc(card.title)}">
+          ${card.due ? `<button data-action="work-toggle-done" data-board-id="${board.id}" data-card-id="${card.id}" title="${card.dueDone ? 'Reopen due date' : 'Complete due date'}" aria-label="${card.dueDone ? 'Reopen due date' : 'Complete due date'}">${icon(card.dueDone ? 'check-square' : 'check')}</button>` : ''}
+          <button data-action="open-card" data-card-id="${card.id}" title="Quick open" aria-label="Quick open">${icon('edit')}</button>
+          <button data-action="duplicate-card" data-card-id="${card.id}" title="Quick duplicate" aria-label="Quick duplicate">${icon('copy')}</button>
+          <button data-action="archive-card" data-card-id="${card.id}" title="Quick archive" aria-label="Quick archive">${icon('archive')}</button>
+        </div>
         <button class="card-menu-btn" data-action="card-menu" data-card-id="${card.id}" aria-label="Card actions">${icon('dots')}</button>
       </article>`;
   }
@@ -630,6 +685,61 @@
     </div>`;
   }
 
+  function boardPulseRail(board) {
+    const cards = board.lists.flatMap((list) => list.cards).filter((card) => !card.archived);
+    const dayStart = todayStart();
+    const touched = cards.filter((card) => (card.updatedAt || 0) >= dayStart).length;
+    const doneToday = cards.filter((card) => card.doneAt && card.doneAt >= dayStart).length;
+    const overdue = cards.filter((card) => card.due && !card.dueDone && dueState(card) === 'overdue').length;
+    const pressure = board.lists.filter((list) => typeof listWipLimit === 'function' && listWipLimit(list) && listActiveCount(list) >= listWipLimit(list)).length;
+    const people = new Map();
+    (ui.supabasePresence || []).forEach((person) => {
+      if (!person.boardId || person.boardId === board.id) people.set(person.id || person.name, person);
+    });
+    (ui.server.presence || []).forEach((person) => people.set(person.name, { name: person.name, color: person.color || '#6366f1' }));
+    people.set('self', { name: 'You', color: '#0ea5e9', self: true });
+    const live = !!(ui.server.connected || ui.supabaseRealtime === 'live');
+    const events = (board.activity || []).slice(0, 9);
+    return `<aside class="pulse-rail" aria-label="Board pulse">
+      <header class="pulse-head">
+        <div><span class="pulse-eyebrow">Live workspace</span><h2>Board pulse</h2></div>
+        <span class="pulse-live ${live ? 'is-live' : ''}"><i></i>${live ? 'Live' : 'Local'}</span>
+        <button class="icon-btn small" data-action="toggle-pulse" aria-label="Close board pulse">${icon('x')}</button>
+      </header>
+      <section class="pulse-section">
+        <div class="pulse-label">Here now</div>
+        <div class="pulse-people">${[...people.values()].slice(0, 5).map((person) => `<span class="pulse-person">${avatar(person, 24)}<span>${esc(person.name)}</span></span>`).join('')}</div>
+      </section>
+      <div class="pulse-stats">
+        <div class="pulse-stat"><strong>${touched}</strong><span>updated today</span></div>
+        <div class="pulse-stat ok"><strong>${doneToday}</strong><span>done today</span></div>
+        <div class="pulse-stat ${overdue ? 'warn' : ''}"><strong>${overdue}</strong><span>overdue</span></div>
+        <div class="pulse-stat ${pressure ? 'warn' : ''}"><strong>${pressure}</strong><span>lists at WIP</span></div>
+      </div>
+      <section class="pulse-section pulse-feed">
+        <div class="pulse-label">Today <span>${events.length ? `${events.length} updates` : ''}</span></div>
+        ${events.length
+          ? events.map((entry) => `<div class="pulse-event">${icon(entry.icon || 'activity')}<div><span>${esc(entry.text)}</span><time>${timeAgo(entry.ts)}</time></div></div>`).join('')
+          : `<div class="pulse-empty">${icon('activity')}<p>No activity yet</p><small>Card changes will appear here.</small></div>`}
+      </section>
+      <footer class="pulse-actions">
+        <button class="btn ghost sm" data-action="analytics">${icon('activity')} Analytics</button>
+        <button class="btn ghost sm" data-action="focus-timer">${icon('clock')} Focus</button>
+      </footer>
+    </aside>`;
+  }
+
+  function savedViewTabs(board) {
+    const views = Array.isArray(board.savedViews) ? board.savedViews : [];
+    if (ui.savedViewId && !views.some((view) => view.id === ui.savedViewId)) ui.savedViewId = null;
+    return `<div class="saved-view-tabs" role="tablist" aria-label="Saved board views">
+      <button class="saved-view-tab ${ui.savedViewId ? '' : 'active'}" data-action="apply-saved-view" data-view-id="" role="tab" aria-selected="${ui.savedViewId ? 'false' : 'true'}">${icon('board')}All cards</button>
+      ${views.map((view) => `<button class="saved-view-tab ${ui.savedViewId === view.id ? 'active' : ''}" data-action="apply-saved-view" data-view-id="${view.id}" role="tab" aria-selected="${ui.savedViewId === view.id ? 'true' : 'false'}" title="${esc(view.name)}">${icon('filter')}${esc(view.name)}</button>`).join('')}
+      <button class="saved-view-tab add" data-action="save-view">${icon('plus')}Save view</button>
+      <button class="saved-view-manage" data-action="manage-saved-views" title="Manage saved views" aria-label="Manage saved views">${icon('settings')}</button>
+    </div>`;
+  }
+
   function renderBoard() {
     const board = activeBoard();
     const total = boardCardCount(board);
@@ -666,13 +776,16 @@
             <button class="btn glass sm ${ui.presentation ? 'active' : ''}" data-action="presentation" title="Presentation mode (P)">${icon('image')}<span class="label">Present</span></button>
             <button class="btn glass sm" data-action="snoozed" title="Snoozed cards">${icon('clock')}<span class="label">Snoozed</span><span class="pill-count" ${snoozedCount ? '' : 'hidden'}>${snoozedCount}</span></button>
             <button class="btn glass sm" data-action="analytics" title="Board analytics">${icon('activity')}<span class="label">Analytics</span></button>
+            <button class="btn glass sm ${ui.pulseOpen ? 'active' : ''}" data-action="toggle-pulse" title="Board pulse" aria-pressed="${!!ui.pulseOpen}">${icon('users')}<span class="label">Pulse</span></button>
             <button class="btn glass sm ${ui.swimlane ? 'active' : ''}" data-action="swimlanes" title="Group cards by member or label">${icon('grid')}<span class="label">Swimlanes</span></button>
             <button class="btn glass sm" data-action="manage-labels" title="Manage board labels">${icon('tag')}<span class="label">Labels</span></button>
             <button class="btn glass sm" data-action="open-archive" title="Archived cards and lists">${icon('archive')}<span class="label">Archive</span><span class="pill-count" ${archivedCount(board) ? '' : 'hidden'}>${archivedCount(board)}</span></button>
           </div>
         </div>
+        ${savedViewTabs(board)}
         <div id="filter-bar-slot">${filterChips(board)}</div>
-        <div class="board-canvas ${ui.viewMode === 'calendar' ? 'calendar-canvas' : ''} ${ui.viewMode === 'table' || ui.viewMode === 'timeline' ? 'table-canvas' : ''} ${ui.viewMode === 'map' ? 'map-canvas' : ''} ${ui.viewMode === 'photos' ? 'photos-canvas' : ''} ${ui.viewMode === 'tv' ? 'tv-canvas' : ''}" id="canvas">
+        <div class="board-stage">
+          <div class="board-canvas ${ui.viewMode === 'calendar' ? 'calendar-canvas' : ''} ${ui.viewMode === 'table' || ui.viewMode === 'timeline' ? 'table-canvas' : ''} ${ui.viewMode === 'map' ? 'map-canvas' : ''} ${ui.viewMode === 'photos' ? 'photos-canvas' : ''} ${ui.viewMode === 'tv' ? 'tv-canvas' : ''}" id="canvas">
           ${
             ui.viewMode === 'calendar'
               ? renderCalendar(board)
@@ -695,6 +808,8 @@
                    <button class="add-list-btn" data-action="add-list">${icon('plus')} Add another list</button>
                  </div>`
           }
+          </div>
+          ${ui.pulseOpen ? boardPulseRail(board) : ''}
         </div>
       </main>`;
   }

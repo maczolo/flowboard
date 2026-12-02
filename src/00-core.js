@@ -1043,6 +1043,8 @@
     highContrast: (function () { try { return localStorage.getItem('flowboard.highContrast') === '1'; } catch (err) { return false; } })(),
     modal: null,
     selection: new Set(),
+    savedViewId: null,
+    pulseOpen: false,
     pendingTemplate: null,
     viewMode: 'board',
     workShowDone: false,

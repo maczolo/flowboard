@@ -68,3 +68,79 @@ test('power features smoke', async ({ page }) => {
 
   expect(errors).toEqual([]);
 });
+
+test('huddle dialog opens when a signaling transport is available', async ({ page }) => {
+  await page.locator('.board-tile[data-id="b_launch"]').click();
+  await page.evaluate(() => {
+    ui.server.connected = true;
+    ui.server.url = 'http://127.0.0.1:9';
+    ui.server.token = 'test';
+  });
+  await page.locator('.board-head [data-action="board-menu"]').click();
+  await page.getByRole('button', { name: 'Huddle' }).click();
+  await expect(page.getByRole('heading', { name: 'Board huddle' })).toBeVisible();
+  await expect(page.locator('[data-join-huddle]')).toBeVisible();
+});
+
+test('saved view tabs and today panel', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.locator('.board-tile[data-id="b_launch"]').click();
+  await expect(page.locator('.saved-view-tabs')).toBeVisible();
+
+  await page.locator('[data-action="toggle-filters"]').click();
+  await page.locator('[data-filter-priority]').selectOption('urgent');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.filter-chip').filter({ hasText: 'Priority: urgent' })).toBeVisible();
+
+  await page.locator('.saved-view-tab.add').click();
+  await expect(page.getByRole('heading', { name: 'Saved views' })).toBeVisible();
+  await page.locator('[data-view-name]').fill('Urgent only');
+  await page.locator('[data-save-view]').click();
+  await page.locator('.dialog [data-close]').click();
+
+  const savedTab = page.locator('.saved-view-tab').filter({ hasText: 'Urgent only' });
+  await expect(savedTab).toBeVisible();
+  await savedTab.click();
+  await expect(page.locator('.saved-view-tab.active')).toContainText('Urgent only');
+  await expect(page.locator('.filter-chip').filter({ hasText: 'Priority: urgent' })).toBeVisible();
+
+  await page.locator('.saved-view-tab').filter({ hasText: 'All cards' }).click();
+  await expect(page.locator('.filter-chip').filter({ hasText: 'Priority: urgent' })).toHaveCount(0);
+
+  await page.keyboard.press('h');
+  await expect(page.locator('.home-today')).toBeVisible();
+  await page.locator('.today-focus').click();
+  await expect(page.getByRole('heading', { name: 'Focus timer' })).toBeVisible();
+  await page.locator('.dialog [data-close]').click();
+  await page.keyboard.press('f');
+  await expect(page.getByRole('heading', { name: 'Focus timer' })).toBeVisible();
+  await page.locator('.dialog [data-close]').click();
+
+  expect(errors).toEqual([]);
+});
+
+test('card quick actions and board pulse', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.locator('.board-tile[data-id="b_launch"]').click();
+  await expect(page.locator('.board-view')).toBeVisible();
+
+  const cards = page.locator('.card');
+  const before = await cards.count();
+  await cards.first().hover();
+  await page.locator('.card-quick [aria-label="Quick duplicate"]').first().click();
+  await expect(cards).toHaveCount(before + 1);
+  await expect(page.locator('.toast').filter({ hasText: 'Card duplicated' })).toBeVisible();
+
+  await page.locator('.board-head [data-action="toggle-pulse"]').click();
+  await expect(page.locator('.pulse-rail')).toBeVisible();
+  await expect(page.locator('.pulse-rail')).toContainText('Board pulse');
+  await expect(page.locator('.pulse-stat').first()).toBeVisible();
+  await page.locator('.pulse-rail [data-action="toggle-pulse"]').click();
+  await expect(page.locator('.pulse-rail')).toHaveCount(0);
+
+  expect(errors).toEqual([]);
+});

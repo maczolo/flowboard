@@ -1242,7 +1242,7 @@ const server = http.createServer(async (req, res) => {
     const { token, user } = auth(req);
     if (!user) return send(res, 401, { error: 'Login required' });
     const body = await readBody(req);
-    broadcast('rtc', { from: token, name: user.name, boardId: body.boardId, type: body.type, payload: body.payload }, token);
+    broadcast('rtc', { from: token, name: user.name, boardId: body.boardId, type: body.type, target: body.target || null, payload: body.payload }, token);
     return send(res, 200, { ok: true });
   }
 

@@ -16,6 +16,10 @@ Everything is stored in your browser's `localStorage`, so your boards are there 
 ## Features
 
 - **Home dashboard** — a greeting hero with an overall completion ring, workspace stats, progress-rich board tiles, and due/assigned/activity widgets; search keeps boards with matching cards visible.
+- **Today panel** — a daily agenda on the home screen with due/overdue cards, one-click completion, blocked and in-flight counts, plus a focus-session launcher (`F`).
+- **Saved views** — keep filter, view mode, and swimlane combinations as board tabs; switch back to All cards in one click or manage/share views from the board menu.
+- **Card quick actions** — hover a card for complete, open, duplicate, and archive shortcuts without leaving the board.
+- **Board pulse** — a toggleable activity rail with present collaborators, today's updates, overdue and WIP pressure, and quick links to analytics or focus mode.
 - **My work** — press `M` for a cross-board view of cards assigned to you, grouped by urgency with quick *mark complete* and *open card* actions; deep-link with `#view="work"`.
 - **Supabase sync** — optional cross-device state sync with Realtime presence/cursors, Supabase Auth (password, magic link, TOTP MFA), a private Storage bucket served through signed URLs, browser-generated thumbnails, and local IndexedDB caching. See `docs/SUPABASE.md`.
 - **Workflow guardrails** — card **types** (task/bug/feature/epic) and **priority** badges, per-list **WIP limits** that block drops when a list is full, and a **dependency graph** of “blocks / blocked by” links with at-risk highlighting.

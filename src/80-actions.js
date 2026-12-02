@@ -132,6 +132,30 @@
     ]);
   }
 
+  function duplicateCard(board, list, card) {
+    const clone = JSON.parse(JSON.stringify(card));
+    clone.id = uid('c');
+    clone.title = `${card.title} (copy)`;
+    clone.createdAt = Date.now();
+    clone.updatedAt = Date.now();
+    clone.comments = [];
+    clone.checklist = clone.checklist.map((i) => ({ ...i, id: uid('chk') }));
+    clone.attachments = clone.attachments.map((a) => ({ ...a, id: uid('att') }));
+    list.cards.push(clone);
+    logActivity(board, `You duplicated “${card.title}”`, 'copy');
+    save();
+    render();
+    toast('Card duplicated');
+  }
+
+  function archiveCard(board, card) {
+    card.archived = true;
+    ui.selection.delete(card.id);
+    logActivity(board, `You archived “${card.title}”`, 'archive');
+    save('Card archived');
+    render();
+  }
+
   function openCardMenu(cardId, anchor) {
     const board = activeBoard();
     if (!board) return;
@@ -184,32 +208,13 @@
       {
         label: 'Duplicate',
         icon: 'copy',
-        onSelect: () => {
-          const clone = JSON.parse(JSON.stringify(card));
-          clone.id = uid('c');
-          clone.title = `${card.title} (copy)`;
-          clone.createdAt = Date.now();
-          clone.updatedAt = Date.now();
-          clone.comments = [];
-          clone.checklist = clone.checklist.map((i) => ({ ...i, id: uid('chk') }));
-          clone.attachments = clone.attachments.map((a) => ({ ...a, id: uid('att') }));
-          list.cards.push(clone);
-          logActivity(board, `You duplicated “${card.title}”`, 'copy');
-          save();
-          render();
-          toast('Card duplicated');
-        },
+        onSelect: () => duplicateCard(board, list, card),
       },
       { sep: true },
       {
         label: 'Archive card',
         icon: 'archive',
-        onSelect: () => {
-          card.archived = true;
-          logActivity(board, `You archived “${card.title}”`, 'archive');
-          save('Card archived');
-          render();
-        },
+        onSelect: () => archiveCard(board, card),
       },
     ]);
   }
@@ -220,8 +225,8 @@
     'clear-search', 'toggle-filters', 'remove-filter', 'clear-filters',
     'shortcuts', 'connect-server', 'disconnect-server', 'set-view', 'work-toggle-completed',
     'cal-prev', 'cal-next', 'cal-today', 'analytics', 'export-all',
-    'focus-checklist', 'install-app', 'open-dependencies', 'open-flow', 'open-conflicts', 'open-forecast', 'canvas-zoom-in', 'canvas-zoom-out', 'canvas-reset',
-    'cloud-templates', 'cloud-audit', 'supabase-auth', 'supabase-sync-now',
+    'focus-checklist', 'install-app', 'open-dependencies', 'open-flow', 'open-conflicts', 'open-forecast', 'canvas-zoom-in', 'canvas-zoom-out', 'canvas-reset', 'focus-timer',
+    'cloud-templates', 'cloud-audit', 'supabase-auth', 'supabase-sync-now', 'toggle-pulse', 'open-card',
   ]);
 
   function handleAction(action, el, e) {
@@ -734,6 +739,49 @@
         closeCard();
         return true;
 
+      case 'apply-saved-view': {
+        if (!board) return true;
+        const viewId = el.dataset.viewId;
+        if (!viewId) {
+          ui.savedViewId = null;
+          resetFilters();
+          refreshFilterUI();
+          render();
+          return true;
+        }
+        const view = (board.savedViews || []).find((item) => item.id === viewId);
+        if (!view) return true;
+        ui.filters = { labels: [], members: [], due: '', priority: '', type: '', fields: {}, ...JSON.parse(JSON.stringify(view.filters || {})) };
+        ui.savedViewId = view.id;
+        ui.viewMode = view.viewMode || 'board';
+        ui.swimlane = view.swimlane || null;
+        refreshFilterUI(true);
+        render();
+        toast(`View “${view.name}” applied`);
+        return true;
+      }
+
+      case 'save-view':
+      case 'manage-saved-views':
+        openSavedViewsDialog(board);
+        return true;
+
+      case 'open-card':
+        openCard(el.dataset.cardId);
+        return true;
+
+      case 'duplicate-card': {
+        const found = getCard(board, el.dataset.cardId);
+        if (found) duplicateCard(board, found.list, found.card);
+        return true;
+      }
+
+      case 'archive-card': {
+        const found = getCard(board, el.dataset.cardId);
+        if (found) archiveCard(board, found.card);
+        return true;
+      }
+
       case 'card-menu':
         openCardMenu(el.dataset.cardId, el);
         return true;
@@ -1086,6 +1134,15 @@
       case 'presentation':
         ui.presentation = !ui.presentation;
         render();
+        return true;
+
+      case 'toggle-pulse':
+        ui.pulseOpen = !ui.pulseOpen;
+        render();
+        return true;
+
+      case 'focus-timer':
+        openFocusTimer();
         return true;
 
       case 'focus-checklist': {

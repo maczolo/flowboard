@@ -1,6 +1,6 @@
 /* Flowboard service worker — cache the app shell for offline use.
    Only registered when the app is served over http(s). */
-const CACHE = 'flowboard-v2';
+const CACHE = 'flowboard-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -53,6 +53,15 @@ self.addEventListener('message', (event) => {
   if (data?.type === 'notify') {
     self.registration.showNotification(data.title || 'Flowboard', { body: data.body || '', tag: data.tag || 'flowboard', icon: './icon.svg' });
   }
+});
+
+self.addEventListener('sync', (event) => {
+  if (event.tag !== 'flowboard-sync') return;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      clients.forEach((client) => client.postMessage({ type: 'flowboard:flush-supabase' }));
+    })
+  );
 });
 
 self.addEventListener('fetch', (event) => {
