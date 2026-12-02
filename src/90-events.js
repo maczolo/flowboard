@@ -101,7 +101,7 @@
       const clear = $('.search-clear');
       if (clear) clear.hidden = !ui.q;
       if (ui.view === 'board') applyBoardFilter();
-      else if (ui.view === 'work') applyWorkFilter();
+      else if (ui.view === 'work' || ui.view === 'today') applyWorkFilter();
       else applyHomeFilter();
     }
   });
@@ -222,6 +222,11 @@
       openFocusTimer();
       return;
     }
+    if (e.key.toLowerCase() === 't' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.target.closest?.('input, textarea, [contenteditable]') && !ui.modal) {
+      e.preventDefault();
+      handleAction('open-today', document.body);
+      return;
+    }
     if (e.key.toLowerCase() === 'm' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest?.('input, textarea, [contenteditable]')) {
       e.preventDefault();
       handleAction('open-work', document.body);
@@ -313,7 +318,7 @@
           const clear = $('.search-clear');
           if (clear) clear.hidden = true;
           if (ui.view === 'board') applyBoardFilter();
-          else if (ui.view === 'work') applyWorkFilter();
+          else if (ui.view === 'work' || ui.view === 'today') applyWorkFilter();
           else applyHomeFilter();
         } else {
           active.blur();

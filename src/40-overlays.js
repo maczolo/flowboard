@@ -851,6 +851,7 @@
          ${row(['⌘/Ctrl', 'K'], 'Command palette')}
          ${row(['/'], 'Focus search')}
          ${row(['M'], 'Open My work')}
+         ${row(['T'], 'Open Today')}
          ${row(['Enter'], 'Open the focused card')}
          ${row(['Esc'], 'Close popover, panel, dialog, or card')}
          ${row(['⌘/Ctrl', 'Z'], 'Undo')}
@@ -3083,6 +3084,7 @@
       render();
     };
     const commands = [
+      { label: 'Go to Today', icon: 'calendar', run: () => handleAction('open-today', document.body) },
       { label: 'Go to My work', icon: 'target', run: () => handleAction('open-work', document.body) },
       { label: 'Go to Portfolio', icon: 'grid', run: () => handleAction('open-portfolio', document.body) },
       { label: 'Create board', icon: 'plus', run: () => openBoardDialog() },

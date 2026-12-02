@@ -121,6 +121,38 @@ test('saved view tabs and today panel', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('today view plans and reschedules work', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.keyboard.press('t');
+  await expect(page.locator('.today-view')).toBeVisible();
+  await expect(page.locator('.today-view h1')).toHaveText('Today');
+  await expect(page.locator('.today-tile')).toHaveCount(4);
+  await expect(page.locator('.today-view .work-row').first()).toBeVisible();
+
+  const firstPin = page.locator('.today-view [data-action="pin-card"]').first();
+  await firstPin.click();
+  await expect(page.locator('#focus-dock')).toBeVisible();
+  await expect(page.locator('#focus-dock .dock-chip')).toHaveCount(1);
+
+  const rescheduleRow = page.locator('.today-view .today-row').filter({ has: page.locator('[data-action="today-reschedule"]') }).first();
+  const rescheduleTitle = (await rescheduleRow.locator('.work-title').textContent())?.trim();
+  await rescheduleRow.locator('[data-action="today-reschedule"]').click();
+  await expect(page.locator('.today-group[data-group="tomorrow"]')).toContainText(rescheduleTitle);
+  await expect(page.locator('.toast').filter({ hasText: 'Moved to tomorrow' })).toBeVisible();
+
+  await page.keyboard.press('h');
+  await page.locator('.topbar [data-action="open-today"]').click();
+  await expect(page.locator('.today-view')).toBeVisible();
+  await page.locator('[data-role="search"]').fill('zzz-no-match');
+  await expect(page.locator('.today-view .work-row:not(.is-filtered-out)')).toHaveCount(0);
+  await page.locator('[data-role="search"]').fill('');
+  await expect(page.locator('.today-view .work-row:not(.is-filtered-out)').first()).toBeVisible();
+
+  expect(errors).toEqual([]);
+});
+
 test('card quick actions and board pulse', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (err) => errors.push(err.message));

@@ -6,7 +6,8 @@
   function renderTopbar() {
     const board = activeBoard();
     const unread = board ? board.activity.filter((a) => !a.read && a.ts > (board.lastSeen || 0)).length : 0;
-    const searching = ui.view === 'board';
+    const searching = ['board', 'work', 'today'].includes(ui.view);
+    const dueToday = todayDueCount();
     return `
       <header class="topbar">
         <div class="brand" data-action="go-home" role="button" tabindex="0" aria-label="Flowboard — All boards">
@@ -29,6 +30,7 @@
           ${!ui.online ? `<span class="offline-badge" title="You are offline — changes stay on this device">${icon('alert')}<span class="label">Offline</span></span>` : ''}
           ${ui.server.connected ? `<span class="conn-dot" title="Connected to ${esc(ui.server.url)}"></span><span class="presence" title="${ui.server.presence.map((p) => esc(p.name)).join(', ')}">${ui.server.presence.map((p) => avatar({ name: p.name, color: '#6366f1' }, 24)).join('')}</span>` : ''}
           <button class="icon-btn" data-action="connect-server" title="Shared workspace" aria-label="Shared workspace">${icon('users')}</button>
+          <button class="icon-btn today-btn ${ui.view === 'today' ? 'is-active' : ''}" data-action="open-today" title="Today (T)" aria-label="Today${dueToday ? `, ${dueToday} due` : ''}">${icon('calendar')}${dueToday ? `<span class="today-badge" aria-hidden="true">${dueToday > 9 ? '9+' : dueToday}</span>` : ''}</button>
           <button class="icon-btn" data-action="open-work" title="My work" aria-label="My work">${icon('target')}</button>
           ${deferredInstallPrompt ? `<button class="icon-btn" data-action="install-app" title="Install app" aria-label="Install app">${icon('download')}</button>` : ''}
           <button class="icon-btn" data-action="shortcuts" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">${icon('help')}</button>
@@ -159,7 +161,8 @@
           <span class="home-today-date">${icon('calendar')}${esc(dateLabel)}</span>
           <h2>Today</h2>
           <span class="home-today-sub">${today.length ? `${today.length} due or overdue` : 'Nothing due today'}</span>
-          <button class="btn ghost sm home-today-all" data-action="open-work">${icon('target')} My work</button>
+          <button class="btn ghost sm home-today-all" data-action="open-today">${icon('calendar')} Open day</button>
+          <button class="btn ghost sm" data-action="open-work" aria-label="My work">${icon('target')}<span class="label">My work</span></button>
         </header>
         <div class="today-rows">
           ${agenda.length ? agenda.map(row).join('') : `<div class="widget-empty">${icon('check')}<p>You are clear for today</p><small>Pick something from a board or plan tomorrow.</small></div>`}
@@ -284,6 +287,31 @@
     return items;
   }
 
+  function todayDueCount() {
+    let count = 0;
+    visibleBoards().forEach((board) => {
+      visibleLists(board).forEach((list) => {
+        visibleCards(list).forEach((card) => {
+          if (card.due && !card.dueDone && ['overdue', 'today'].includes(dueState(card))) count++;
+        });
+      });
+    });
+    return count;
+  }
+
+  function todayAgendaItems() {
+    const items = [];
+    visibleBoards().forEach((board) => {
+      visibleLists(board).forEach((list) => {
+        visibleCards(list).forEach((card) => {
+          const mine = card.assignee === 'm_you' || (card.members || []).includes('m_you');
+          if (card.due || (mine && !card.dueDone)) items.push({ card, board, list, mine });
+        });
+      });
+    });
+    return items;
+  }
+
   function renderWork() {
     const items = workItems(ui.workShowDone);
     const groups = groupWorkCards(items.map((item) => item.card));
@@ -335,6 +363,104 @@
         </div>
         <div class="work-empty" id="workEmpty" ${ui.q ? '' : 'hidden'}>${icon('search')}<p>No cards match your search.</p></div>
         ${!items.length ? `<div class="work-empty work-empty-all">${icon('target')}<h2>Nothing assigned to you</h2><p>Assign yourself to a card on any board and it will appear here.</p><button class="btn primary" data-action="go-home">${icon('board')} Browse boards</button></div>` : ''}
+      </main>`;
+  }
+
+  function renderToday() {
+    const items = todayAgendaItems();
+    const groups = { overdue: [], today: [], tomorrow: [], week: [], later: [], unscheduled: [], done: [] };
+    items.forEach(({ card }) => {
+      if (card.dueDone) {
+        if ((card.updatedAt || 0) >= todayStart()) groups.done.push(card);
+        return;
+      }
+      if (!card.due) {
+        groups.unscheduled.push(card);
+        return;
+      }
+      const diff = Math.round((startOfDay(card.due) - todayStart()) / DAY);
+      if (diff < 0) groups.overdue.push(card);
+      else if (diff === 0) groups.today.push(card);
+      else if (diff === 1) groups.tomorrow.push(card);
+      else if (diff <= 7) groups.week.push(card);
+      else groups.later.push(card);
+    });
+    ['overdue', 'today', 'tomorrow', 'week', 'later'].forEach((key) => groups[key].sort((a, b) => a.due - b.due));
+    groups.unscheduled.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    groups.done.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    const byCard = new Map(items.map((item) => [item.card.id, item]));
+    const dueToday = groups.overdue.length + groups.today.length;
+    const planned = dueToday + groups.done.length;
+    const pct = planned ? Math.round((groups.done.length / planned) * 100) : 0;
+    const dateLabel = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+    const row = (card) => {
+      const item = byCard.get(card.id);
+      if (!item) return '';
+      const { board, list } = item;
+      const labels = card.labels.map((id) => board.labels.find((l) => l.id === id)).filter(Boolean).slice(0, 3);
+      const pinned = (state.dock || []).includes(card.id);
+      const search = `${card.title} ${board.title} ${list.title} ${labels.map((l) => l.name).join(' ')}`.toLowerCase();
+      const rescheduleLabel = card.due ? 'Move to tomorrow' : 'Schedule for today';
+      return `<div class="work-row today-row" data-search="${esc(search)}">
+        <button class="work-check ${card.dueDone ? 'is-done' : ''}" data-action="work-toggle-done" data-board-id="${board.id}" data-card-id="${card.id}" title="${card.dueDone ? 'Mark incomplete' : 'Mark complete'}" aria-label="${card.dueDone ? 'Mark incomplete' : 'Mark complete'}: ${esc(card.title)}" ${card.due ? '' : 'disabled'}>${icon(card.dueDone ? 'check-square' : 'check')}</button>
+        <button class="work-open" data-action="search-result" data-board-id="${board.id}" data-card-id="${card.id}">
+          <span class="work-row-main">
+            <span class="work-title">${esc(card.title)}</span>
+            <span class="work-meta">${icon('board')}${esc(board.title)} · ${esc(list.title)}${labels.length ? ` · ${labels.map((l) => esc(l.name)).join(', ')}` : ''}</span>
+          </span>
+          ${card.dueDone ? `<span class="badge due-done">Done</span>` : card.due ? `<span class="badge due-${dueState(card)}">${fmtDue(card.due)}</span>` : ''}
+        </button>
+        <span class="today-row-actions">
+          ${card.dueDone ? '' : `<button class="today-action" data-action="${card.due ? 'today-reschedule' : 'today-schedule'}" data-board-id="${board.id}" data-card-id="${card.id}" data-days="${card.due ? 1 : 0}" title="${rescheduleLabel}" aria-label="${rescheduleLabel}: ${esc(card.title)}">${icon(card.due ? 'calendar' : 'clock')}</button>`}
+          <button class="today-action ${pinned ? 'is-on' : ''}" data-action="pin-card" data-card-id="${card.id}" title="${pinned ? 'Unpin from focus dock' : 'Pin to focus dock'}" aria-label="${pinned ? 'Unpin' : 'Pin'} ${esc(card.title)} to focus dock" aria-pressed="${pinned}">${icon(pinned ? 'star-filled' : 'star')}</button>
+        </span>
+      </div>`;
+    };
+    const group = (key, title, iconName, tone = '') => {
+      let cards = groups[key];
+      if (!cards.length) return '';
+      if (key === 'unscheduled') cards = cards.slice(0, 6);
+      return `<section class="work-group today-group ${tone}" data-group="${key}">
+        <header class="work-group-head"><span class="work-group-icon">${icon(iconName)}</span><h2>${title}</h2><span class="work-group-count">${groups[key].length}</span></header>
+        <div class="work-rows">${cards.map(row).join('')}</div>
+      </section>`;
+    };
+    const hasAny = Object.values(groups).some((cards) => cards.length);
+    return `
+      <main class="work-view today-view">
+        <div class="work-head">
+          <div>
+            <p class="home-eyebrow">${icon('calendar')} Daily plan</p>
+            <h1>Today</h1>
+            <p class="work-sub">${esc(dateLabel)} · ${dueToday} due or overdue${groups.done.length ? ` · ${groups.done.length} completed` : ''}</p>
+          </div>
+          <div class="work-actions">
+            <button class="btn ghost sm" data-action="open-work">${icon('target')} My work</button>
+            <button class="btn ghost sm" data-action="focus-timer">${icon('clock')} Focus</button>
+            <button class="btn ghost sm" data-action="go-home">${icon('board')} All boards</button>
+          </div>
+        </div>
+        <div class="today-summary">
+          <div class="today-tile ${groups.overdue.length ? 'warn' : ''}"><strong>${groups.overdue.length}</strong><span>Overdue</span></div>
+          <div class="today-tile"><strong>${groups.today.length}</strong><span>Due today</span></div>
+          <div class="today-tile ok"><strong>${groups.done.length}</strong><span>Done today</span></div>
+          <div class="today-tile"><strong>${groups.tomorrow.length + groups.week.length}</strong><span>Next 7 days</span></div>
+        </div>
+        <div class="today-progress">
+          <span class="today-progress-label"><strong>${groups.done.length}</strong> of ${planned} planned done today</span>
+          <span class="today-progress-bar" role="progressbar" aria-label="Today progress" aria-valuemin="0" aria-valuemax="${planned}" aria-valuenow="${groups.done.length}"><i style="width:${pct}%"></i></span>
+        </div>
+        <div class="work-groups">
+          ${group('overdue', 'Overdue', 'alert', 'tone-danger')}
+          ${group('today', 'Today', 'clock', 'tone-warn')}
+          ${group('tomorrow', 'Tomorrow', 'calendar')}
+          ${group('week', 'Next 7 days', 'calendar')}
+          ${group('later', 'Later', 'calendar')}
+          ${group('unscheduled', 'Needs a date', 'inbox')}
+          ${group('done', 'Completed today', 'check', 'tone-ok')}
+        </div>
+        <div class="work-empty" id="workEmpty" ${ui.q ? '' : 'hidden'}>${icon('search')}<p>No cards match your search.</p></div>
+        ${!hasAny ? `<div class="work-empty work-empty-all">${icon('check')}<h2>You are clear for today</h2><p>Pick something from a board or schedule the next piece of work.</p><button class="btn primary" data-action="go-home">${icon('board')} Browse boards</button></div>` : ''}
       </main>`;
   }
 
@@ -825,7 +951,7 @@
     document.body.classList.toggle('embed-mode', !!ui.embed);
     document.documentElement.classList.toggle('high-contrast', !!ui.highContrast);
     document.body.classList.toggle('presentation', ui.presentation && ui.view === 'board');
-    const viewHtml = ui.view === 'board' ? renderBoard() : ui.view === 'work' ? renderWork() : ui.view === 'portfolio' ? renderPortfolio() : renderHome();
+    const viewHtml = ui.view === 'board' ? renderBoard() : ui.view === 'today' ? renderToday() : ui.view === 'work' ? renderWork() : ui.view === 'portfolio' ? renderPortfolio() : renderHome();
     $('#app').innerHTML = renderTopbar() + viewHtml;
 
     if (ui.view === 'board') {
@@ -836,7 +962,7 @@
         if (el) el.scrollTop = top;
       });
       applyBoardFilter();
-    } else if (ui.view === 'work') {
+    } else if (ui.view === 'work' || ui.view === 'today') {
       applyWorkFilter();
     } else {
       applyHomeFilter();

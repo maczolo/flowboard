@@ -1661,7 +1661,7 @@
       if (!raw) return;
       const view = JSON.parse(decodeURIComponent(raw));
       const simple = typeof view === 'string' ? view : view.view;
-      if (['work', 'home', 'portfolio'].includes(simple)) {
+      if (['work', 'today', 'home', 'portfolio'].includes(simple)) {
         ui.view = simple;
         ui.boardId = null;
         ui.q = '';

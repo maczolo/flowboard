@@ -45,6 +45,13 @@ test('my work view matches baseline', async ({ page }) => {
   await expect(page).toHaveScreenshot('work.png', { fullPage: false, animations: 'disabled' });
 });
 
+test('today view matches baseline', async ({ page }) => {
+  await page.locator('.topbar [data-action="open-today"]').click();
+  await expect(page.locator('.today-view')).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(page).toHaveScreenshot('today.png', { fullPage: false, animations: 'disabled' });
+});
+
 test('portfolio view matches baseline', async ({ page }) => {
   await page.locator('.home-toolbar [data-action="open-portfolio"]').click();
   await expect(page.locator('.portfolio-view')).toBeVisible();

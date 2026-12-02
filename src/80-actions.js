@@ -221,7 +221,7 @@
 
   /* ------------------------------ actions ------------------------------ */
   const READ_ONLY_ACTIONS = new Set([
-    'go-home', 'open-board', 'open-work', 'open-portfolio', 'search-result', 'toggle-theme', 'toggle-notifs',
+    'go-home', 'open-board', 'open-work', 'open-today', 'open-portfolio', 'search-result', 'toggle-theme', 'toggle-notifs',
     'clear-search', 'toggle-filters', 'remove-filter', 'clear-filters',
     'shortcuts', 'connect-server', 'disconnect-server', 'set-view', 'work-toggle-completed',
     'cal-prev', 'cal-next', 'cal-today', 'analytics', 'export-all',
@@ -261,6 +261,16 @@
         render();
         return true;
 
+      case 'open-today':
+        ui.view = 'today';
+        ui.boardId = null;
+        ui.selection.clear();
+        ui.q = '';
+        resetFilters();
+        closePopover();
+        render();
+        return true;
+
       case 'open-portfolio':
         ui.view = 'portfolio';
         ui.boardId = null;
@@ -280,11 +290,47 @@
         const b = state.boards.find((item) => item.id === el.dataset.boardId);
         const card = b?.lists.flatMap((list) => list.cards).find((c) => c.id === el.dataset.cardId);
         if (!card || !card.due) return true;
+        const surface = ui.view === 'work' ? 'My work' : 'Today';
         card.dueDone = !card.dueDone;
         card.updatedAt = Date.now();
-        logCard(card, card.dueDone ? 'Due date marked complete from My work' : 'Due date reopened from My work', 'check');
-        logActivity(b, `You ${card.dueDone ? 'completed' : 'reopened'} “${card.title}” from My work`, 'check');
+        logCard(card, card.dueDone ? `Due date marked complete from ${surface}` : `Due date reopened from ${surface}`, 'check');
+        logActivity(b, `You ${card.dueDone ? 'completed' : 'reopened'} “${card.title}” from ${surface}`, 'check');
         save(card.dueDone ? 'Card completed' : 'Card reopened');
+        render();
+        return true;
+      }
+
+      case 'today-reschedule':
+      case 'today-schedule': {
+        const b = state.boards.find((item) => item.id === el.dataset.boardId);
+        const card = b?.lists.flatMap((list) => list.cards).find((c) => c.id === el.dataset.cardId);
+        if (!card) return true;
+        const days = Math.max(0, Number(el.dataset.days) || 0);
+        const target = new Date(todayStart() + days * DAY);
+        if (card.due) {
+          const old = new Date(card.due);
+          target.setHours(old.getHours(), old.getMinutes(), 0, 0);
+        } else {
+          target.setHours(9, 0, 0, 0);
+        }
+        card.due = target.getTime();
+        card.dueDone = false;
+        card.updatedAt = Date.now();
+        const label = days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
+        logCard(card, `Due date moved to ${label}`, 'calendar');
+        logActivity(b, `You moved “${card.title}” to ${label}`, 'calendar');
+        save(days === 0 ? 'Scheduled for today' : `Moved to ${label}`);
+        render();
+        return true;
+      }
+
+      case 'pin-card': {
+        const found = findCardById(state, el.dataset.cardId);
+        if (!found) return true;
+        state.dock ||= [];
+        const has = state.dock.includes(found.card.id);
+        state.dock = has ? state.dock.filter((id) => id !== found.card.id) : [...state.dock, found.card.id];
+        save(has ? 'Card unpinned' : 'Card pinned');
         render();
         return true;
       }

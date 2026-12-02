@@ -9,6 +9,11 @@ Flowboard is keyboard-friendly and scores 100/100 in Lighthouse accessibility on
 | `⌘/Ctrl + K` | Command palette |
 | `/` | Focus search |
 | `?` | Shortcut sheet |
+| `H` | Go home |
+| `M` | Open My work |
+| `T` | Open Today |
+| `F` | Start a focus session |
+| `Shift + P` | Open Portfolio |
 | `Enter` / `Space` | Open the focused card |
 | `D` | Pick up / drop a focused card (keyboard drag) |
 | `↑ ↓ ← →` | Move a picked-up card |
