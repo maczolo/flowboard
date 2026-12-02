@@ -4896,16 +4896,16 @@
             if (copying) {
               finalCard = retargetCard(card, board, targetBoard);
               targetList.cards.push(finalCard);
-              logActivity(board, `You copied “${card.title}” to ${targetBoard.title}`, 'copy');
-              logActivity(targetBoard, `“${card.title}” was copied from ${board.title}`, 'copy');
+              logActivity(board, `You copied “${card.title}” to ${targetBoard.title}`, 'copy', '', card.id);
+              logActivity(targetBoard, `“${card.title}” was copied from ${board.title}`, 'copy', '', finalCard?.id || card.id);
             } else {
               const sourceList = board.lists.find((l) => l.cards.some((c) => c.id === card.id));
               Object.assign(card, retargetCard(card, board, targetBoard, { keepIds: true }));
               if (sourceList) sourceList.cards = sourceList.cards.filter((c) => c.id !== card.id);
               if (board.follows?.cards) board.follows.cards = board.follows.cards.filter((id) => id !== card.id);
               targetList.cards.push(card);
-              logActivity(board, `You moved “${card.title}” to ${targetBoard.title}`, 'move');
-              logActivity(targetBoard, `“${card.title}” was moved from ${board.title}`, 'move');
+              logActivity(board, `You moved “${card.title}” to ${targetBoard.title}`, 'move', '', card.id);
+              logActivity(targetBoard, `“${card.title}” was moved from ${board.title}`, 'move', '', card.id);
               finalCard = card;
             }
             save(copying ? 'Card copied to another board' : 'Card moved to another board');

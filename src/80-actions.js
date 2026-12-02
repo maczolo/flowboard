@@ -24,7 +24,7 @@
     clone.checklist = clone.checklist.map((i) => ({ ...i, id: uid('chk') }));
     clone.attachments = clone.attachments.map((a) => ({ ...a, id: uid('att') }));
     list.cards.push(clone);
-    logActivity(board, `You duplicated “${card.title}”`, 'copy');
+    logActivity(board, `You duplicated “${card.title}”`, 'copy', '', card.id);
     save();
     ui.modal = { boardId: board.id, cardId: clone.id };
     render();
@@ -37,7 +37,7 @@
     if (!ctx) return;
     const { board, card } = ctx;
     card.archived = true;
-    logActivity(board, `You archived “${card.title}”`, 'archive');
+    logActivity(board, `You archived “${card.title}”`, 'archive', '', card.id);
     ui.modal = null;
     save('Card archived');
     renderModal();
@@ -142,7 +142,7 @@
     clone.checklist = clone.checklist.map((i) => ({ ...i, id: uid('chk') }));
     clone.attachments = clone.attachments.map((a) => ({ ...a, id: uid('att') }));
     list.cards.push(clone);
-    logActivity(board, `You duplicated “${card.title}”`, 'copy');
+    logActivity(board, `You duplicated “${card.title}”`, 'copy', '', card.id);
     save();
     render();
     toast('Card duplicated');
@@ -151,7 +151,7 @@
   function archiveCard(board, card) {
     card.archived = true;
     ui.selection.delete(card.id);
-    logActivity(board, `You archived “${card.title}”`, 'archive');
+    logActivity(board, `You archived “${card.title}”`, 'archive', '', card.id);
     save('Card archived');
     render();
   }
@@ -191,7 +191,7 @@
                 card.updatedAt = Date.now();
                 card.doneAt = /done|complete|published|shipped/i.test(l.title) ? Date.now() : null;
                 logCard(card, `You moved this card from ${list.title} to ${l.title}`, 'move');
-                logActivity(board, `You moved “${card.title}” from ${list.title} to ${l.title}`, 'move');
+                logActivity(board, `You moved “${card.title}” from ${list.title} to ${l.title}`, 'move', '', card.id);
                 runRules(board, { type: 'card-moved', card, from: list, to: l });
                 save();
                 render();
@@ -294,7 +294,7 @@
         card.dueDone = !card.dueDone;
         card.updatedAt = Date.now();
         logCard(card, card.dueDone ? `Due date marked complete from ${surface}` : `Due date reopened from ${surface}`, 'check');
-        logActivity(b, `You ${card.dueDone ? 'completed' : 'reopened'} “${card.title}” from ${surface}`, 'check');
+        logActivity(b, `You ${card.dueDone ? 'completed' : 'reopened'} “${card.title}” from ${surface}`, 'check', '', card.id);
         save(card.dueDone ? 'Card completed' : 'Card reopened');
         render();
         return true;
@@ -318,7 +318,7 @@
         card.updatedAt = Date.now();
         const label = days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
         logCard(card, `Due date moved to ${label}`, 'calendar');
-        logActivity(b, `You moved “${card.title}” to ${label}`, 'calendar');
+        logActivity(b, `You moved “${card.title}” to ${label}`, 'calendar', '', card.id);
         save(days === 0 ? 'Scheduled for today' : `Moved to ${label}`);
         render();
         return true;

@@ -383,7 +383,7 @@
     list.cards.push(card);
     if (typeof triageCard === 'function') triageCard(board, card);
     ui.pendingTemplate = null;
-    logActivity(board, `You added “${clean}” to ${list.title}`, 'plus');
+    logActivity(board, `You added “${clean}” to ${list.title}`, 'plus', '', card.id);
     runRules(board, { type: 'card-created', card, list });
     save();
     render();

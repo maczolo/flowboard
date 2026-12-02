@@ -688,6 +688,7 @@
           title: 'Review',
           cards: [
             mkCard({
+              id: 'c_landing',
               title: 'Landing page hero v2',
               desc: 'New headline, product screenshot, and a single primary CTA. Waiting on final copy from Ava.',
               labels: ['l_design', 'l_content'],
@@ -734,7 +735,7 @@
         },
       ],
       activity: [
-        { id: uid('a'), ts: t - hrs(1), icon: 'move', text: 'Priya moved “Landing page hero v2” to Review' },
+        { id: uid('a'), ts: t - hrs(1), icon: 'move', text: 'Priya moved “Landing page hero v2” to Review', cardId: 'c_landing' },
         { id: uid('a'), ts: t - hrs(3), icon: 'message', text: 'You commented on “Design empty states for the new dashboard”' },
         { id: uid('a'), ts: t - hrs(7), icon: 'message', text: 'Ava commented on “Design empty states for the new dashboard”' },
         { id: uid('a'), ts: t - hrs(9), icon: 'paperclip', text: 'Ava attached “dashboard-empty-wireframe.svg”' },
@@ -1257,10 +1258,10 @@
     return (hash >>> 0).toString(16).padStart(8, '0');
   }
 
-  function logActivity(board, text, iconName = 'activity', target = '') {
+  function logActivity(board, text, iconName = 'activity', target = '', cardId = '') {
     if (!board) return;
     const ts = Date.now();
-    board.activity.unshift({ id: uid('a'), ts, icon: iconName, text, target });
+    board.activity.unshift({ id: uid('a'), ts, icon: iconName, text, target, cardId });
     if (board.activity.length > 120) board.activity.length = 120;
     if (!Array.isArray(board.auditChain)) board.auditChain = [];
     const prev = board.auditChain.length ? board.auditChain[board.auditChain.length - 1].hash : 'GENESIS';

@@ -246,7 +246,7 @@
             }
             card.updatedAt = Date.now();
             logCard(card, `You set the due date to ${fmtDue(card.due)}`, 'calendar');
-            logActivity(board, `You set a due date on “${card.title}”`, 'calendar');
+            logActivity(board, `You set a due date on “${card.title}”`, 'calendar', '', card.id);
             save();
             closePopover();
             render();
@@ -457,7 +457,7 @@
               list.cards = list.cards.filter((c) => c.id !== card.id);
               to.cards.push(card);
               card.updatedAt = Date.now();
-              logActivity(board, `You moved “${card.title}” from ${list.title} to ${to.title}`, 'move');
+              logActivity(board, `You moved “${card.title}” from ${list.title} to ${to.title}`, 'move', '', card.id);
               save();
               closePopover();
               render();

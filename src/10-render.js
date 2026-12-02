@@ -441,7 +441,7 @@
           </div>
         </div>
         <div class="today-summary">
-          <div class="today-tile ${groups.overdue.length ? 'warn' : ''}"><strong>${groups.overdue.length}</strong><span>Overdue</span></div>
+          <div class="today-tile ${groups.overdue.length ? 'warn' : ''}" data-action="open-today" role="button" tabindex="0" aria-label="Open Today"><strong>${groups.overdue.length}</strong><span>Overdue</span></div>
           <div class="today-tile"><strong>${groups.today.length}</strong><span>Due today</span></div>
           <div class="today-tile ok"><strong>${groups.done.length}</strong><span>Done today</span></div>
           <div class="today-tile"><strong>${groups.tomorrow.length + groups.week.length}</strong><span>Next 7 days</span></div>
@@ -845,7 +845,12 @@
       <section class="pulse-section pulse-feed">
         <div class="pulse-label">Today <span>${events.length ? `${events.length} updates` : ''}</span></div>
         ${events.length
-          ? events.map((entry) => `<div class="pulse-event">${icon(entry.icon || 'activity')}<div><span>${esc(entry.text)}</span><time>${timeAgo(entry.ts)}</time></div></div>`).join('')
+          ? events.map((entry) => {
+              const content = `<div><span>${esc(entry.text)}</span><time>${timeAgo(entry.ts)}</time></div>`;
+              return entry.cardId
+                ? `<button class="pulse-event openable" data-action="search-result" data-board-id="${board.id}" data-card-id="${entry.cardId}">${icon(entry.icon || 'activity')}${content}</button>`
+                : `<div class="pulse-event">${icon(entry.icon || 'activity')}${content}</div>`;
+            }).join('')
           : `<div class="pulse-empty">${icon('activity')}<p>No activity yet</p><small>Card changes will appear here.</small></div>`}
       </section>
       <footer class="pulse-actions">

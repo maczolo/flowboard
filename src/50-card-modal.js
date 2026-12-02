@@ -572,7 +572,7 @@
         ui.commentReply = null;
         card.updatedAt = Date.now();
         logCard(card, 'You added a comment', 'message');
-        logActivity(board, `You commented on “${card.title}”`, 'message');
+        logActivity(board, `You commented on “${card.title}”`, 'message', '', card.id);
         mentions.forEach((id) => {
           const member = board.members.find((m) => m.id === id);
           const text = id === 'm_you' ? `You were mentioned in “${card.title}”` : `You mentioned ${member?.name || 'a member'} in “${card.title}”`;

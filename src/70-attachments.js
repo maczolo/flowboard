@@ -51,7 +51,7 @@
       if (added) {
         card.updatedAt = Date.now();
         logCard(card, `You added ${added} attachment${added === 1 ? '' : 's'}`, 'paperclip');
-        logActivity(board, `You added ${added} attachment${added === 1 ? '' : 's'} to “${card.title}”`, 'paperclip');
+        logActivity(board, `You added ${added} attachment${added === 1 ? '' : 's'} to “${card.title}”`, 'paperclip', '', card.id);
         markDirty();
         save();
         render();

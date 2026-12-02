@@ -171,6 +171,11 @@ test('card quick actions and board pulse', async ({ page }) => {
   await expect(page.locator('.pulse-rail')).toBeVisible();
   await expect(page.locator('.pulse-rail')).toContainText('Board pulse');
   await expect(page.locator('.pulse-stat').first()).toBeVisible();
+  const openable = page.locator('.pulse-event.openable').first();
+  await expect(openable).toBeVisible();
+  await openable.click();
+  await expect(page.locator('.card[data-card-id="c_landing"]')).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.locator('.pulse-rail [data-action="toggle-pulse"]').click();
   await expect(page.locator('.pulse-rail')).toHaveCount(0);
 

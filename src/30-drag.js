@@ -103,7 +103,7 @@
       card.updatedAt = Date.now();
       card.doneAt = /done|complete|published|shipped/i.test(to.title) ? Date.now() : null;
       logCard(card, `You moved this card from ${from?.title || 'another list'} to ${to.title}`, 'move');
-      logActivity(board, `You moved “${card.title}” from ${from?.title || 'another list'} to ${to.title}`, 'move');
+      logActivity(board, `You moved “${card.title}” from ${from?.title || 'another list'} to ${to.title}`, 'move', '', card.id);
       runRules(board, { type: 'card-moved', card, from, to });
     }
     save();
@@ -197,7 +197,7 @@
               if (found) {
                 found.card.archived = true;
                 logCard(found.card, 'You archived this card with a swipe', 'archive');
-                logActivity(board, `You archived “${found.card.title}”`, 'archive');
+                logActivity(board, `You archived “${found.card.title}”`, 'archive', '', found.card.id);
                 save('Card archived');
                 render();
               }

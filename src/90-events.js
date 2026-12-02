@@ -48,7 +48,7 @@
         }
         list.cards = list.cards.filter((c) => c.id !== card.id);
         target.cards.push(card);
-        logActivity(board, `You moved “${card.title}” from ${list.title} to ${target.title}`, 'move');
+        logActivity(board, `You moved “${card.title}” from ${list.title} to ${target.title}`, 'move', '', card.id);
       }
     }
     render();
