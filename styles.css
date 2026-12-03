@@ -1387,7 +1387,13 @@ button.sticker-chip:hover { background: var(--danger-soft); }
   background: var(--surface-2);
   display: grid;
   gap: 1px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
 }
+button.pulse-stat { cursor: pointer; transition: border-color 0.14s, background 0.14s; }
+button.pulse-stat:hover { border-color: var(--accent); background: var(--accent-soft); }
+button.pulse-stat:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pulse-stat strong { font-size: 18px; line-height: 1.05; letter-spacing: -0.03em; }
 .pulse-stat span { font-size: 9.5px; color: var(--muted); }
 .pulse-stat.ok strong { color: var(--ok); }
@@ -1463,6 +1469,11 @@ button.sticker-chip:hover { background: var(--danger-soft); }
   transition: box-shadow 0.15s, opacity 0.15s;
 }
 .list.drop-target { box-shadow: 0 0 0 2px var(--accent), 0 8px 24px rgba(9, 30, 66, 0.2); }
+.list.wip-flash { animation: wip-flash 1.3s ease; }
+@keyframes wip-flash {
+  0%, 100% { box-shadow: 0 1px 3px rgba(9, 30, 66, 0.16), 0 0 0 1px rgba(9, 30, 66, 0.05); }
+  30% { box-shadow: 0 0 0 2px var(--warn), 0 0 0 6px color-mix(in srgb, var(--warn) 24%, transparent), 0 8px 24px rgba(9, 30, 66, 0.18); }
+}
 .list-head {
   flex: 0 0 auto;
   display: flex;

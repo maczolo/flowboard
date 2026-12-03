@@ -182,6 +182,11 @@ test('card quick actions and board pulse', async ({ page }) => {
   await openable.click();
   await expect(page.locator('.card[data-card-id="c_landing"]')).toBeVisible();
   await page.keyboard.press('Escape');
+  await page.locator('.pulse-rail [data-action="pulse-filter-overdue"]').click();
+  await expect(page.locator('.filter-chip').filter({ hasText: 'Overdue' })).toBeVisible();
+  await expect(page.locator('.card:not(.is-filtered-out)').first()).toBeVisible();
+  await page.locator('.filter-clear').click();
+  await expect(page.locator('.filter-chip')).toHaveCount(0);
   await page.locator('.pulse-rail [data-action="toggle-pulse"]').click();
   await expect(page.locator('.pulse-rail')).toHaveCount(0);
 

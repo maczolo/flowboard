@@ -226,7 +226,7 @@
     'shortcuts', 'connect-server', 'disconnect-server', 'set-view', 'work-toggle-completed',
     'cal-prev', 'cal-next', 'cal-today', 'analytics', 'export-all',
     'focus-checklist', 'install-app', 'open-dependencies', 'open-flow', 'open-conflicts', 'open-forecast', 'canvas-zoom-in', 'canvas-zoom-out', 'canvas-reset', 'focus-timer',
-    'cloud-templates', 'cloud-audit', 'supabase-auth', 'supabase-sync-now', 'toggle-pulse', 'open-card',
+    'cloud-templates', 'cloud-audit', 'supabase-auth', 'supabase-sync-now', 'toggle-pulse', 'open-card', 'pulse-filter-overdue', 'pulse-wip',
   ]);
 
   function handleAction(action, el, e) {
@@ -1186,6 +1186,33 @@
         ui.pulseOpen = !ui.pulseOpen;
         render();
         return true;
+
+      case 'pulse-filter-overdue': {
+        if (!board) return true;
+        ui.filters.due = 'overdue';
+        ui.q = '';
+        refreshFilterUI();
+        render();
+        toast('Showing overdue cards');
+        return true;
+      }
+
+      case 'pulse-wip': {
+        if (!board) return true;
+        const atLimit = visibleLists(board).filter((l) => listWipLimit(l) && listActiveCount(l) >= listWipLimit(l));
+        if (!atLimit.length) {
+          toast('No lists at their WIP limit');
+          return true;
+        }
+        const target = $(`.list[data-list-id="${CSS.escape(atLimit[0].id)}"]`);
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+          target.classList.add('wip-flash');
+          setTimeout(() => target.classList.remove('wip-flash'), 1400);
+        }
+        toast(atLimit.length === 1 ? `“${atLimit[0].title}” is at its WIP limit` : `${atLimit.length} lists are at their WIP limit`);
+        return true;
+      }
 
       case 'focus-timer':
         openFocusTimer();

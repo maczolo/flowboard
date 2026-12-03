@@ -842,9 +842,9 @@
       </section>
       <div class="pulse-stats">
         <div class="pulse-stat"><strong>${touched}</strong><span>updated today</span></div>
-        <div class="pulse-stat ok"><strong>${doneToday}</strong><span>done today</span></div>
-        <div class="pulse-stat ${overdue ? 'warn' : ''}"><strong>${overdue}</strong><span>overdue</span></div>
-        <div class="pulse-stat ${pressure ? 'warn' : ''}"><strong>${pressure}</strong><span>lists at WIP</span></div>
+        <button type="button" class="pulse-stat ok" data-action="open-today" aria-label="Open Today view, ${doneToday} completed today"><strong>${doneToday}</strong><span>done today</span></button>
+        <button type="button" class="pulse-stat ${overdue ? 'warn' : ''}" data-action="pulse-filter-overdue" aria-label="Show ${overdue} overdue cards"><strong>${overdue}</strong><span>overdue</span></button>
+        <button type="button" class="pulse-stat ${pressure ? 'warn' : ''}" data-action="pulse-wip" aria-label="Jump to ${pressure} lists at their WIP limit"><strong>${pressure}</strong><span>lists at WIP</span></button>
       </div>
       <section class="pulse-section pulse-feed">
         <div class="pulse-label">Today <span>${events.length ? `${events.length} updates` : ''}</span></div>
