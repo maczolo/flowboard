@@ -148,6 +148,14 @@ test('today view plans and reschedules work', async ({ page }) => {
   await expect(page.locator('.today-group[data-group="tomorrow"]')).toContainText(rescheduleTitle);
   await expect(page.locator('.toast').filter({ hasText: 'Moved to tomorrow' })).toBeVisible();
 
+  const doneRow = page.locator('.today-view .today-row').filter({ has: page.locator('.work-check:not([disabled])') }).first();
+  const doneTitle = (await doneRow.locator('.work-title').textContent())?.trim();
+  await doneRow.locator('.work-check').click();
+  await expect(page.locator('.today-group[data-group="done"]')).toContainText(doneTitle);
+  await page.locator('[data-action="today-clear-done"]').click();
+  await expect(page.locator('.toast').filter({ hasText: /Archived \d+ completed card/ })).toBeVisible();
+  await expect(page.locator('.today-group[data-group="done"]')).toHaveCount(0);
+
   await page.keyboard.press('h');
   await page.locator('.topbar [data-action="open-today"]').click();
   await expect(page.locator('.today-view')).toBeVisible();

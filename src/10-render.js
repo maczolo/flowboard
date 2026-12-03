@@ -425,7 +425,7 @@
       if (!cards.length) return '';
       if (key === 'unscheduled') cards = cards.slice(0, 6);
       return `<section class="work-group today-group ${tone}" data-group="${key}">
-        <header class="work-group-head"><span class="work-group-icon">${icon(iconName)}</span><h2>${title}</h2><span class="work-group-count">${groups[key].length}</span></header>
+        <header class="work-group-head"><span class="work-group-icon">${icon(iconName)}</span><h2>${title}</h2><span class="work-group-count">${groups[key].length}</span>${key === 'done' ? `<button class="btn ghost sm work-group-clear" data-action="today-clear-done">${icon('archive')} Clear</button>` : ''}</header>
         <div class="work-rows">${cards.map(row).join('')}</div>
       </section>`;
     };

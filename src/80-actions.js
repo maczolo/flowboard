@@ -324,6 +324,28 @@
         return true;
       }
 
+      case 'today-clear-done': {
+        const cleared = [];
+        visibleBoards().forEach((b) => {
+          visibleLists(b).forEach((list) => {
+            visibleCards(list).forEach((card) => {
+              if (!card.dueDone || (card.updatedAt || 0) < todayStart()) return;
+              card.archived = true;
+              ui.selection.delete(card.id);
+              cleared.push({ board: b, card });
+            });
+          });
+        });
+        if (!cleared.length) {
+          toast('Nothing completed today');
+          return true;
+        }
+        cleared.forEach(({ board: b, card }) => logActivity(b, `You archived “${card.title}”`, 'archive', '', card.id));
+        save(`Archived ${cleared.length} completed card${cleared.length === 1 ? '' : 's'}`);
+        render();
+        return true;
+      }
+
       case 'pin-card': {
         const found = findCardById(state, el.dataset.cardId);
         if (!found) return true;
