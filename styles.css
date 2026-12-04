@@ -2372,8 +2372,61 @@ kbd { display: inline-block; min-width: 22px; padding: 3px 6px; margin-left: 4px
 .card-table th { text-align: left; padding: 10px 12px; background: var(--surface-2); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid var(--border); }
 .card-table td { padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
 .card-table tr:last-child td { border-bottom: none; }
-.card-table tbody tr { cursor: pointer; }
+.card-table tbody tr { cursor: default; }
 .card-table tbody tr:hover { background: var(--accent-soft); }
+.table-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.table-control { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; color: var(--muted); }
+.table-control select {
+  padding: 5px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11.5px;
+}
+.table-count { margin-left: auto; }
+.table-scroll { overflow-x: auto; }
+.table-group { margin-bottom: 16px; }
+.table-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  padding-left: 2px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.table-input {
+  width: 100%;
+  min-width: 68px;
+  padding: 5px 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+.table-input:hover,
+.table-input:focus { border-color: var(--border-strong); background: var(--surface); outline: none; }
+.table-title-cell { display: flex; align-items: center; gap: 2px; min-width: 180px; }
+.table-title-cell .table-input { font-weight: 600; }
+.table-open { opacity: 0; }
+tr:hover .table-open,
+.table-open:focus-visible { opacity: 1; }
 .card-table .label-pill { margin-right: 4px; }
 .card-table .muted-count { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; }
 .card-table .muted-count .icon { width: 12px; height: 12px; }
@@ -2398,6 +2451,11 @@ kbd { display: inline-block; min-width: 22px; padding: 3px 6px; margin-left: 4px
 .timeline-bar.due-done { background: var(--ok); }
 .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
 .field-grid .field { margin: 0; }
+.check-row.compact { padding: 4px 0; font-size: 12px; }
+.check-row.compact:hover { background: transparent; }
+.multi-field { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.field-link { display: inline-block; margin-top: 4px; font-size: 11px; color: var(--accent); }
+.table-check { accent-color: var(--accent); width: 16px; height: 16px; }
 .mention { color: var(--accent); background: var(--accent-soft); padding: 0 3px; border-radius: 4px; font-weight: 600; }
 .notif-filter { display: flex; align-items: center; gap: 7px; padding: 6px 14px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--border); cursor: pointer; }
 .mention-pop { max-height: 240px; overflow-y: auto; }
@@ -2447,6 +2505,10 @@ kbd { display: inline-block; min-width: 22px; padding: 3px 6px; margin-left: 4px
 .link-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .link-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px 4px 10px; border-radius: 16px; background: var(--surface-3); font-size: 12px; }
 .link-chip .icon { width: 12px; height: 12px; }
+.link-board { color: var(--muted); font-size: 10px; font-weight: 600; }
+.backlink-chip { padding: 4px 10px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; font: inherit; font-size: 12px; color: var(--text); }
+.backlink-chip:hover { border-color: var(--accent); background: var(--accent-soft); }
+.rollup-config { display: grid; gap: 10px; margin: 4px 0 6px; }
 .link-pop { width: 300px; max-height: 300px; overflow-y: auto; }
 body.presentation .topbar, body.presentation .board-head-tools, body.presentation .view-toggle, body.presentation #filter-bar-slot, body.presentation .add-list-wrap, body.presentation .list-grip, body.presentation .list-menu-btn, body.presentation .card-menu-btn, body.presentation .card-quick, body.presentation .pulse-rail, body.presentation .add-card-btn { display: none !important; }
 body.presentation .board-canvas { padding-top: 8px; }

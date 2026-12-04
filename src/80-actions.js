@@ -223,7 +223,7 @@
   const READ_ONLY_ACTIONS = new Set([
     'go-home', 'open-board', 'open-work', 'open-today', 'open-portfolio', 'search-result', 'toggle-theme', 'toggle-notifs',
     'clear-search', 'toggle-filters', 'remove-filter', 'clear-filters',
-    'today-filters', 'remove-today-filter', 'clear-today-filters',
+    'today-filters', 'remove-today-filter', 'clear-today-filters', 'table-columns',
     'shortcuts', 'connect-server', 'disconnect-server', 'set-view', 'work-toggle-completed',
     'cal-prev', 'cal-next', 'cal-today', 'analytics', 'export-all',
     'focus-checklist', 'install-app', 'open-dependencies', 'open-flow', 'open-conflicts', 'open-forecast', 'canvas-zoom-in', 'canvas-zoom-out', 'canvas-reset', 'focus-timer',
@@ -396,6 +396,10 @@
       case 'set-view':
         ui.viewMode = ['calendar', 'table', 'timeline', 'map', 'photos', 'tv', 'canvas'].includes(el.dataset.mode) ? el.dataset.mode : 'board';
         render();
+        return true;
+
+      case 'table-columns':
+        openTableColumnsPopover(el);
         return true;
 
       case 'ai-suggest':
@@ -833,6 +837,9 @@
         if (!viewId) {
           ui.savedViewId = null;
           resetFilters();
+          ui.tableSort = { key: 'manual', dir: 'asc' };
+          ui.tableGroup = '';
+          ui.tableHidden = [];
           refreshFilterUI();
           render();
           return true;
@@ -843,6 +850,9 @@
         ui.savedViewId = view.id;
         ui.viewMode = view.viewMode || 'board';
         ui.swimlane = view.swimlane || null;
+        ui.tableSort = view.tableSort ? { key: view.tableSort.key || 'manual', dir: view.tableSort.dir === 'desc' ? 'desc' : 'asc' } : { key: 'manual', dir: 'asc' };
+        ui.tableGroup = view.tableGroup || '';
+        ui.tableHidden = Array.isArray(view.tableHidden) ? [...view.tableHidden] : [];
         refreshFilterUI(true);
         render();
         toast(`View “${view.name}” applied`);
@@ -1092,14 +1102,14 @@
       case 'remove-link': {
         const ctx = modalContext();
         if (!ctx) return true;
-        const { board, card } = ctx;
+        const { card } = ctx;
         const id = el.dataset.linkId;
         card.links = (card.links || []).filter((x) => x !== id);
         if (card.linkTypes) delete card.linkTypes[id];
-        const other = board.lists.flatMap((l) => l.cards).find((c) => c.id === id);
-        if (other) {
-          other.links = (other.links || []).filter((x) => x !== card.id);
-          if (other.linkTypes) delete other.linkTypes[card.id];
+        const found = findCardById(state, id);
+        if (found) {
+          found.card.links = (found.card.links || []).filter((x) => x !== card.id);
+          if (found.card.linkTypes) delete found.card.linkTypes[card.id];
         }
         logCard(card, 'You removed a card link', 'link');
         save();

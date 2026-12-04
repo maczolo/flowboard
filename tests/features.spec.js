@@ -326,3 +326,109 @@ test('card quick actions and board pulse', async ({ page }) => {
 
   expect(errors).toEqual([]);
 });
+
+test('editable table view sorts, groups, and hides columns', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.locator('.board-tile[data-id="b_launch"]').click();
+  await page.locator('[data-action="set-view"][data-mode="table"]').click();
+  await expect(page.locator('.table-view')).toBeVisible();
+  await expect(page.locator('[data-table-title]').first()).toBeVisible();
+
+  const titleInput = page.locator('[data-table-title]').first();
+  await titleInput.fill('Table edited card');
+  await titleInput.evaluate((el) => el.blur());
+  await expect(page.locator('.toast').filter({ hasText: 'Card renamed' })).toBeVisible();
+  await expect(page.locator('[data-table-title]').first()).toHaveValue('Table edited card');
+
+  await page.locator('[data-table-list]').first().selectOption({ index: 1 });
+  await expect(page.locator('.toast').filter({ hasText: 'Card moved' })).toBeVisible();
+
+  await page.locator('[data-table-priority]').first().selectOption('urgent');
+  await expect(page.locator('[data-table-priority]').first()).toHaveValue('urgent');
+
+  await page.locator('[data-table-sort]').selectOption('title:desc');
+  await expect(page.locator('[data-table-sort]')).toHaveValue('title:desc');
+
+  await page.locator('[data-table-group]').selectOption('priority');
+  await expect(page.locator('.table-group').first()).toBeVisible();
+
+  await page.locator('[data-action="table-columns"]').click();
+  await page.locator('[data-table-col="members"]').uncheck();
+  await expect(page.locator('.card-table thead th', { hasText: 'Members' })).toHaveCount(0);
+
+  // Saved views now retain sort, grouping, and column choices.
+  await page.locator('.saved-view-tab.add').click();
+  await page.locator('[data-view-name]').fill('Table grouped');
+  await page.locator('[data-save-view]').click();
+  await page.locator('.dialog [data-close]').click();
+  await page.locator('.saved-view-tab').filter({ hasText: 'All cards' }).click();
+  await expect(page.locator('.table-group')).toHaveCount(0);
+  await expect(page.locator('[data-table-sort]')).toHaveValue('manual');
+  await page.locator('.saved-view-tab').filter({ hasText: 'Table grouped' }).click();
+  await expect(page.locator('[data-table-sort]')).toHaveValue('title:desc');
+  await expect(page.locator('.table-group').first()).toBeVisible();
+
+  expect(errors).toEqual([]);
+});
+
+test('cross-board links, backlinks, and rollups', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  // Link a launch card to a card on another board.
+  await page.locator('.board-tile[data-id="b_launch"]').click();
+  await page.locator('.card[data-card-id="c_landing"]').click();
+  await expect(page.locator('.modal')).toBeVisible();
+  await page.locator('.modal [data-action="card-links"]').first().click();
+  await page.locator('[data-link-search]').fill('Interactive product tour');
+  await page.locator('[data-link-card]').filter({ hasText: 'Interactive product tour' }).click();
+  await expect(page.locator('.modal .link-chip:not(.backlink-chip)').filter({ hasText: 'Interactive product tour' })).toBeVisible();
+  await expect(page.locator('.modal .link-chip:not(.backlink-chip)').filter({ hasText: 'Website Refresh' })).toBeVisible();
+  await page.locator('.modal [data-action="close-modal"]').click();
+
+  // The linked card shows a backlink to the launch card.
+  await page.keyboard.press('h');
+  await page.locator('.board-tile[data-id="b_website"]').click();
+  await page.locator('.card').filter({ hasText: 'Interactive product tour' }).click();
+  await expect(page.locator('.modal')).toContainText('Referenced by');
+  await expect(page.locator('.backlink-chip').filter({ hasText: 'Landing page hero v2' })).toBeVisible();
+  await page.locator('.modal [data-action="close-modal"]').click();
+
+  // Add a rollup field that counts linked cards.
+  await page.locator('.board-head [data-action="board-menu"]').click();
+  await page.getByRole('button', { name: 'Custom fields…' }).click();
+  await page.locator('[data-field-name]').fill('Linked cards');
+  await page.locator('[data-field-type]').selectOption('rollup');
+  await page.locator('[data-rollup-include]').selectOption('links');
+  await page.locator('[data-rollup-source]').selectOption('count');
+  await page.locator('[data-add-field]').click();
+  await page.locator('.dialog [data-close]').click();
+
+  await page.locator('.card').filter({ hasText: 'Interactive product tour' }).click();
+  await expect(page.locator('.field').filter({ hasText: 'Linked cards' }).locator('.formula-value')).toHaveText('1');
+
+  // Checkbox properties toggle from the card and persist.
+  await page.locator('.modal [data-action="close-modal"]').click();
+  await page.locator('.board-head [data-action="board-menu"]').click();
+  await page.getByRole('button', { name: 'Custom fields…' }).click();
+  await page.locator('[data-field-name]').fill('Shipped');
+  await page.locator('[data-field-type]').selectOption('checkbox');
+  await page.locator('[data-add-field]').click();
+  await page.locator('.dialog [data-close]').click();
+  await page.locator('.card').filter({ hasText: 'Interactive product tour' }).click();
+  const shipped = page.locator('.field').filter({ hasText: 'Shipped' }).locator('input[type="checkbox"]');
+  await shipped.check();
+  await expect(shipped).toBeChecked();
+  await page.locator('.modal [data-action="close-modal"]').click();
+  await page.locator('.card').filter({ hasText: 'Interactive product tour' }).click();
+  await expect(page.locator('.field').filter({ hasText: 'Shipped' }).locator('input[type="checkbox"]')).toBeChecked();
+  await page.locator('.modal [data-action="close-modal"]').click();
+
+  // The rollup column appears in the table view.
+  await page.locator('[data-action="set-view"][data-mode="table"]').click();
+  await expect(page.locator('.card-table thead th').filter({ hasText: 'Linked cards' })).toBeVisible();
+
+  expect(errors).toEqual([]);
+});

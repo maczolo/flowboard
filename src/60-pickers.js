@@ -121,7 +121,14 @@
     const ctx = modalContext();
     if (!ctx) return;
     const { board, card } = ctx;
-    const others = board.lists.flatMap((l) => l.cards).filter((c) => c.id !== card.id && !c.archived);
+    const all = [];
+    state.boards.forEach((sourceBoard) => {
+      sourceBoard.lists.forEach((list) => {
+        list.cards.forEach((item) => {
+          if (item.id !== card.id && !item.archived) all.push({ board: sourceBoard, list, card: item });
+        });
+      });
+    });
     openPopover(
       anchor,
       `<div class="popover-title">Link a card</div>
@@ -131,45 +138,61 @@
          <option value="blocked-by">is blocked by</option>
          <option value="duplicates">duplicates</option>
        </select></div>
-       <div class="menu">${others.length
-         ? others
-             .map(
-               (c) => `<button class="menu-item" data-link-card="${c.id}">${icon('link')}<span>${esc(c.title)}</span>${card.links?.includes(c.id) ? icon('check') : ''}</button>`
-             )
-             .join('')
-         : '<div class="empty-note" style="padding:8px 12px">No other cards on this board.</div>'}</div>`,
+       <div class="field"><input type="text" data-link-search placeholder="Search cards across boards…" /></div>
+       <div class="menu" data-link-results></div>`,
       {
         className: 'link-pop',
         onMount(pop) {
-          $$('[data-link-card]', pop).forEach((btn) =>
-            btn.addEventListener('click', () => {
-              const id = btn.dataset.linkCard;
-              const linked = board.lists.flatMap((l) => l.cards).find((c) => c.id === id);
-              if (!linked) return;
-              const has = card.links?.includes(id);
-              const type = $('[data-link-type]', pop).value;
-              const inverse = { relates: 'relates', blocks: 'blocked-by', 'blocked-by': 'blocks', duplicates: 'duplicates' }[type];
-              if (has) {
-                card.links = card.links.filter((x) => x !== id);
-                linked.links = (linked.links || []).filter((x) => x !== card.id);
-                if (card.linkTypes) delete card.linkTypes[id];
-                if (linked.linkTypes) delete linked.linkTypes[card.id];
-              } else {
-                card.links = [...new Set([...(card.links || []), id])];
-                linked.links = [...new Set([...(linked.links || []), card.id])];
-                card.linkTypes ||= {};
-                linked.linkTypes ||= {};
-                card.linkTypes[id] = type;
-                linked.linkTypes[card.id] = inverse;
-              }
-              logCard(card, `${has ? 'Unlinked' : `Linked as ${type}`} “${linked.title}”`, 'link');
-              closePopover();
-              save();
-              render();
-              renderModal();
-              toast(has ? 'Card unlinked' : 'Cards linked');
-            })
-          );
+          const results = $('[data-link-results]', pop);
+          const search = $('[data-link-search]', pop);
+          const paint = () => {
+            const q = search.value.trim().toLowerCase();
+            const filtered = all.filter(({ board: sourceBoard, card: item }) => !q || `${item.title} ${sourceBoard.title}`.toLowerCase().includes(q));
+            results.innerHTML = filtered.length
+              ? filtered
+                  .slice(0, 100)
+                  .map(
+                    ({ board: sourceBoard, card: item }) =>
+                      `<button class="menu-item" data-link-card="${item.id}">${icon('link')}<span>${esc(item.title)}<small class="link-board"> · ${esc(sourceBoard.title)}</small></span>${card.links?.includes(item.id) ? icon('check') : ''}</button>`
+                  )
+                  .join('')
+              : '<div class="empty-note" style="padding:8px 12px">No matching cards.</div>';
+          };
+          search.addEventListener('input', paint);
+          paint();
+          results.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-link-card]');
+            if (!btn) return;
+            const id = btn.dataset.linkCard;
+            const found = findCardById(state, id);
+            if (!found) return;
+            const linked = found.card;
+            const has = card.links?.includes(id);
+            const type = $('[data-link-type]', pop).value;
+            const inverse = { relates: 'relates', blocks: 'blocked-by', 'blocked-by': 'blocks', duplicates: 'duplicates' }[type];
+            if (has) {
+              card.links = card.links.filter((x) => x !== id);
+              linked.links = (linked.links || []).filter((x) => x !== card.id);
+              if (card.linkTypes) delete card.linkTypes[id];
+              if (linked.linkTypes) delete linked.linkTypes[card.id];
+            } else {
+              card.links = [...new Set([...(card.links || []), id])];
+              linked.links = [...new Set([...(linked.links || []), card.id])];
+              card.linkTypes ||= {};
+              linked.linkTypes ||= {};
+              card.linkTypes[id] = type;
+              linked.linkTypes[card.id] = inverse;
+            }
+            logCard(card, `${has ? 'Unlinked' : `Linked as ${type}`} “${linked.title}”`, 'link');
+            if (found.board.id !== board.id) {
+              logActivity(found.board, `You linked “${linked.title}” to a card on ${board.title}`, 'link', '', linked.id);
+            }
+            closePopover();
+            save();
+            render();
+            renderModal();
+            toast(has ? 'Card unlinked' : 'Cards linked');
+          });
         },
       }
     );

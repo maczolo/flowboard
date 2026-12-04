@@ -1048,6 +1048,9 @@
     pulseOpen: false,
     todayCursor: null,
     todayFilters: { labels: [], members: [], priority: '' },
+    tableSort: { key: 'manual', dir: 'asc' },
+    tableGroup: '',
+    tableHidden: [],
     pendingTemplate: null,
     viewMode: 'board',
     workShowDone: false,
@@ -1679,6 +1682,9 @@
       ui.filters = { labels: [], members: [], due: '', fields: {}, ...(view.filters || {}) };
       ui.viewMode = ['board', 'calendar', 'table', 'timeline', 'map', 'photos', 'tv'].includes(view.viewMode) ? view.viewMode : 'board';
       ui.swimlane = view.swimlane || null;
+      ui.tableSort = view.tableSort ? { key: view.tableSort.key || 'manual', dir: view.tableSort.dir === 'desc' ? 'desc' : 'asc' } : { key: 'manual', dir: 'asc' };
+      ui.tableGroup = view.tableGroup || '';
+      ui.tableHidden = Array.isArray(view.tableHidden) ? [...view.tableHidden] : [];
     } catch (err) {
       /* ignore malformed links */
     }
@@ -1958,6 +1964,86 @@
 
   function resetTodayFilters() {
     ui.todayFilters = { labels: [], members: [], priority: '' };
+  }
+
+  /* ------------------------------ table views ------------------------------ */
+  function tableAllColumns(board) {
+    return [
+      { key: 'title', label: 'Card', locked: true },
+      { key: 'list', label: 'List' },
+      { key: 'labels', label: 'Labels' },
+      { key: 'due', label: 'Due' },
+      { key: 'members', label: 'Members' },
+      { key: 'priority', label: 'Priority' },
+      { key: 'checklist', label: 'Checklist' },
+      ...(board.fields || []).map((field) => ({ key: `field:${field.id}`, label: field.name, field })),
+    ];
+  }
+
+  function tableVisibleColumns(board) {
+    const hidden = ui.tableHidden || [];
+    return tableAllColumns(board).filter((column) => column.locked || !hidden.includes(column.key));
+  }
+
+  function rollupRelated(card, field) {
+    const cfg = field.rollup || {};
+    let related = [];
+    if (cfg.include === 'subcards') {
+      state.boards.forEach((board) => {
+        board.lists.forEach((list) => {
+          list.cards.forEach((item) => {
+            if (!item.archived && item.parentId === card.id) related.push({ board, list, card: item });
+          });
+        });
+      });
+    } else {
+      related = (card.links || []).map((id) => findCardById(state, id)).filter(Boolean);
+      if (cfg.relation) {
+        related = related.filter((item) => (card.linkTypes?.[item.card.id] || 'relates') === cfg.relation);
+      }
+    }
+    return related.filter((item) => !item.card.archived);
+  }
+
+  function rollupNumeric(card, field) {
+    const cfg = field.rollup || {};
+    const source = cfg.source || 'count';
+    const related = rollupRelated(card, field);
+    if (source === 'points') return related.reduce((n, item) => n + (Number(item.card.points) || 0), 0);
+    if (source === 'logged') return related.reduce((n, item) => n + cardTimeTotal(item.card), 0);
+    if (source === 'due') {
+      const dues = related.map((item) => item.card.due).filter(Boolean);
+      return dues.length ? Math.min(...dues) : null;
+    }
+    if (source === 'checklist') {
+      const items = related.reduce((n, item) => n + (item.card.checklist || []).length, 0);
+      const done = related.reduce((n, item) => n + (item.card.checklist || []).filter((i) => i.done).length, 0);
+      return items ? Math.round((done / items) * 100) : 0;
+    }
+    return related.length;
+  }
+
+  function rollupValue(card, field) {
+    const value = rollupNumeric(card, field);
+    const source = field.rollup?.source || 'count';
+    if (value == null) return '—';
+    if (source === 'checklist') return `${value}%`;
+    if (source === 'logged') return fmtDuration(value);
+    if (source === 'due') return fmtDue(value);
+    return String(value);
+  }
+
+  function backlinksFor(cardId) {
+    const out = [];
+    state.boards.forEach((board) => {
+      board.lists.forEach((list) => {
+        list.cards.forEach((card) => {
+          if (card.archived || !(card.links || []).includes(cardId)) return;
+          out.push({ board, list, card, type: card.linkTypes?.[cardId] || 'relates' });
+        });
+      });
+    });
+    return out;
   }
 
   function applyBoardFilter() {

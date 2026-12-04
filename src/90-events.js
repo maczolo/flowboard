@@ -650,3 +650,99 @@
       layer.style.transform = `translate(${ui.canvasPan?.x || 0}px, ${ui.canvasPan?.y || 0}px) scale(${ui.canvasZoom})`;
     };
   }
+
+  /* ------------------------------ editable table ------------------------------ */
+  function setupTableInteractions() {
+    if (ui.view !== 'board' || ui.viewMode !== 'table') return;
+    const board = activeBoard();
+    if (!board) return;
+
+    $$('[data-table-title]').forEach((input) => {
+      input.addEventListener('change', () => {
+        const found = findCardById(state, input.dataset.cardId);
+        if (!found) return;
+        const value = input.value.trim();
+        if (!value) {
+          input.value = found.card.title;
+          return;
+        }
+        found.card.title = value;
+        found.card.updatedAt = Date.now();
+        logCard(found.card, 'You renamed the card from the table', 'edit');
+        save('Card renamed');
+        render();
+      });
+    });
+
+    $$('[data-table-list]').forEach((select) => {
+      select.addEventListener('change', () => {
+        const found = findCardById(state, select.dataset.cardId);
+        if (!found) return;
+        const target = board.lists.find((list) => list.id === select.value);
+        if (!target || target.id === found.list.id) return;
+        found.list.cards = found.list.cards.filter((card) => card.id !== found.card.id);
+        target.cards.push(found.card);
+        found.card.updatedAt = Date.now();
+        logActivity(board, `You moved “${found.card.title}” from ${found.list.title} to ${target.title}`, 'move', '', found.card.id);
+        save('Card moved');
+        render();
+      });
+    });
+
+    $$('[data-table-due]').forEach((input) => {
+      input.addEventListener('change', () => {
+        const found = findCardById(state, input.dataset.cardId);
+        if (!found) return;
+        found.card.due = input.value ? new Date(`${input.value}T12:00:00`).getTime() : null;
+        if (found.card.due) found.card.dueDone = false;
+        found.card.updatedAt = Date.now();
+        logCard(found.card, input.value ? 'You set the due date from the table' : 'You cleared the due date from the table', 'calendar');
+        save();
+        render();
+      });
+    });
+
+    $$('[data-table-priority]').forEach((select) => {
+      select.addEventListener('change', () => {
+        const found = findCardById(state, select.dataset.cardId);
+        if (!found) return;
+        if (select.value) found.card.priority = select.value;
+        else delete found.card.priority;
+        found.card.updatedAt = Date.now();
+        logCard(found.card, select.value ? `You set priority to ${select.value} from the table` : 'You cleared priority from the table', 'alert');
+        save();
+        render();
+      });
+    });
+
+    $$('[data-table-field]').forEach((input) => {
+      input.addEventListener('change', () => {
+        const found = findCardById(state, input.dataset.cardId);
+        const field = (board.fields || []).find((f) => f.id === input.dataset.fieldId);
+        if (!found || !field) return;
+        let value = input.type === 'checkbox' ? input.checked : input.value;
+        if (field.type === 'date') value = value ? new Date(`${value}T12:00:00`).getTime() : null;
+        else if (field.type === 'number') value = value === '' ? null : Number(value);
+        else if (field.type === 'multi') value = value.split(',').map((s) => s.trim()).filter(Boolean);
+        found.card.fieldValues ||= {};
+        if (value === '' || value == null || value === false || (Array.isArray(value) && !value.length)) delete found.card.fieldValues[field.id];
+        else found.card.fieldValues[field.id] = value;
+        found.card.updatedAt = Date.now();
+        logCard(found.card, `You updated “${field.name}” from the table`, 'align');
+        save();
+        if (field.type === 'checkbox') render();
+      });
+    });
+
+    $('[data-table-sort]')?.addEventListener('change', (e) => {
+      const parts = e.target.value.split(':');
+      const dir = parts.length > 1 ? parts.pop() : 'asc';
+      ui.tableSort = { key: parts.join(':') || 'manual', dir };
+      render();
+    });
+
+    $('[data-table-group]')?.addEventListener('change', (e) => {
+      ui.tableGroup = e.target.value;
+      render();
+    });
+  }

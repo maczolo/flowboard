@@ -133,6 +133,14 @@
                             if (field.type === 'formula') {
                               const computed = evaluateFormula(field.options?.[0] || field.name, card, board);
                               input = `<output class="formula-value">${computed ?? '—'}</output>`;
+                            } else if (field.type === 'rollup') {
+                              input = `<output class="formula-value">${esc(rollupValue(card, field))}</output>`;
+                            } else if (field.type === 'checkbox') {
+                              input = `<label class="check-row compact"><input type="checkbox" data-field-value="${field.id}" ${value ? 'checked' : ''} /><span>${value ? 'Checked' : 'Unchecked'}</span></label>`;
+                            } else if (field.type === 'url') {
+                              input = `<input type="url" data-field-value="${field.id}" value="${esc(value)}" placeholder="https://…" />${value ? `<a class="field-link" href="${esc(value)}" target="_blank" rel="noopener noreferrer">Open link</a>` : ''}`;
+                            } else if (field.type === 'multi') {
+                              input = `<div class="multi-field">${(field.options || []).map((o) => `<label class="check-row compact"><input type="checkbox" data-field-multi="${field.id}" data-option="${esc(o)}" ${(Array.isArray(value) ? value : []).includes(o) ? 'checked' : ''} /><span>${esc(o)}</span></label>`).join('') || '<span class="empty-note">No options</span>'}</div>`;
                             } else if (field.type === 'select') {
                               input = `<select data-field-value="${field.id}"><option value="">—</option>${(field.options || []).map((o) => `<option value="${esc(o)}" ${value === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
                             } else if (field.type === 'date') {
@@ -163,14 +171,22 @@
                 <div class="link-list">
                   ${(card.links || [])
                     .map((id) => {
-                      const linked = board.lists.flatMap((l) => l.cards).find((c) => c.id === id);
+                      const found = findCardById(state, id);
+                      const linked = found?.card;
                       const type = card.linkTypes?.[id] || 'relates';
                       const label = { relates: '', blocks: 'blocks ', 'blocked-by': 'blocked by ', duplicates: 'dup of ' }[type];
-                      return linked ? `<span class="link-chip">${esc(label)}${esc(linked.title)}<button class="icon-btn small" data-action="remove-link" data-link-id="${id}" aria-label="Unlink ${esc(linked.title)}">${icon('x')}</button></span>` : '';
+                      return linked ? `<span class="link-chip">${esc(label)}${esc(linked.title)}${found.board.id !== board.id ? `<small class="link-board">${esc(found.board.title)}</small>` : ''}<button class="icon-btn small" data-action="remove-link" data-link-id="${id}" aria-label="Unlink ${esc(linked.title)}">${icon('x')}</button></span>` : '';
                     })
                     .join('') || '<div class="empty-note">No linked cards.</div>'}
                 </div>
                 <button class="btn ghost sm" data-action="card-links" style="margin-top:6px">${icon('plus')} Link a card</button>
+              </section>
+
+              <section>
+                <div class="section-title">${icon('link')} Referenced by <span class="muted-count">${backlinksFor(card.id).length || ''}</span></div>
+                <div class="link-list">
+                  ${backlinksFor(card.id).map(({ board: sourceBoard, card: sourceCard, type }) => `<button class="link-chip backlink-chip" data-action="search-result" data-board-id="${sourceBoard.id}" data-card-id="${sourceCard.id}" title="Open ${esc(sourceCard.title)}">${icon('chevron')}<span>${esc(sourceCard.title)}</span><small class="link-board">${esc(sourceBoard.title)} · ${esc(type)}</small></button>`).join('') || '<div class="empty-note">No cards reference this one yet.</div>'}
+                </div>
               </section>
 
               <section>
@@ -461,18 +477,35 @@
       const commit = () => {
         const field = (board.fields || []).find((f) => f.id === input.dataset.fieldValue);
         if (!field) return;
-        let value = input.value;
+        let value = input.type === 'checkbox' ? input.checked : input.value;
         if (field.type === 'date') value = value ? new Date(`${value}T12:00:00`).getTime() : null;
         else if (field.type === 'number' && value !== '') value = Number(value);
         if (!card.fieldValues) card.fieldValues = {};
-        if (value === '' || value == null) delete card.fieldValues[field.id];
+        if (value === '' || value == null || value === false) delete card.fieldValues[field.id];
         else card.fieldValues[field.id] = value;
         card.updatedAt = Date.now();
         logCard(card, `You updated “${field.name}”`, 'align');
         save();
+        if (field.type === 'checkbox') renderModal();
       };
       input.addEventListener('input', commit);
       input.addEventListener('change', commit);
+    });
+
+    $$('[data-field-multi]', root).forEach((input) => {
+      input.addEventListener('change', () => {
+        const field = (board.fields || []).find((f) => f.id === input.dataset.fieldMulti);
+        if (!field) return;
+        const selected = $$('[data-field-multi]', root)
+          .filter((box) => box.dataset.fieldMulti === field.id && box.checked)
+          .map((box) => box.dataset.option);
+        card.fieldValues ||= {};
+        if (selected.length) card.fieldValues[field.id] = selected;
+        else delete card.fieldValues[field.id];
+        card.updatedAt = Date.now();
+        logCard(card, `You updated “${field.name}”`, 'align');
+        save();
+      });
     });
 
     $$('.md-toolbar [data-md]', root).forEach((btn) =>

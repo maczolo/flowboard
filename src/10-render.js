@@ -752,34 +752,180 @@
     </div>`;
   }
 
+  function tableSortValue(row, key, board) {
+    const { card, list } = row;
+    if (key === 'title') return card.title.toLowerCase();
+    if (key === 'list') return list.title.toLowerCase();
+    if (key === 'due') return card.due || Infinity;
+    if (key === 'priority') return typeof priorityRank === 'function' ? priorityRank(card) : 0;
+    if (key === 'points') return Number(card.points) || 0;
+    if (key === 'checklist') {
+      const items = card.checklist || [];
+      return items.length ? items.filter((i) => i.done).length / items.length : 0;
+    }
+    if (key.startsWith('field:')) {
+      const field = (board.fields || []).find((f) => f.id === key.slice(6));
+      if (!field) return '';
+      if (field.type === 'formula') return evaluateFormula(field.options?.[0] || field.name, card, board) ?? 0;
+      if (field.type === 'rollup') return rollupNumeric(card, field) ?? 0;
+      const value = card.fieldValues?.[field.id];
+      if (field.type === 'number') return Number(value) || 0;
+      if (field.type === 'date') return value || Infinity;
+      if (field.type === 'checkbox') return value ? 1 : 0;
+      if (field.type === 'multi') return Array.isArray(value) ? value.join(', ').toLowerCase() : '';
+      return String(value ?? '').toLowerCase();
+    }
+    return 0;
+  }
+
+  function tableGroupValue(row, key, board) {
+    const { card, list } = row;
+    if (key === 'list') return list.title;
+    if (key === 'priority') {
+      return card.priority && CARD_PRIORITY_META[card.priority] ? CARD_PRIORITY_META[card.priority].label : 'No priority';
+    }
+    if (key.startsWith('field:')) {
+      const field = (board.fields || []).find((f) => f.id === key.slice(6));
+      if (!field) return '—';
+      if (field.type === 'formula') return String(evaluateFormula(field.options?.[0] || field.name, card, board) ?? '—');
+      if (field.type === 'rollup') return rollupValue(card, field);
+      const value = card.fieldValues?.[field.id];
+      if (field.type === 'checkbox') return value ? 'Checked' : 'Unchecked';
+      if (field.type === 'multi') return Array.isArray(value) && value.length ? value.join(', ') : '—';
+      return value == null || value === '' ? '—' : String(value);
+    }
+    return '';
+  }
+
+  function tableSortOptions(board) {
+    const current = `${ui.tableSort?.key || 'manual'}:${ui.tableSort?.dir || 'asc'}`;
+    const arrow = (key, label) =>
+      ['asc', 'desc']
+        .map((dir) => `<option value="${key}:${dir}" ${current === `${key}:${dir}` ? 'selected' : ''}>${esc(label)} ${dir === 'asc' ? '↑' : '↓'}</option>`)
+        .join('');
+    return [
+      '<option value="manual">Manual order</option>',
+      arrow('title', 'Title'),
+      arrow('due', 'Due'),
+      arrow('priority', 'Priority'),
+      arrow('checklist', 'Checklist'),
+      ...(board.fields || []).map((field) => arrow(`field:${field.id}`, field.name)),
+    ].join('');
+  }
+
+  function tableGroupOptions(board) {
+    const current = ui.tableGroup || '';
+    return [
+      `<option value="" ${current === '' ? 'selected' : ''}>No grouping</option>`,
+      `<option value="list" ${current === 'list' ? 'selected' : ''}>List</option>`,
+      `<option value="priority" ${current === 'priority' ? 'selected' : ''}>Priority</option>`,
+      ...(board.fields || []).map(
+        (field) => `<option value="field:${field.id}" ${current === `field:${field.id}` ? 'selected' : ''}>${esc(field.name)}</option>`
+      ),
+    ].join('');
+  }
+
+  function tableCell(column, row, board) {
+    const { card, list } = row;
+    if (column.key === 'title') {
+      return `<td class="table-title-cell"><input class="table-input" type="text" value="${esc(card.title)}" data-table-title data-card-id="${card.id}" aria-label="Card title" /><button class="icon-btn small table-open" data-action="search-result" data-board-id="${board.id}" data-card-id="${card.id}" aria-label="Open ${esc(card.title)}">${icon('chevron')}</button></td>`;
+    }
+    if (column.key === 'list') {
+      return `<td><select class="table-input" data-table-list data-card-id="${card.id}" aria-label="List for ${esc(card.title)}">${visibleLists(board)
+        .map((item) => `<option value="${item.id}" ${item.id === list.id ? 'selected' : ''}>${esc(item.title)}</option>`)
+        .join('')}</select></td>`;
+    }
+    if (column.key === 'labels') {
+      const labels = card.labels.map((id) => board.labels.find((l) => l.id === id)).filter(Boolean);
+      return `<td>${labels.map((l) => `<span class="label-pill" style="${labelPillStyle(l.color)}">${esc(l.name)}</span>`).join(' ') || '—'}</td>`;
+    }
+    if (column.key === 'due') {
+      return `<td><input class="table-input" type="date" value="${card.due ? toISODate(card.due) : ''}" data-table-due data-card-id="${card.id}" aria-label="Due date for ${esc(card.title)}" /></td>`;
+    }
+    if (column.key === 'members') {
+      const members = card.members.map((id) => board.members.find((m) => m.id === id)).filter(Boolean);
+      return `<td>${members.map((m) => avatar(m, 24)).join(' ') || '—'}</td>`;
+    }
+    if (column.key === 'priority') {
+      return `<td><select class="table-input" data-table-priority data-card-id="${card.id}" aria-label="Priority for ${esc(card.title)}"><option value="">—</option>${Object.entries(CARD_PRIORITY_META)
+        .map(([id, meta]) => `<option value="${id}" ${card.priority === id ? 'selected' : ''}>${meta.label}</option>`)
+        .join('')}</select></td>`;
+    }
+    if (column.key === 'checklist') {
+      const done = card.checklist.filter((i) => i.done).length;
+      return `<td>${card.checklist.length ? `${done}/${card.checklist.length}` : '—'}</td>`;
+    }
+    const field = column.field;
+    if (!field) return '<td>—</td>';
+    if (field.type === 'formula') {
+      return `<td><output class="formula-value">${evaluateFormula(field.options?.[0] || field.name, card, board) ?? '—'}</output></td>`;
+    }
+    if (field.type === 'rollup') {
+      return `<td><output class="formula-value">${esc(rollupValue(card, field))}</output></td>`;
+    }
+    const value = card.fieldValues?.[field.id] ?? '';
+    if (field.type === 'checkbox') {
+      return `<td><input type="checkbox" class="table-check" data-table-field data-field-id="${field.id}" data-card-id="${card.id}" ${value ? 'checked' : ''} aria-label="${esc(field.name)} for ${esc(card.title)}" /></td>`;
+    }
+    if (field.type === 'url') {
+      return `<td><input class="table-input" type="url" value="${esc(value)}" data-table-field data-field-id="${field.id}" data-card-id="${card.id}" placeholder="https://…" aria-label="${esc(field.name)} for ${esc(card.title)}" /></td>`;
+    }
+    if (field.type === 'multi') {
+      return `<td><input class="table-input" type="text" value="${esc(Array.isArray(value) ? value.join(', ') : '')}" data-table-field data-field-id="${field.id}" data-card-id="${card.id}" placeholder="a, b" aria-label="${esc(field.name)} for ${esc(card.title)}" /></td>`;
+    }
+    if (field.type === 'select') {
+      return `<td><select class="table-input" data-table-field data-field-id="${field.id}" data-card-id="${card.id}" aria-label="${esc(field.name)} for ${esc(card.title)}"><option value="">—</option>${(field.options || [])
+        .map((option) => `<option value="${esc(option)}" ${value === option ? 'selected' : ''}>${esc(option)}</option>`)
+        .join('')}</select></td>`;
+    }
+    if (field.type === 'date') {
+      return `<td><input class="table-input" type="date" value="${value ? toISODate(value) : ''}" data-table-field data-field-id="${field.id}" data-card-id="${card.id}" aria-label="${esc(field.name)} for ${esc(card.title)}" /></td>`;
+    }
+    return `<td><input class="table-input" type="${field.type === 'number' ? 'number' : 'text'}" value="${esc(value)}" data-table-field data-field-id="${field.id}" data-card-id="${card.id}" aria-label="${esc(field.name)} for ${esc(card.title)}" /></td>`;
+  }
+
   function renderTable(board) {
     const rows = board.lists.flatMap((list) =>
-      list.cards
-        .filter((c) => !c.archived && cardMatches(board, c))
-        .map((card) => ({ card, list }))
+      list.cards.filter((c) => !c.archived && cardMatches(board, c)).map((card) => ({ card, list }))
     );
-    if (!rows.length) return '<div class="table-view"><p class="empty-state">No cards to show.</p></div>';
+    const columns = tableVisibleColumns(board);
+    const head = `<thead><tr>${columns.map((column) => `<th>${esc(column.label)}</th>`).join('')}</tr></thead>`;
+    const sortKey = ui.tableSort?.key || 'manual';
+    const dir = ui.tableSort?.dir === 'desc' ? -1 : 1;
+    const sorted =
+      sortKey === 'manual'
+        ? rows
+        : [...rows].sort((a, b) => {
+            const av = tableSortValue(a, sortKey, board);
+            const bv = tableSortValue(b, sortKey, board);
+            if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir;
+            return String(av).localeCompare(String(bv)) * dir;
+          });
+    const table = (groupRows) => `<div class="table-scroll"><table class="card-table">${head}<tbody>${groupRows
+      .map((row) => `<tr data-card-id="${row.card.id}">${columns.map((column) => tableCell(column, row, board)).join('')}</tr>`)
+      .join('')}</tbody></table></div>`;
+    let body;
+    if (ui.tableGroup) {
+      const groups = new Map();
+      sorted.forEach((row) => {
+        const key = tableGroupValue(row, ui.tableGroup, board);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(row);
+      });
+      body = [...groups.entries()]
+        .map(([label, groupRows]) => `<section class="table-group"><h3>${esc(label)} <span class="muted-count">${groupRows.length}</span></h3>${table(groupRows)}</section>`)
+        .join('');
+    } else {
+      body = table(sorted);
+    }
     return `<div class="table-view">
-      <table class="card-table">
-        <thead><tr><th>Card</th><th>List</th><th>Labels</th><th>Due</th><th>Members</th><th>Checklist</th></tr></thead>
-        <tbody>
-          ${rows
-            .map(({ card, list }) => {
-              const labels = card.labels.map((id) => board.labels.find((l) => l.id === id)).filter(Boolean);
-              const members = card.members.map((id) => board.members.find((m) => m.id === id)).filter(Boolean);
-              const done = card.checklist.filter((i) => i.done).length;
-              return `<tr data-action="search-result" data-board-id="${board.id}" data-card-id="${card.id}" tabindex="0">
-                <td><strong>${esc(card.title)}</strong>${card.comments.length ? `<span class="muted-count"> ${icon('message')} ${card.comments.length}</span>` : ''}</td>
-                <td>${esc(list.title)}</td>
-                <td>${labels.map((l) => `<span class="label-pill" style="${labelPillStyle(l.color)}">${esc(l.name)}</span>`).join(' ') || '—'}</td>
-                <td>${card.due ? `<span class="badge due-${dueState(card)}">${fmtDue(card.due)}</span>` : '—'}</td>
-                <td>${members.map((m) => avatar(m, 24)).join(' ') || '—'}</td>
-                <td>${card.checklist.length ? `${done}/${card.checklist.length}` : '—'}</td>
-              </tr>`;
-            })
-            .join('')}
-        </tbody>
-      </table>
+      <div class="table-toolbar">
+        <label class="table-control"><span>Sort</span><select data-table-sort>${tableSortOptions(board)}</select></label>
+        <label class="table-control"><span>Group</span><select data-table-group>${tableGroupOptions(board)}</select></label>
+        <button class="btn ghost sm" data-action="table-columns">${icon('align')} Columns</button>
+        <span class="muted-count table-count">${rows.length} card${rows.length === 1 ? '' : 's'}</span>
+      </div>
+      ${rows.length ? body : '<p class="empty-state">No cards to show.</p>'}
     </div>`;
   }
 
@@ -1033,4 +1179,5 @@
     applyI18n();
     if (typeof setupListAutoload === 'function') setupListAutoload();
     if (typeof setupCanvasInteractions === 'function') setupCanvasInteractions();
+    if (typeof setupTableInteractions === 'function') setupTableInteractions();
   }

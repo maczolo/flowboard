@@ -754,6 +754,41 @@
     );
   }
 
+  function openTableColumnsPopover(anchor) {
+    const board = activeBoard();
+    if (!board) return;
+    const hidden = ui.tableHidden || [];
+    const columns = tableAllColumns(board);
+    openPopover(
+      anchor,
+      `<div class="popover-title">Table columns</div>
+       ${columns
+         .map(
+           (column) => `<label class="check-row"><input type="checkbox" data-table-col="${column.key}" ${column.locked || !hidden.includes(column.key) ? 'checked' : ''} ${column.locked ? 'disabled' : ''} /><span class="grow">${esc(column.label)}</span>${column.locked ? '<small>always</small>' : ''}</label>`
+         )
+         .join('')}
+       <div class="popover-actions"><button class="btn ghost sm" data-table-cols-reset>Show all</button></div>`,
+      {
+        onMount(pop) {
+          $$('[data-table-col]', pop).forEach((checkbox) =>
+            checkbox.addEventListener('change', () => {
+              const key = checkbox.dataset.tableCol;
+              const current = new Set(ui.tableHidden || []);
+              if (checkbox.checked) current.delete(key);
+              else current.add(key);
+              ui.tableHidden = [...current];
+              render();
+            })
+          );
+          $('[data-table-cols-reset]', pop).addEventListener('click', () => {
+            ui.tableHidden = [];
+            render();
+          });
+        },
+      }
+    );
+  }
+
   /* ------------------------------ archive ------------------------------ */
   function openArchiveDialog() {
     const board = activeBoard();
@@ -1077,10 +1112,19 @@
            <option value="number">Number</option>
            <option value="date">Date</option>
            <option value="select">Dropdown</option>
+           <option value="multi">Multi-select</option>
+           <option value="checkbox">Checkbox</option>
+           <option value="url">URL</option>
            <option value="formula">Formula</option>
+           <option value="rollup">Rollup</option>
          </select>
        </div>
        <div class="field" data-options-wrap hidden><label for="fieldOptions" data-options-label>Options (one per line)</label><textarea id="fieldOptions" data-field-options rows="2" placeholder="Low&#10;Medium&#10;High"></textarea></div>
+       <div class="rollup-config" data-rollup-wrap hidden>
+         <div class="field"><label>Include</label><select data-rollup-include><option value="links">Linked cards</option><option value="subcards">Subcards</option></select></div>
+         <div class="field"><label>Value</label><select data-rollup-source><option value="count">Card count</option><option value="checklist">Checklist %</option><option value="points">Story points</option><option value="logged">Logged time</option><option value="due">Next due date</option></select></div>
+         <div class="field"><label>Relation</label><select data-rollup-relation><option value="">Any link</option><option value="relates">Relates</option><option value="blocks">Blocks</option><option value="blocked-by">Blocked by</option><option value="duplicates">Duplicates</option></select></div>
+       </div>
        <div class="dialog-actions">
          <button class="btn ghost" data-add-field>${icon('plus')} Add field</button>
          <button class="btn primary" data-close>Done</button>
@@ -1090,8 +1134,10 @@
           const host = $('[data-field-list]', dialog);
           const typeEl = $('[data-field-type]', dialog);
           const optionsWrap = $('[data-options-wrap]', dialog);
+          const rollupWrap = $('[data-rollup-wrap]', dialog);
           const toggleOptions = () => {
-            optionsWrap.hidden = !['select', 'formula'].includes(typeEl.value);
+            optionsWrap.hidden = !['select', 'multi', 'formula'].includes(typeEl.value);
+            rollupWrap.hidden = typeEl.value !== 'rollup';
             const label = $('[data-options-label]', dialog);
             if (label) label.textContent = typeEl.value === 'formula' ? 'Formula (e.g. {points} * 2 + {days})' : 'Options (one per line)';
           };
@@ -1102,7 +1148,7 @@
               board.fields
                 .map(
                   (f) => `<div class="template-row">
-                    ${icon('align')}<span class="grow"><strong>${esc(f.name)}</strong><small>${esc(f.type)}${f.type === 'select' ? ` · ${(f.options || []).join(', ')}` : ''}</small></span>
+                    ${icon('align')}<span class="grow"><strong>${esc(f.name)}</strong><small>${esc(f.type)}${['select', 'multi'].includes(f.type) ? ` · ${(f.options || []).join(', ')}` : f.type === 'rollup' ? ` · ${esc(f.rollup?.source || 'count')} from ${esc(f.rollup?.include || 'links')}` : ''}</small></span>
                     <button class="btn danger sm" data-delete-field="${f.id}" aria-label="Delete ${esc(f.name)}">${icon('trash')}</button>
                   </div>`
                 )
@@ -1129,7 +1175,14 @@
               id: uid('fld'),
               name,
               type,
-              options: type === 'select' ? $('[data-field-options]', dialog).value.split('\n').map((s) => s.trim()).filter(Boolean) : [],
+              options: ['select', 'multi'].includes(type) ? $('[data-field-options]', dialog).value.split('\n').map((s) => s.trim()).filter(Boolean) : [],
+              rollup: type === 'rollup'
+                ? {
+                    include: $('[data-rollup-include]', dialog).value,
+                    source: $('[data-rollup-source]', dialog).value,
+                    relation: $('[data-rollup-relation]', dialog).value,
+                  }
+                : undefined,
             });
             save('Custom field added');
             render();
@@ -1607,19 +1660,25 @@
       filters: JSON.parse(JSON.stringify(ui.filters)),
       viewMode: ui.viewMode,
       swimlane: ui.swimlane ? { ...ui.swimlane } : null,
+      tableSort: { ...(ui.tableSort || { key: 'manual', dir: 'asc' }) },
+      tableGroup: ui.tableGroup || '',
+      tableHidden: [...(ui.tableHidden || [])],
     });
     const applyView = (v) => {
       ui.filters = { labels: [], members: [], due: '', priority: '', type: '', fields: {}, ...JSON.parse(JSON.stringify(v.filters)) };
       ui.savedViewId = v.id;
       ui.viewMode = v.viewMode || 'board';
       ui.swimlane = v.swimlane || null;
+      ui.tableSort = v.tableSort ? { key: v.tableSort.key || 'manual', dir: v.tableSort.dir === 'desc' ? 'desc' : 'asc' } : { key: 'manual', dir: 'asc' };
+      ui.tableGroup = v.tableGroup || '';
+      ui.tableHidden = Array.isArray(v.tableHidden) ? [...v.tableHidden] : [];
       refreshFilterUI(true);
       render();
       toast(`View “${v.name}” applied`);
     };
     openDialog(
       `<h2>Saved views</h2>
-       <p>Store a filter, view mode, and swimlane combination — or share it as a link.</p>
+       <p>Store filters, view mode, sort/group/columns, and swimlanes — or share it as a link.</p>
        <div class="template-list" data-view-list></div>
        <div class="field"><label for="viewName">Name for current view</label><input id="viewName" data-view-name placeholder="e.g. My urgent board" maxlength="40" /></div>
        <div class="dialog-actions">
@@ -1634,7 +1693,7 @@
             host.innerHTML =
               board.savedViews
                 .map(
-                  (v) => `<div class="template-row">${icon('grid')}<span class="grow"><strong>${esc(v.name)}</strong><small>${esc(v.viewMode)}${v.swimlane ? ` · ${v.swimlane.type}` : ''}</small></span>
+                  (v) => `<div class="template-row">${icon('grid')}<span class="grow"><strong>${esc(v.name)}</strong><small>${esc(v.viewMode)}${v.tableSort && v.tableSort.key !== 'manual' ? ` · sorted by ${esc(v.tableSort.key)}` : ''}${v.tableGroup ? ' · grouped' : ''}${v.swimlane ? ` · ${v.swimlane.type}` : ''}</small></span>
                     <button class="btn sm" data-apply-view="${v.id}">Apply</button>
                     <button class="btn danger sm" data-delete-view="${v.id}" aria-label="Delete ${esc(v.name)}">${icon('trash')}</button></div>`
                 )
