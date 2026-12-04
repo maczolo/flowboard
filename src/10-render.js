@@ -396,6 +396,10 @@
     const dueToday = groups.overdue.length + groups.today.length;
     const planned = dueToday + groups.done.length;
     const pct = planned ? Math.round((groups.done.length / planned) * 100) : 0;
+    const archivedToday = visibleBoards().reduce(
+      (n, b) => n + (b.activity || []).filter((entry) => entry.icon === 'archive' && entry.cardId && entry.ts >= todayStart()).length,
+      0
+    );
     const dateLabel = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
     const row = (card) => {
       const item = byCard.get(card.id);
@@ -432,6 +436,16 @@
       </section>`;
     };
     const hasAny = Object.values(groups).some((cards) => cards.length);
+    const wrapVisible = groups.done.length || archivedToday || groups.tomorrow.length;
+    const wrapPhrase = groups.done.length && groups.done.length >= dueToday ? 'Day wrapped — nice work.' : groups.done.length ? 'Good progress today.' : 'Ready to wrap up?';
+    const wrapCard = (card) => {
+      const item = byCard.get(card.id);
+      if (!item) return '';
+      return `<button class="today-wrap-card" data-action="search-result" data-board-id="${item.board.id}" data-card-id="${card.id}">
+        <span class="today-wrap-title">${esc(card.title)}</span>
+        <small>${esc(item.board.title)}</small>
+      </button>`;
+    };
     return `
       <main class="work-view today-view">
         <div class="work-head">
@@ -465,6 +479,27 @@
           ${group('unscheduled', 'Needs a date', 'inbox')}
           ${group('done', 'Completed today', 'check', 'tone-ok')}
         </div>
+        ${wrapVisible ? `<section class="today-wrap" aria-label="Daily wrap-up">
+          <div class="today-wrap-main">
+            <p class="home-eyebrow">${icon('sun')} Daily wrap-up</p>
+            <h2>${wrapPhrase}</h2>
+            <p class="today-wrap-sub">${groups.done.length} completed today · ${archivedToday} archived · ${groups.tomorrow.length} due tomorrow</p>
+            <div class="today-wrap-stats">
+              <div><strong>${groups.done.length}</strong><span>Done</span></div>
+              <div><strong>${archivedToday}</strong><span>Archived</span></div>
+              <div><strong>${groups.tomorrow.length}</strong><span>Tomorrow</span></div>
+            </div>
+            <div class="today-wrap-actions">
+              <button class="btn primary sm" data-action="today-clear-done" ${groups.done.length ? '' : 'disabled'}>${icon('archive')} Clear completed</button>
+              <button class="btn ghost sm" data-action="focus-timer">${icon('clock')} Focus</button>
+            </div>
+          </div>
+          <div class="today-wrap-tomorrow">
+            <div class="today-wrap-label">${icon('calendar')} Tomorrow</div>
+            ${groups.tomorrow.length ? groups.tomorrow.slice(0, 4).map(wrapCard).join('') : `<p class="today-wrap-empty">Nothing scheduled for tomorrow yet.</p>`}
+            ${groups.tomorrow.length > 4 ? `<p class="today-wrap-more">+${groups.tomorrow.length - 4} more</p>` : ''}
+          </div>
+        </section>` : ''}
         <div class="work-empty" id="workEmpty" ${ui.q ? '' : 'hidden'}>${icon('search')}<p>No cards match your search.</p></div>
         ${!hasAny ? `<div class="work-empty work-empty-all">${icon('check')}<h2>You are clear for today</h2><p>Pick something from a board or schedule the next piece of work.</p><button class="btn primary" data-action="go-home">${icon('board')} Browse boards</button></div>` : ''}
       </main>`;

@@ -158,9 +158,12 @@ test('today view plans and reschedules work', async ({ page }) => {
   const doneTitle = (await doneRow.locator('.work-title').textContent())?.trim();
   await doneRow.locator('.work-check').click();
   await expect(page.locator('.today-group[data-group="done"]')).toContainText(doneTitle);
-  await page.locator('[data-action="today-clear-done"]').click();
+  await page.locator('.today-group[data-group="done"] [data-action="today-clear-done"]').click();
   await expect(page.locator('.toast').filter({ hasText: /Archived \d+ completed card/ })).toBeVisible();
   await expect(page.locator('.today-group[data-group="done"]')).toHaveCount(0);
+  await expect(page.locator('.today-wrap')).toBeVisible();
+  await expect(page.locator('.today-wrap')).toContainText('Daily wrap-up');
+  await expect(page.locator('.today-wrap')).toContainText('Archived');
 
   await page.keyboard.press('h');
   await page.locator('.topbar [data-action="open-today"]').click();
