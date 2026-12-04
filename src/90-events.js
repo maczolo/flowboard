@@ -57,6 +57,55 @@
     el?.focus();
   }
 
+  /* ------------------------------ Today keyboard flow ------------------------------ */
+  function todayRows() {
+    return $$('.today-view .today-row');
+  }
+
+  function todayCursorRow(rows = todayRows()) {
+    return (
+      rows.find((row) => row.classList.contains('is-cursor')) ||
+      (ui.todayCursor ? rows.find((row) => row.dataset.cardId === ui.todayCursor) : null) ||
+      null
+    );
+  }
+
+  function setTodayCursor(row) {
+    if (!row) return;
+    $$('.today-view .today-row.is-cursor').forEach((el) => el.classList.remove('is-cursor'));
+    row.classList.add('is-cursor');
+    ui.todayCursor = row.dataset.cardId || null;
+    row.focus({ preventScroll: false });
+  }
+
+  function moveTodayCursor(direction) {
+    const rows = todayRows();
+    if (!rows.length) return;
+    const current = todayCursorRow(rows);
+    const index = current ? rows.indexOf(current) : -1;
+    const next = Math.max(0, Math.min(rows.length - 1, index + direction));
+    setTodayCursor(rows[next]);
+  }
+
+  function activateTodayRow(row, key) {
+    if (!row) return false;
+    const selector =
+      key === 'x' ? '[data-action="work-toggle-done"]'
+        : key === 's' ? '[data-action="today-reschedule"], [data-action="today-schedule"]'
+          : key === 'p' ? '[data-action="pin-card"]'
+            : key === 'f' ? '[data-action="focus-card"]'
+              : key === 'enter' ? '[data-action="search-result"]'
+                : null;
+    const target = selector && $(selector, row);
+    if (!target || target.disabled) return false;
+    ui.todayCursor = row.dataset.cardId || null;
+    target.click();
+    // Actions re-render the view; restore the cursor on the fresh row.
+    const fresh = todayRows().find((el) => el.dataset.cardId === ui.todayCursor);
+    if (fresh) setTodayCursor(fresh);
+    return true;
+  }
+
   document.addEventListener(
     'click',
     (e) => {
@@ -216,6 +265,29 @@
       e.preventDefault();
       openCommandPalette();
       return;
+    }
+    if (
+      ui.view === 'today' &&
+      !ui.modal &&
+      !typing &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.altKey
+    ) {
+      const key = e.key.toLowerCase();
+      if (key === 'j' || key === 'arrowdown' || key === 'k' || key === 'arrowup') {
+        e.preventDefault();
+        moveTodayCursor(key === 'j' || key === 'arrowdown' ? 1 : -1);
+        return;
+      }
+      const onControl = !!e.target.closest?.('button, a, input, textarea, select');
+      if (['x', 's', 'p', 'f', 'enter'].includes(key) && !(key === 'enter' && onControl)) {
+        const row = todayCursorRow();
+        if (row && activateTodayRow(row, key)) {
+          e.preventDefault();
+          return;
+        }
+      }
     }
     if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest?.('input, textarea, [contenteditable]') && !ui.modal) {
       e.preventDefault();

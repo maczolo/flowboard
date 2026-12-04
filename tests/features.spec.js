@@ -176,6 +176,53 @@ test('today view plans and reschedules work', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('today keyboard flow and per-card focus sessions', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.keyboard.press('t');
+  await expect(page.locator('.today-view')).toBeVisible();
+
+  // J/K move a visible cursor through the rows.
+  await page.keyboard.press('j');
+  const cursor = page.locator('.today-view .today-row.is-cursor');
+  await expect(cursor).toHaveCount(1);
+  const firstId = await cursor.getAttribute('data-card-id');
+  const firstTitle = (await cursor.locator('.work-title').textContent())?.trim();
+  await page.keyboard.press('j');
+  expect(await page.locator('.today-view .today-row.is-cursor').getAttribute('data-card-id')).not.toBe(firstId);
+  await page.keyboard.press('k');
+  await expect(page.locator('.today-view .today-row.is-cursor')).toHaveAttribute('data-card-id', firstId);
+
+  // P pins the focused card.
+  await page.keyboard.press('p');
+  await expect(page.locator('#focus-dock .dock-chip')).toHaveCount(1);
+
+  // S reschedules the focused card.
+  await page.keyboard.press('s');
+  await expect(page.locator('.toast').filter({ hasText: 'Moved to tomorrow' })).toBeVisible();
+  await expect(page.locator('.today-group[data-group="tomorrow"]')).toContainText(firstTitle);
+
+  // F starts a focus session for the focused card and logs the time when it completes.
+  await page.clock.install();
+  await page.keyboard.press('f');
+  await expect(page.getByRole('heading', { name: 'Focus timer' })).toBeVisible();
+  await expect(page.locator('.dialog')).toContainText(firstTitle);
+  await expect(page.locator('.dialog [data-focus-total]')).toBeVisible();
+  await page.locator('[data-timer-toggle]').click();
+  await page.clock.runFor(25 * 60 * 1000);
+  await expect(page.locator('.toast').filter({ hasText: /Focus session complete — logged 25m/ })).toBeVisible();
+  const entries = await page.evaluate((id) => findCardById(state, id)?.card.time?.entries?.length || 0, firstId);
+  expect(entries).toBeGreaterThan(0);
+  await page.locator('.dialog [data-close]').click();
+
+  // X completes the focused card.
+  await page.keyboard.press('x');
+  await expect(page.locator('.today-group[data-group="done"]')).toContainText(firstTitle);
+
+  expect(errors).toEqual([]);
+});
+
 test('card quick actions and board pulse', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (err) => errors.push(err.message));

@@ -1046,6 +1046,7 @@
     selection: new Set(),
     savedViewId: null,
     pulseOpen: false,
+    todayCursor: null,
     pendingTemplate: null,
     viewMode: 'board',
     workShowDone: false,

@@ -1241,6 +1241,10 @@
         openFocusTimer();
         return true;
 
+      case 'focus-card':
+        openFocusTimer({ cardId: el.dataset.cardId });
+        return true;
+
       case 'focus-checklist': {
         const input = $('[data-role="checklist-input"]');
         input?.scrollIntoView({ block: 'center' });

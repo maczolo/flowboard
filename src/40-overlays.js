@@ -852,6 +852,11 @@
          ${row(['/'], 'Focus search')}
          ${row(['M'], 'Open My work')}
          ${row(['T'], 'Open Today')}
+         ${row(['J', 'K'], 'Move through Today rows')}
+         ${row(['X'], 'Complete the focused Today card')}
+         ${row(['S'], 'Reschedule the focused Today card')}
+         ${row(['P'], 'Pin the focused Today card')}
+         ${row(['F'], 'Start a focus session')}
          ${row(['Enter'], 'Open the focused card')}
          ${row(['Esc'], 'Close popover, panel, dialog, or card')}
          ${row(['⌘/Ctrl', 'Z'], 'Undo')}
@@ -3513,13 +3518,34 @@
 
   /* ------------------------------ focus timer ------------------------------ */
   let focusTimer = null;
-  function openFocusTimer() {
+  function openFocusTimer(target = {}) {
+    const found = target && target.cardId ? findCardById(state, target.cardId) : null;
+    const card = found?.card;
+    const board = found?.board;
     let remaining = 25 * 60;
     let running = false;
+    let accumulated = 0; // seconds actually spent focusing
+    let logged = false;
+    const logSession = () => {
+      if (!card || logged || accumulated < 30) return 0;
+      logged = true;
+      const ms = accumulated * 1000;
+      const end = Date.now();
+      card.time ||= { estimate: 0, entries: [] };
+      card.time.entries ||= [];
+      card.time.entries.push({ start: end - ms, end });
+      card.updatedAt = end;
+      logCard(card, `You logged ${fmtDuration(ms)} of focus`, 'clock');
+      logActivity(board, `You focused on “${card.title}” for ${fmtDuration(ms)}`, 'clock', '', card.id);
+      save();
+      render();
+      return ms;
+    };
     openDialog(
       `<h2>Focus timer</h2>
-       <p>A 25-minute pomodoro. Pair it with a card's time tracker.</p>
+       <p>${card ? `A 25-minute session on <strong>${esc(card.title)}</strong>. Time is logged to the card when the session ends.` : "A 25-minute pomodoro. Pair it with a card's time tracker."}</p>
        <div class="timer-display" data-timer-clock>25:00</div>
+       ${card ? `<p class="focus-card-meta">${icon('clock')} <span data-focus-total>${fmtDuration(cardTimeTotal(card))}</span> tracked${card.time?.estimate ? ` · ${card.time.estimate}h estimate` : ''}</p>` : ''}
        <div class="dialog-actions">
          <button class="btn primary" data-timer-toggle>Start</button>
          <button class="btn ghost" data-timer-reset>Reset</button>
@@ -3529,8 +3555,12 @@
         onMount(dialog) {
           const clock = $('[data-timer-clock]', dialog);
           const toggle = $('[data-timer-toggle]', dialog);
+          const total = $('[data-focus-total]', dialog);
           const paint = () => {
             clock.textContent = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
+          };
+          const paintTotal = () => {
+            if (total && card) total.textContent = fmtDuration(cardTimeTotal(card));
           };
           const stop = () => {
             if (focusTimer) clearInterval(focusTimer);
@@ -3544,23 +3574,35 @@
             toggle.textContent = 'Pause';
             focusTimer = setInterval(() => {
               remaining--;
+              accumulated++;
               paint();
               if (remaining <= 0) {
                 stop();
-                toast('Focus session complete');
-                const board = activeBoard();
-                if (board) logActivity(board, 'You completed a 25-minute focus session', 'clock');
-                save();
+                const ms = logSession();
+                paintTotal();
+                if (ms) toast(`Focus session complete — logged ${fmtDuration(ms)}${card ? ` to “${card.title}”` : ''}`);
+                else toast('Focus session complete');
+                if (!card) {
+                  const active = activeBoard();
+                  if (active) logActivity(active, 'You completed a 25-minute focus session', 'clock');
+                  save();
+                }
               }
             }, 1000);
           });
           $('[data-timer-reset]', dialog).addEventListener('click', () => {
             stop();
             remaining = 25 * 60;
+            accumulated = 0;
+            logged = false;
             paint();
           });
-          // Stop the interval when the dialog closes.
-          backdropObserver(dialog, stop);
+          // Log any focus time when the dialog closes, then stop the interval.
+          backdropObserver(dialog, () => {
+            stop();
+            const ms = logSession();
+            if (ms) toast(`Logged ${fmtDuration(ms)}${card ? ` to “${card.title}”` : ''}`);
+          });
         },
       }
     );

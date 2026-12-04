@@ -154,6 +154,7 @@
         </button>
         ${card.due ? `<span class="badge due-${dueState(card)}">${fmtDue(card.due)}</span>` : ''}
         <div class="today-row-actions">
+          <button class="today-action" data-action="focus-card" data-card-id="${card.id}" title="Start a focus session" aria-label="Start a focus session: ${esc(card.title)}">${icon('target')}</button>
           ${card.due && !card.dueDone ? `<button class="today-action" data-action="today-reschedule" data-board-id="${board?.id || ''}" data-card-id="${card.id}" data-days="1" title="Move to tomorrow" aria-label="Move to tomorrow: ${esc(card.title)}">${icon('calendar')}</button>` : ''}
           <button class="today-action ${(state.dock || []).includes(card.id) ? 'is-on' : ''}" data-action="pin-card" data-card-id="${card.id}" title="${(state.dock || []).includes(card.id) ? 'Unpin from focus dock' : 'Pin to focus dock'}" aria-label="${(state.dock || []).includes(card.id) ? 'Unpin' : 'Pin'} ${esc(card.title)} to focus dock" aria-pressed="${(state.dock || []).includes(card.id)}">${icon((state.dock || []).includes(card.id) ? 'star-filled' : 'star')}</button>
         </div>
@@ -411,7 +412,8 @@
       const diff = card.due ? Math.round((startOfDay(card.due) - todayStart()) / DAY) : null;
       const days = diff !== null && diff <= 0 ? 1 : 0;
       const rescheduleLabel = diff === null ? 'Schedule for today' : days === 0 ? 'Move to today' : 'Move to tomorrow';
-      return `<div class="work-row today-row" data-search="${esc(search)}">
+      const cursor = ui.todayCursor === card.id;
+      return `<div class="work-row today-row${cursor ? ' is-cursor' : ''}" data-search="${esc(search)}" data-card-id="${card.id}" tabindex="-1">
         <button class="work-check ${card.dueDone ? 'is-done' : ''}" data-action="work-toggle-done" data-board-id="${board.id}" data-card-id="${card.id}" title="${card.dueDone ? 'Mark incomplete' : 'Mark complete'}" aria-label="${card.dueDone ? 'Mark incomplete' : 'Mark complete'}: ${esc(card.title)}" ${card.due ? '' : 'disabled'}>${icon(card.dueDone ? 'check-square' : 'check')}</button>
         <button class="work-open" data-action="search-result" data-board-id="${board.id}" data-card-id="${card.id}">
           <span class="work-row-main">
@@ -421,7 +423,8 @@
           ${card.dueDone ? `<span class="badge due-done">Done</span>` : card.due ? `<span class="badge due-${dueState(card)}">${fmtDue(card.due)}</span>` : ''}
         </button>
         <span class="today-row-actions">
-          ${card.dueDone ? '' : `<button class="today-action" data-action="${days === 0 ? 'today-schedule' : 'today-reschedule'}" data-board-id="${board.id}" data-card-id="${card.id}" data-days="${days}" title="${rescheduleLabel}" aria-label="${rescheduleLabel}: ${esc(card.title)}">${icon(days === 0 ? 'clock' : 'calendar')}</button>`}
+          ${card.dueDone ? '' : `<button class="today-action" data-action="focus-card" data-card-id="${card.id}" title="Start a focus session" aria-label="Start a focus session: ${esc(card.title)}">${icon('target')}</button>
+          <button class="today-action" data-action="${days === 0 ? 'today-schedule' : 'today-reschedule'}" data-board-id="${board.id}" data-card-id="${card.id}" data-days="${days}" title="${rescheduleLabel}" aria-label="${rescheduleLabel}: ${esc(card.title)}">${icon(days === 0 ? 'clock' : 'calendar')}</button>`}
           <button class="today-action ${pinned ? 'is-on' : ''}" data-action="pin-card" data-card-id="${card.id}" title="${pinned ? 'Unpin from focus dock' : 'Pin to focus dock'}" aria-label="${pinned ? 'Unpin' : 'Pin'} ${esc(card.title)} to focus dock" aria-pressed="${pinned}">${icon(pinned ? 'star-filled' : 'star')}</button>
         </span>
       </div>`;
@@ -453,6 +456,7 @@
             <p class="home-eyebrow">${icon('calendar')} Daily plan</p>
             <h1>Today</h1>
             <p class="work-sub">${esc(dateLabel)} · ${dueToday} due or overdue${groups.done.length ? ` · ${groups.done.length} completed` : ''}</p>
+            <p class="today-kbd"><kbd>J</kbd><kbd>K</kbd> move · <kbd>X</kbd> done · <kbd>S</kbd> reschedule · <kbd>P</kbd> pin · <kbd>F</kbd> focus</p>
           </div>
           <div class="work-actions">
             <button class="btn ghost sm" data-action="open-work">${icon('target')} My work</button>
