@@ -432,3 +432,76 @@ test('cross-board links, backlinks, and rollups', async ({ page }) => {
 
   expect(errors).toEqual([]);
 });
+
+test('saved view templates copy to another board', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.locator('.board-tile[data-id="b_launch"]').click();
+  await page.locator('.saved-view-tab.add').click();
+  await page.locator('[data-view-name]').fill('Urgent table');
+  await page.locator('[data-save-view]').click();
+
+  const row = page.locator('.dialog .template-row').filter({ hasText: 'Urgent table' });
+  await expect(row).toBeVisible();
+  await row.locator('[data-copy-view-to]').click();
+  await page.locator('.copy-view-pop [data-copy-view-board]').filter({ hasText: 'Website Refresh' }).click();
+  await expect(page.locator('.toast').filter({ hasText: 'View copied to Website Refresh' })).toBeVisible();
+  await page.locator('.dialog [data-close]').click();
+
+  await page.keyboard.press('h');
+  await page.locator('.board-tile[data-id="b_website"]').click();
+  await expect(page.locator('.saved-view-tab').filter({ hasText: 'Urgent table' })).toBeVisible();
+
+  expect(errors).toEqual([]);
+});
+
+test('connected filter shows a card neighborhood', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.locator('.board-tile[data-id="b_launch"]').click();
+  await page.locator('.card').filter({ hasText: 'Landing page hero v2' }).click();
+  await page.locator('.modal [data-action="card-links"]').first().click();
+  await page.locator('[data-link-search]').fill('Board permissions matrix');
+  await page.locator('[data-link-card]').filter({ hasText: 'Board permissions matrix' }).click();
+  await expect(page.locator('.modal .link-chip:not(.backlink-chip)').filter({ hasText: 'Board permissions matrix' })).toBeVisible();
+
+  await page.locator('.modal [data-action="filter-connected"]').click();
+  await expect(page.locator('.filter-chip').filter({ hasText: 'Connected: Landing page hero v2' })).toBeVisible();
+  await expect(page.locator('.card').filter({ hasText: 'Board permissions matrix' })).not.toHaveClass(/is-filtered-out/);
+  await expect(page.locator('.card').filter({ hasText: 'Research competitor onboarding flows' })).toHaveClass(/is-filtered-out/);
+
+  await page.locator('.filter-chip').filter({ hasText: 'Connected: Landing page hero v2' }).click();
+  await expect(page.locator('.filter-chip')).toHaveCount(0);
+  await expect(page.locator('.card').filter({ hasText: 'Research competitor onboarding flows' })).not.toHaveClass(/is-filtered-out/);
+
+  expect(errors).toEqual([]);
+});
+
+test('custom fields can show on card fronts', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.locator('.board-tile[data-id="b_launch"]').click();
+  await page.locator('.board-head [data-action="board-menu"]').click();
+  await page.getByRole('button', { name: 'Custom fields…' }).click();
+  await page.locator('[data-field-name]').fill('Effort');
+  await page.locator('[data-field-type]').selectOption('number');
+  await page.locator('[data-add-field]').click();
+
+  const row = page.locator('.dialog .template-row').filter({ hasText: 'Effort' });
+  await expect(row.locator('[data-toggle-field-card]')).toHaveText(/Hidden/);
+  await row.locator('[data-toggle-field-card]').click();
+  await expect(row.locator('[data-toggle-field-card]')).toHaveText(/On card/);
+  await page.locator('.dialog [data-close]').click();
+
+  await page.locator('.card').filter({ hasText: 'Landing page hero v2' }).click();
+  const effort = page.locator('.modal .field').filter({ hasText: 'Effort' }).locator('[data-field-value]');
+  await effort.fill('5');
+  await page.locator('.modal [data-action="close-modal"]').click();
+
+  await expect(page.locator('.card').filter({ hasText: 'Landing page hero v2' }).locator('.field-badge')).toHaveText('Effort: 5');
+
+  expect(errors).toEqual([]);
+});

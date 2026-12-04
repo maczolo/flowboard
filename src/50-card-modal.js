@@ -167,7 +167,7 @@
               </section>
 
               <section>
-                <div class="section-title">${icon('link')} Linked cards <span class="muted-count">${(card.links || []).length || ''}</span></div>
+                <div class="section-title">${icon('link')} Linked cards <span class="muted-count">${(card.links || []).length || ''}</span><button class="btn ghost sm section-action" data-action="filter-connected" data-card-id="${card.id}" title="Show only cards connected to this one">${icon('filter')} Filter board</button></div>
                 <div class="link-list">
                   ${(card.links || [])
                     .map((id) => {

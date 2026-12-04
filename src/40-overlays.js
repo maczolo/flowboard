@@ -561,7 +561,7 @@
 
   /* ------------------------------ filters UI ------------------------------ */
   function resetFilters() {
-    ui.filters = { labels: [], members: [], due: '', priority: '', type: '', fields: {} };
+    ui.filters = { labels: [], members: [], due: '', priority: '', type: '', fields: {}, connected: '' };
     ui.savedViewId = null;
   }
 
@@ -625,6 +625,20 @@
            ${Object.entries(CARD_TYPE_META).map(([id, meta]) => `<option value="${id}" ${f.type === id ? 'selected' : ''}>${meta.label}</option>`).join('')}
          </select>
        </div>
+       <div class="field"><label>Connected to</label>
+         <select data-filter-connected>
+           <option value="">Any card</option>
+           ${state.boards
+             .map((sourceBoard) => {
+               const cards = sourceBoard.lists.flatMap((list) => list.cards).filter((card) => !card.archived);
+               if (!cards.length) return '';
+               return `<optgroup label="${esc(sourceBoard.title)}">${cards
+                 .map((card) => `<option value="${card.id}" ${f.connected === card.id ? 'selected' : ''}>${esc(card.title)}</option>`)
+                 .join('')}</optgroup>`;
+             })
+             .join('')}
+         </select>
+       </div>
        ${
          (board.fields || []).length
            ? `<div class="popover-title" style="padding-top:8px">Custom fields</div>
@@ -667,6 +681,10 @@
           });
           $('[data-filter-type]', pop).addEventListener('change', (e) => {
             f.type = e.target.value;
+            refreshFilterUI();
+          });
+          $('[data-filter-connected]', pop).addEventListener('change', (e) => {
+            f.connected = e.target.value;
             refreshFilterUI();
           });
           $$('[data-filter-field]', pop).forEach((input) => {
@@ -1149,6 +1167,7 @@
                 .map(
                   (f) => `<div class="template-row">
                     ${icon('align')}<span class="grow"><strong>${esc(f.name)}</strong><small>${esc(f.type)}${['select', 'multi'].includes(f.type) ? ` · ${(f.options || []).join(', ')}` : f.type === 'rollup' ? ` · ${esc(f.rollup?.source || 'count')} from ${esc(f.rollup?.include || 'links')}` : ''}</small></span>
+                    <button class="btn sm ${f.showOnCard ? 'primary' : 'ghost'}" data-toggle-field-card="${f.id}" aria-pressed="${f.showOnCard ? 'true' : 'false'}" title="Show this field on card fronts">${icon('board')} ${f.showOnCard ? 'On card' : 'Hidden'}</button>
                     <button class="btn danger sm" data-delete-field="${f.id}" aria-label="Delete ${esc(f.name)}">${icon('trash')}</button>
                   </div>`
                 )
@@ -1156,7 +1175,17 @@
           };
           paint();
           host.addEventListener('click', (e) => {
+            const toggle = e.target.closest('[data-toggle-field-card]');
             const del = e.target.closest('[data-delete-field]');
+            if (toggle) {
+              const field = (board.fields || []).find((f) => f.id === toggle.dataset.toggleFieldCard);
+              if (!field) return;
+              field.showOnCard = !field.showOnCard;
+              save(field.showOnCard ? 'Field shown on cards' : 'Field hidden from cards');
+              render();
+              paint();
+              return;
+            }
             if (!del) return;
             board.fields = board.fields.filter((f) => f.id !== del.dataset.deleteField);
             board.lists.forEach((l) => l.cards.forEach((c) => {
@@ -1652,6 +1681,49 @@
   }
 
   /* ------------------------------ saved views ------------------------------ */
+  function uniqueViewName(board, base) {
+    const names = new Set((board.savedViews || []).map((v) => v.name));
+    if (!names.has(base)) return base;
+    let n = 2;
+    while (names.has(`${base} ${n}`)) n++;
+    return `${base} ${n}`;
+  }
+
+  function openCopyViewPopover(anchor, view, sourceBoard) {
+    const targets = state.boards.filter((b) => b.id !== sourceBoard.id);
+    openPopover(
+      anchor,
+      `<div class="popover-title">Copy “${esc(view.name)}” to</div>
+       <div class="menu">${
+         targets.length
+           ? targets
+               .map(
+                 (b) => `<button class="menu-item" data-copy-view-board="${b.id}">${icon('board')}<span>${esc(b.title)}</span><small class="muted-count">${(b.savedViews || []).length}</small></button>`
+               )
+               .join('')
+           : '<div class="empty-note" style="padding:8px 12px">No other boards yet.</div>'
+       }</div>`,
+      {
+        className: 'copy-view-pop',
+        onMount(pop) {
+          $$('[data-copy-view-board]', pop).forEach((btn) =>
+            btn.addEventListener('click', () => {
+              const target = state.boards.find((b) => b.id === btn.dataset.copyViewBoard);
+              if (!target) return;
+              if (!Array.isArray(target.savedViews)) target.savedViews = [];
+              const copy = JSON.parse(JSON.stringify(view));
+              copy.id = uid('view');
+              copy.name = uniqueViewName(target, view.name);
+              target.savedViews.push(copy);
+              save(`View copied to ${target.title}`);
+              closePopover();
+            })
+          );
+        },
+      }
+    );
+  }
+
   function openSavedViewsDialog(targetBoard) {
     const board = targetBoard || activeBoard();
     if (!board) return;
@@ -1665,7 +1737,7 @@
       tableHidden: [...(ui.tableHidden || [])],
     });
     const applyView = (v) => {
-      ui.filters = { labels: [], members: [], due: '', priority: '', type: '', fields: {}, ...JSON.parse(JSON.stringify(v.filters)) };
+      ui.filters = { labels: [], members: [], due: '', priority: '', type: '', fields: {}, connected: '', ...JSON.parse(JSON.stringify(v.filters)) };
       ui.savedViewId = v.id;
       ui.viewMode = v.viewMode || 'board';
       ui.swimlane = v.swimlane || null;
@@ -1695,6 +1767,7 @@
                 .map(
                   (v) => `<div class="template-row">${icon('grid')}<span class="grow"><strong>${esc(v.name)}</strong><small>${esc(v.viewMode)}${v.tableSort && v.tableSort.key !== 'manual' ? ` · sorted by ${esc(v.tableSort.key)}` : ''}${v.tableGroup ? ' · grouped' : ''}${v.swimlane ? ` · ${v.swimlane.type}` : ''}</small></span>
                     <button class="btn sm" data-apply-view="${v.id}">Apply</button>
+                    <button class="icon-btn small" data-copy-view-to="${v.id}" title="Copy to another board" aria-label="Copy ${esc(v.name)} to another board">${icon('copy')}</button>
                     <button class="btn danger sm" data-delete-view="${v.id}" aria-label="Delete ${esc(v.name)}">${icon('trash')}</button></div>`
                 )
                 .join('') || '<p class="empty-note">No saved views yet.</p>';
@@ -1703,9 +1776,13 @@
           host.addEventListener('click', (e) => {
             const apply = e.target.closest('[data-apply-view]');
             const del = e.target.closest('[data-delete-view]');
+            const copy = e.target.closest('[data-copy-view-to]');
             if (apply) {
               const v = board.savedViews.find((x) => x.id === apply.dataset.applyView);
               if (v) applyView(v);
+            } else if (copy) {
+              const v = board.savedViews.find((x) => x.id === copy.dataset.copyViewTo);
+              if (v) openCopyViewPopover(copy, v, board);
             } else if (del) {
               board.savedViews = board.savedViews.filter((x) => x.id !== del.dataset.deleteView);
               if (ui.savedViewId === del.dataset.deleteView) ui.savedViewId = null;

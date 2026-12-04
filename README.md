@@ -18,7 +18,7 @@ Everything is stored in your browser's `localStorage`, so your boards are there 
 - **Home dashboard** — a greeting hero with an overall completion ring, workspace stats, progress-rich board tiles, and due/assigned/activity widgets; search keeps boards with matching cards visible.
 - **Today panel** — a daily agenda on the home screen with due/overdue cards, one-click completion, blocked and in-flight counts, plus a focus-session launcher (`F`).
 - **Today view** — a full daily plan (`T`) across every board with overdue, today, tomorrow, and next-7-days groups, one-click completion, move-to-today/tomorrow, focus-dock pinning, label/member/priority filters scoped to the day, a daily wrap-up with tomorrow’s preview, keyboard flow (`J`/`K` move, `X` done, `S` reschedule, `P` pin), and per-card focus sessions that log time to the card.
-- **Saved views** — keep filters, view mode, sort, grouping, column visibility, and swimlane combinations as board tabs; switch back to All cards in one click or manage/share views from the board menu.
+- **Saved views** — keep filters, view mode, sort, grouping, column visibility, and swimlane combinations as board tabs; switch back to All cards in one click, copy a view to another board, or share views from the board menu.
 - **Card quick actions** — hover a card for complete, open, duplicate, and archive shortcuts without leaving the board.
 - **Board pulse** — a toggleable activity rail with present collaborators, today's updates, overdue and WIP pressure, and quick links to analytics or focus mode.
 - **My work** — press `M` for a cross-board view of cards assigned to you, grouped by urgency with quick *mark complete* and *open card* actions; deep-link with `#view="work"`.
@@ -42,11 +42,11 @@ Everything is stored in your browser's `localStorage`, so your boards are there 
 - **Bulk edit** — shift-click cards to select several, then move, label, or archive them together from the selection bar.
 - **Templates** — define reusable card templates in the board menu, then apply one from the add-card composer.
 - **Backup & restore** — export one board or all boards as JSON, and import exports back into the app.
-- **Search & filters** — `/` focuses search; on the home screen, results from every board are grouped by board, while on a board search filters cards. The Filter menu narrows by label, member, and due state.
+- **Search & filters** — `/` focuses search; on the home screen, results from every board are grouped by board, while on a board search filters cards. The Filter menu narrows by label, member, due state, priority, type, custom fields, and **connected card** (links, subcards, and parents).
 - **Views** — switch a board between kanban, a month **Calendar** of due dates, an editable **Table** with sorting, grouping, column visibility, and inline property editing, a member/label **Swimlane** layout, and a **Timeline** of card spans.
 - **Notifications** — a bell shows an activity feed with an unread count; actions across the app add entries.
 - **Labels** — create, rename, recolor, and delete board labels from the Labels dialog.
-- **Custom fields** — add text, number, date, dropdown, multi-select, checkbox, URL, formula, and rollup fields per board; edit them on cards or directly in the table, and filter by them.
+- **Custom fields** — add text, number, date, dropdown, multi-select, checkbox, URL, formula, and rollup fields per board; edit them on cards or directly in the table, filter by them, and choose which fields show as badges on card fronts.
 - **Automation** — create rules such as "when a card is created in Backlog, add the Design label" or "when moved to Done, mark due complete".
 - **Comments** — `@mentions` with autocomplete and a "mentions of me" notification filter, plus safe markdown (bold, italic, code, links, lists) with a description preview.
 - **Reminders** — opt into browser notifications for a card's due date; checked every minute.

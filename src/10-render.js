@@ -622,6 +622,12 @@
       subcardStats(board, card).subs.length ? `<span class="badge" title="Subcards">${icon('check-square')}${subcardStats(board, card).done}/${subcardStats(board, card).steps}</span>` : '',
       cardRisk(board, card).score >= 50 ? `<span class="badge due-overdue" title="At risk: ${esc(cardRisk(board, card).reasons.join(', '))}">${icon('alert')}</span>` : '',
       card.points ? `<span class="badge" title="Story points">${card.points}pt</span>` : '',
+      ...(board.fields || [])
+        .filter((field) => field.showOnCard)
+        .map((field) => {
+          const label = fieldDisplayValue(field, card, board);
+          return label ? `<span class="badge field-badge" title="${esc(field.name)}: ${esc(label)}">${esc(field.name)}: ${esc(label)}</span>` : '';
+        }),
       board.incident?.active ? `<span class="badge due-overdue" title="Incident active">${esc(board.incident.severity)}</span>` : '',
     ]
       .filter(Boolean)

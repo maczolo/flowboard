@@ -1039,7 +1039,7 @@
     view: 'home',
     boardId: null,
     q: '',
-    filters: { labels: [], members: [], due: '', priority: '', type: '', fields: {} },
+    filters: { labels: [], members: [], due: '', priority: '', type: '', fields: {}, connected: '' },
     theme: 'light',
     highContrast: (function () { try { return localStorage.getItem('flowboard.highContrast') === '1'; } catch (err) { return false; } })(),
     modal: null,
@@ -1672,14 +1672,14 @@
         ui.boardId = null;
         ui.q = '';
         ui.selection?.clear();
-        ui.filters = { labels: [], members: [], due: '', priority: '', type: '', fields: {} };
+        ui.filters = { labels: [], members: [], due: '', priority: '', type: '', fields: {}, connected: '' };
         return;
       }
       const board = state.boards.find((b) => b.id === view.board);
       if (!board) return;
       ui.boardId = board.id;
       ui.view = 'board';
-      ui.filters = { labels: [], members: [], due: '', fields: {}, ...(view.filters || {}) };
+      ui.filters = { labels: [], members: [], due: '', fields: {}, connected: '', ...(view.filters || {}) };
       ui.viewMode = ['board', 'calendar', 'table', 'timeline', 'map', 'photos', 'tv'].includes(view.viewMode) ? view.viewMode : 'board';
       ui.swimlane = view.swimlane || null;
       ui.tableSort = view.tableSort ? { key: view.tableSort.key || 'manual', dir: view.tableSort.dir === 'desc' ? 'desc' : 'asc' } : { key: 'manual', dir: 'asc' };
@@ -1802,7 +1802,7 @@
 
   function activeFilterCount() {
     const f = ui.filters;
-    return f.labels.length + f.members.length + (f.due ? 1 : 0) + (f.priority ? 1 : 0) + (f.type ? 1 : 0) + Object.values(f.fields || {}).filter((v) => String(v ?? '').trim()).length;
+    return f.labels.length + f.members.length + (f.due ? 1 : 0) + (f.priority ? 1 : 0) + (f.type ? 1 : 0) + (f.connected ? 1 : 0) + Object.values(f.fields || {}).filter((v) => String(v ?? '').trim()).length;
   }
 
   let searchIndex = new Map();
@@ -1851,6 +1851,17 @@
     if (f.members.length && !card.members.some((id) => f.members.includes(id))) return false;
     if (f.priority && card.priority !== f.priority) return false;
     if (f.type && card.type !== f.type) return false;
+    if (f.connected) {
+      const anchor = findCardById(state, f.connected)?.card;
+      if (anchor) {
+        if (card.id === f.connected) return false;
+        const connected =
+          (card.links || []).includes(f.connected) ||
+          card.parentId === f.connected ||
+          card.id === anchor.parentId;
+        if (!connected) return false;
+      }
+    }
     if (f.due) {
       if (!card.due) return false;
       if (f.due === 'overdue' && (card.dueDone || startOfDay(card.due) >= todayStart())) return false;
@@ -1895,6 +1906,12 @@
     }
     if (f.type) {
       chips.push(`<button class="filter-chip" data-action="remove-filter" data-kind="type">Type: ${esc(f.type)}${icon('x')}</button>`);
+    }
+    if (f.connected) {
+      const anchor = findCardById(state, f.connected)?.card;
+      chips.push(
+        `<button class="filter-chip" data-action="remove-filter" data-kind="connected" title="Only cards connected to ${esc(anchor?.title || 'this card')}">${icon('link')}Connected: ${esc(anchor?.title || 'card')}${icon('x')}</button>`
+      );
     }
     Object.entries(f.fields || {}).forEach(([id, value]) => {
       if (!String(value ?? '').trim()) return;
@@ -2031,6 +2048,21 @@
     if (source === 'logged') return fmtDuration(value);
     if (source === 'due') return fmtDue(value);
     return String(value);
+  }
+
+  function fieldDisplayValue(field, card, board) {
+    if (!field) return '';
+    if (field.type === 'formula') {
+      const value = evaluateFormula(field.options?.[0] || field.name, card, board);
+      return value == null || value === '' ? '' : String(value);
+    }
+    if (field.type === 'rollup') return rollupValue(card, field);
+    const value = card.fieldValues?.[field.id];
+    if (field.type === 'checkbox') return value ? 'Yes' : '';
+    if (field.type === 'multi') return Array.isArray(value) ? value.join(', ') : '';
+    if (field.type === 'date') return value ? fmtDue(value) : '';
+    if (field.type === 'url') return value ? 'Link' : '';
+    return value == null || value === '' ? '' : String(value);
   }
 
   function backlinksFor(cardId) {

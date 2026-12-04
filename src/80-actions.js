@@ -223,7 +223,7 @@
   const READ_ONLY_ACTIONS = new Set([
     'go-home', 'open-board', 'open-work', 'open-today', 'open-portfolio', 'search-result', 'toggle-theme', 'toggle-notifs',
     'clear-search', 'toggle-filters', 'remove-filter', 'clear-filters',
-    'today-filters', 'remove-today-filter', 'clear-today-filters', 'table-columns',
+    'today-filters', 'remove-today-filter', 'clear-today-filters', 'table-columns', 'filter-connected',
     'shortcuts', 'connect-server', 'disconnect-server', 'set-view', 'work-toggle-completed',
     'cal-prev', 'cal-next', 'cal-today', 'analytics', 'export-all',
     'focus-checklist', 'install-app', 'open-dependencies', 'open-flow', 'open-conflicts', 'open-forecast', 'canvas-zoom-in', 'canvas-zoom-out', 'canvas-reset', 'focus-timer',
@@ -401,6 +401,16 @@
       case 'table-columns':
         openTableColumnsPopover(el);
         return true;
+
+      case 'filter-connected': {
+        ui.filters.connected = el.dataset.cardId || '';
+        ui.savedViewId = null;
+        closeCard();
+        refreshFilterUI();
+        render();
+        toast('Filtered to connected cards');
+        return true;
+      }
 
       case 'ai-suggest':
         openAISuggestPopover(el);
@@ -816,6 +826,7 @@
         if (kind === 'due') ui.filters.due = '';
         if (kind === 'priority') ui.filters.priority = '';
         if (kind === 'type') ui.filters.type = '';
+        if (kind === 'connected') ui.filters.connected = '';
         if (kind === 'field') delete ui.filters.fields[el.dataset.id];
         refreshFilterUI();
         return true;
@@ -846,7 +857,7 @@
         }
         const view = (board.savedViews || []).find((item) => item.id === viewId);
         if (!view) return true;
-        ui.filters = { labels: [], members: [], due: '', priority: '', type: '', fields: {}, ...JSON.parse(JSON.stringify(view.filters || {})) };
+        ui.filters = { labels: [], members: [], due: '', priority: '', type: '', fields: {}, connected: '', ...JSON.parse(JSON.stringify(view.filters || {})) };
         ui.savedViewId = view.id;
         ui.viewMode = view.viewMode || 'board';
         ui.swimlane = view.swimlane || null;
