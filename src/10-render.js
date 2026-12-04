@@ -404,7 +404,9 @@
       const labels = card.labels.map((id) => board.labels.find((l) => l.id === id)).filter(Boolean).slice(0, 3);
       const pinned = (state.dock || []).includes(card.id);
       const search = `${card.title} ${board.title} ${list.title} ${labels.map((l) => l.name).join(' ')}`.toLowerCase();
-      const rescheduleLabel = card.due ? 'Move to tomorrow' : 'Schedule for today';
+      const diff = card.due ? Math.round((startOfDay(card.due) - todayStart()) / DAY) : null;
+      const days = diff !== null && diff <= 0 ? 1 : 0;
+      const rescheduleLabel = diff === null ? 'Schedule for today' : days === 0 ? 'Move to today' : 'Move to tomorrow';
       return `<div class="work-row today-row" data-search="${esc(search)}">
         <button class="work-check ${card.dueDone ? 'is-done' : ''}" data-action="work-toggle-done" data-board-id="${board.id}" data-card-id="${card.id}" title="${card.dueDone ? 'Mark incomplete' : 'Mark complete'}" aria-label="${card.dueDone ? 'Mark incomplete' : 'Mark complete'}: ${esc(card.title)}" ${card.due ? '' : 'disabled'}>${icon(card.dueDone ? 'check-square' : 'check')}</button>
         <button class="work-open" data-action="search-result" data-board-id="${board.id}" data-card-id="${card.id}">
@@ -415,7 +417,7 @@
           ${card.dueDone ? `<span class="badge due-done">Done</span>` : card.due ? `<span class="badge due-${dueState(card)}">${fmtDue(card.due)}</span>` : ''}
         </button>
         <span class="today-row-actions">
-          ${card.dueDone ? '' : `<button class="today-action" data-action="${card.due ? 'today-reschedule' : 'today-schedule'}" data-board-id="${board.id}" data-card-id="${card.id}" data-days="${card.due ? 1 : 0}" title="${rescheduleLabel}" aria-label="${rescheduleLabel}: ${esc(card.title)}">${icon(card.due ? 'calendar' : 'clock')}</button>`}
+          ${card.dueDone ? '' : `<button class="today-action" data-action="${days === 0 ? 'today-schedule' : 'today-reschedule'}" data-board-id="${board.id}" data-card-id="${card.id}" data-days="${days}" title="${rescheduleLabel}" aria-label="${rescheduleLabel}: ${esc(card.title)}">${icon(days === 0 ? 'clock' : 'calendar')}</button>`}
           <button class="today-action ${pinned ? 'is-on' : ''}" data-action="pin-card" data-card-id="${card.id}" title="${pinned ? 'Unpin from focus dock' : 'Pin to focus dock'}" aria-label="${pinned ? 'Unpin' : 'Pin'} ${esc(card.title)} to focus dock" aria-pressed="${pinned}">${icon(pinned ? 'star-filled' : 'star')}</button>
         </span>
       </div>`;

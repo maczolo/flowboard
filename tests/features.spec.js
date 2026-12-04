@@ -142,6 +142,12 @@ test('today view plans and reschedules work', async ({ page }) => {
   await expect(page.locator('#focus-dock')).toBeVisible();
   await expect(page.locator('#focus-dock .dock-chip')).toHaveCount(1);
 
+  const tomorrowRow = page.locator('.today-group[data-group="tomorrow"] .today-row').first();
+  const tomorrowTitle = (await tomorrowRow.locator('.work-title').textContent())?.trim();
+  await tomorrowRow.locator('[data-action="today-schedule"]').click();
+  await expect(page.locator('.today-group[data-group="today"]')).toContainText(tomorrowTitle);
+  await expect(page.locator('.toast').filter({ hasText: 'Moved to today' })).toBeVisible();
+
   const rescheduleRow = page.locator('.today-view .today-row').filter({ has: page.locator('[data-action="today-reschedule"]') }).first();
   const rescheduleTitle = (await rescheduleRow.locator('.work-title').textContent())?.trim();
   await rescheduleRow.locator('[data-action="today-reschedule"]').click();

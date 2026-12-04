@@ -306,6 +306,7 @@
         const card = b?.lists.flatMap((list) => list.cards).find((c) => c.id === el.dataset.cardId);
         if (!card) return true;
         const days = Math.max(0, Number(el.dataset.days) || 0);
+        const hadDue = !!card.due;
         const target = new Date(todayStart() + days * DAY);
         if (card.due) {
           const old = new Date(card.due);
@@ -319,7 +320,7 @@
         const label = days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
         logCard(card, `Due date moved to ${label}`, 'calendar');
         logActivity(b, `You moved “${card.title}” to ${label}`, 'calendar', '', card.id);
-        save(days === 0 ? 'Scheduled for today' : `Moved to ${label}`);
+        save(days === 0 ? (hadDue ? 'Moved to today' : 'Scheduled for today') : `Moved to ${label}`);
         render();
         return true;
       }
