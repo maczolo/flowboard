@@ -75,7 +75,7 @@
       dock.id = 'focus-dock';
       document.body.appendChild(dock);
     }
-    dock.innerHTML = `<span class="dock-label">Pinned</span>${cards.map(({ board, card }) => `<button class="dock-chip" data-action="search-result" data-board-id="${board.id}" data-card-id="${card.id}">${esc(card.title)}</button>`).join('')}`;
+    dock.innerHTML = `<span class="dock-label">Pinned${cards.length > 1 ? ` · ${cards.length}` : ''}</span><button class="dock-start" data-action="focus-queue" title="Focus through pinned cards" aria-label="Start focus queue">${icon('target')}</button>${cards.map(({ board, card }) => `<button class="dock-chip" data-action="search-result" data-board-id="${board.id}" data-card-id="${card.id}">${esc(card.title)}</button>`).join('')}`;
   }
 
   /* ------------------------------ sync status ------------------------------ */

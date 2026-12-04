@@ -223,6 +223,76 @@ test('today keyboard flow and per-card focus sessions', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('today view filters by label and priority', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.keyboard.press('t');
+  await expect(page.locator('.today-view')).toBeVisible();
+  const before = await page.locator('.today-view .today-row').count();
+
+  await page.locator('.today-view [data-action="today-filters"]').click();
+  await expect(page.locator('.popover')).toContainText('Filter Today');
+  await page.locator('.popover input[data-today-filter-label="l_home"]').check();
+  await expect(page.locator('.today-filter-bar')).toContainText('Home');
+  await expect(page.locator('[data-today-filter-count]')).toHaveText('1');
+  const filtered = await page.locator('.today-view .today-row').count();
+  expect(filtered).toBeGreaterThan(0);
+  expect(filtered).toBeLessThan(before);
+
+  await page.locator('.popover select[data-today-filter-priority]').selectOption('urgent');
+  await expect(page.locator('.today-view .today-row')).toHaveCount(0);
+  await expect(page.locator('.work-empty-all')).toContainText('No cards match these filters');
+  await expect(page.locator('[data-today-filter-count]')).toHaveText('2');
+
+  await page.locator('.popover [data-today-filter-clear]').click();
+  await expect(page.locator('.today-filter-bar')).toHaveCount(0);
+  await expect(page.locator('.today-view .today-row')).toHaveCount(before);
+
+  expect(errors).toEqual([]);
+});
+
+test('focus dock queues pinned cards', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.keyboard.press('t');
+  await expect(page.locator('.today-view')).toBeVisible();
+  const pins = page.locator('.today-view [data-action="pin-card"]');
+  await pins.nth(0).click();
+  await pins.nth(1).click();
+  await expect(page.locator('#focus-dock .dock-chip')).toHaveCount(2);
+
+  const chips = page.locator('#focus-dock .dock-chip');
+  const firstTitle = (await chips.nth(0).textContent())?.trim();
+  const secondTitle = (await chips.nth(1).textContent())?.trim();
+
+  await page.locator('#focus-dock [data-action="focus-queue"]').click();
+  await expect(page.getByRole('heading', { name: 'Focus timer' })).toBeVisible();
+  await expect(page.locator('[data-focus-queue-label]')).toHaveText('1 of 2 pinned');
+  await expect(page.locator('.dialog')).toContainText(firstTitle);
+
+  await page.clock.install();
+  await page.locator('[data-timer-toggle]').click();
+  await page.clock.runFor(25 * 60 * 1000);
+  await expect(page.locator('.toast').filter({ hasText: /next up/ })).toBeVisible();
+  await expect(page.locator('[data-focus-queue-label]')).toHaveText('2 of 2 pinned');
+  await expect(page.locator('.dialog')).toContainText(secondTitle);
+  const firstEntries = await page.evaluate((title) => {
+    for (const board of state.boards) {
+      for (const list of board.lists) {
+        const card = list.cards.find((c) => c.title === title);
+        if (card) return card.time?.entries?.length || 0;
+      }
+    }
+    return 0;
+  }, firstTitle);
+  expect(firstEntries).toBeGreaterThan(0);
+  await page.locator('.dialog [data-close]').click();
+
+  expect(errors).toEqual([]);
+});
+
 test('card quick actions and board pulse', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (err) => errors.push(err.message));

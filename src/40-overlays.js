@@ -689,6 +689,71 @@
     );
   }
 
+  function openTodayFilterPopover(anchor) {
+    const labels = todayLabelOptions();
+    const members = todayMemberOptions();
+    const f = ui.todayFilters;
+    openPopover(
+      anchor,
+      `<div class="popover-title">Filter Today</div>
+       <div class="popover-title" style="padding-top:0">Labels</div>
+       ${
+         labels.length
+           ? labels
+               .map(
+                 (l) => `<label class="check-row"><input type="checkbox" data-today-filter-label="${l.id}" ${f.labels.includes(l.id) ? 'checked' : ''} /><span class="label-pill" style="${labelPillStyle(l.color)}">${esc(l.name)}</span></label>`
+               )
+               .join('')
+           : '<div class="empty-note" style="padding:0 6px 6px">No labels yet.</div>'
+       }
+       <div class="popover-title" style="padding-top:8px">Members</div>
+       ${
+         members.length
+           ? members
+               .map(
+                 (m) => `<label class="check-row"><input type="checkbox" data-today-filter-member="${m.id}" ${f.members.includes(m.id) ? 'checked' : ''} />${avatar(m, 24)}<span class="grow">${esc(m.name)}</span></label>`
+               )
+               .join('')
+           : '<div class="empty-note" style="padding:0 6px 6px">No members yet.</div>'
+       }
+       <div class="popover-title" style="padding-top:8px">Priority</div>
+       <div class="field">
+         <select data-today-filter-priority>
+           <option value="">Any priority</option>
+           ${Object.entries(CARD_PRIORITY_META).map(([id, meta]) => `<option value="${id}" ${f.priority === id ? 'selected' : ''}>${meta.label}</option>`).join('')}
+         </select>
+       </div>
+       <div class="popover-actions"><button class="btn ghost sm" data-today-filter-clear>Clear filters</button></div>`,
+      {
+        onMount(pop) {
+          $$('[data-today-filter-label]', pop).forEach((cb) =>
+            cb.addEventListener('change', () => {
+              const id = cb.dataset.todayFilterLabel;
+              f.labels = cb.checked ? [...new Set([...f.labels, id])] : f.labels.filter((x) => x !== id);
+              render();
+            })
+          );
+          $$('[data-today-filter-member]', pop).forEach((cb) =>
+            cb.addEventListener('change', () => {
+              const id = cb.dataset.todayFilterMember;
+              f.members = cb.checked ? [...new Set([...f.members, id])] : f.members.filter((x) => x !== id);
+              render();
+            })
+          );
+          $('[data-today-filter-priority]', pop).addEventListener('change', (e) => {
+            f.priority = e.target.value;
+            render();
+          });
+          $('[data-today-filter-clear]', pop).addEventListener('click', () => {
+            resetTodayFilters();
+            closePopover();
+            render();
+          });
+        },
+      }
+    );
+  }
+
   /* ------------------------------ archive ------------------------------ */
   function openArchiveDialog() {
     const board = activeBoard();
@@ -3519,13 +3584,28 @@
   /* ------------------------------ focus timer ------------------------------ */
   let focusTimer = null;
   function openFocusTimer(target = {}) {
-    const found = target && target.cardId ? findCardById(state, target.cardId) : null;
-    const card = found?.card;
-    const board = found?.board;
+    let queue = [];
+    if (target && target.queue) {
+      queue = (state.dock || [])
+        .map((id) => findCardById(state, id))
+        .filter((item) => item && !item.card.archived);
+      if (target.cardId) {
+        const start = queue.findIndex((item) => item.card.id === target.cardId);
+        if (start > 0) queue = [...queue.slice(start), ...queue.slice(0, start)];
+      }
+    } else if (target && target.cardId) {
+      const found = findCardById(state, target.cardId);
+      if (found) queue = [found];
+    }
+    let queueIndex = 0;
+    let card = queue[0]?.card || null;
+    let board = queue[0]?.board || null;
     let remaining = 25 * 60;
     let running = false;
     let accumulated = 0; // seconds actually spent focusing
     let logged = false;
+    const hasNext = () => queueIndex < queue.length - 1;
+    const queueLabel = () => `${queueIndex + 1} of ${queue.length} pinned`;
     const logSession = () => {
       if (!card || logged || accumulated < 30) return 0;
       logged = true;
@@ -3543,23 +3623,46 @@
     };
     openDialog(
       `<h2>Focus timer</h2>
-       <p>${card ? `A 25-minute session on <strong>${esc(card.title)}</strong>. Time is logged to the card when the session ends.` : "A 25-minute pomodoro. Pair it with a card's time tracker."}</p>
+       <p data-focus-sub></p>
        <div class="timer-display" data-timer-clock>25:00</div>
-       ${card ? `<p class="focus-card-meta">${icon('clock')} <span data-focus-total>${fmtDuration(cardTimeTotal(card))}</span> tracked${card.time?.estimate ? ` · ${card.time.estimate}h estimate` : ''}</p>` : ''}
+       <p class="focus-card-meta" data-focus-meta hidden></p>
+       <p class="focus-queue" data-focus-queue ${queue.length > 1 ? '' : 'hidden'}>${icon('target')}<span data-focus-queue-label>${esc(queueLabel())}</span></p>
        <div class="dialog-actions">
          <button class="btn primary" data-timer-toggle>Start</button>
          <button class="btn ghost" data-timer-reset>Reset</button>
+         <button class="btn ghost" data-timer-next ${queue.length > 1 ? '' : 'hidden'}>Next pinned</button>
          <button class="btn primary" data-close>Done</button>
        </div>`,
       {
         onMount(dialog) {
           const clock = $('[data-timer-clock]', dialog);
           const toggle = $('[data-timer-toggle]', dialog);
-          const total = $('[data-focus-total]', dialog);
+          const next = $('[data-timer-next]', dialog);
+          const sub = $('[data-focus-sub]', dialog);
+          const meta = $('[data-focus-meta]', dialog);
+          const queueEl = $('[data-focus-queue]', dialog);
+          const queueText = $('[data-focus-queue-label]', dialog);
           const paint = () => {
             clock.textContent = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
           };
+          const paintTarget = () => {
+            if (sub) {
+              sub.innerHTML = card
+                ? `A 25-minute session on <strong>${esc(card.title)}</strong>. Time is logged to the card when the session ends.`
+                : "A 25-minute pomodoro. Pair it with a card's time tracker.";
+            }
+            if (meta) {
+              meta.hidden = !card;
+              if (card) {
+                meta.innerHTML = `${icon('clock')} <span data-focus-total>${fmtDuration(cardTimeTotal(card))}</span> tracked${card.time?.estimate ? ` · ${card.time.estimate}h estimate` : ''}`;
+              }
+            }
+            if (queueEl) queueEl.hidden = queue.length <= 1;
+            if (queueText) queueText.textContent = queueLabel();
+            if (next) next.hidden = !hasNext();
+          };
           const paintTotal = () => {
+            const total = $('[data-focus-total]', dialog);
             if (total && card) total.textContent = fmtDuration(cardTimeTotal(card));
           };
           const stop = () => {
@@ -3568,6 +3671,19 @@
             running = false;
             toggle.textContent = 'Start';
           };
+          const advance = () => {
+            if (!hasNext()) return false;
+            queueIndex++;
+            card = queue[queueIndex].card;
+            board = queue[queueIndex].board;
+            remaining = 25 * 60;
+            accumulated = 0;
+            logged = false;
+            paint();
+            paintTarget();
+            return true;
+          };
+          paintTarget();
           toggle.addEventListener('click', () => {
             if (running) return stop();
             running = true;
@@ -3579,13 +3695,18 @@
               if (remaining <= 0) {
                 stop();
                 const ms = logSession();
-                paintTotal();
-                if (ms) toast(`Focus session complete — logged ${fmtDuration(ms)}${card ? ` to “${card.title}”` : ''}`);
-                else toast('Focus session complete');
-                if (!card) {
-                  const active = activeBoard();
-                  if (active) logActivity(active, 'You completed a 25-minute focus session', 'clock');
-                  save();
+                if (hasNext()) {
+                  advance();
+                  toast(ms ? `Logged ${fmtDuration(ms)} — next up: “${card.title}”` : `Next up: “${card.title}”`);
+                } else {
+                  paintTotal();
+                  if (ms) toast(`Focus session complete — logged ${fmtDuration(ms)}${card ? ` to “${card.title}”` : ''}`);
+                  else toast('Focus session complete');
+                  if (!card) {
+                    const active = activeBoard();
+                    if (active) logActivity(active, 'You completed a 25-minute focus session', 'clock');
+                    save();
+                  }
                 }
               }
             }, 1000);
@@ -3596,6 +3717,11 @@
             accumulated = 0;
             logged = false;
             paint();
+          });
+          next?.addEventListener('click', () => {
+            stop();
+            const ms = logSession();
+            if (advance()) toast(ms ? `Logged ${fmtDuration(ms)} — next up: “${card.title}”` : `Next up: “${card.title}”`);
           });
           // Log any focus time when the dialog closes, then stop the interval.
           backdropObserver(dialog, () => {

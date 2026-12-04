@@ -981,6 +981,16 @@ main { flex: 1; min-height: 0; }
   background: linear-gradient(90deg, var(--accent), var(--ok));
   transition: width 0.25s ease;
 }
+.today-filter-bar { max-width: 1040px; margin: 0 auto 14px; padding: 0 2px; }
+.today-filter-bar .filter-chip {
+  color: var(--text);
+  background: var(--surface);
+  border-color: var(--border-strong);
+  backdrop-filter: none;
+}
+.today-filter-bar .filter-chip:hover { background: var(--surface-2); }
+.today-filter-bar .filter-clear { color: var(--muted); }
+.today-filter-bar .filter-clear:hover { color: var(--text); }
 .today-view .work-group { scroll-margin-top: 16px; }
 .today-kbd {
   margin: 7px 0 0;
@@ -1025,6 +1035,17 @@ main { flex: 1; min-height: 0; }
   color: var(--muted);
 }
 .focus-card-meta .icon { width: 13px; height: 13px; }
+.focus-queue {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 4px 0 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.focus-queue .icon { width: 12px; height: 12px; }
 .today-wrap {
   max-width: 1040px;
   margin: 22px auto 0;
@@ -2516,6 +2537,21 @@ body.ambient::before { content: ''; position: fixed; inset: -30%; z-index: -1; b
 .home-insights .home-widget h2 { text-transform: none; letter-spacing: -0.01em; }
 #focus-dock { position: fixed; left: 12px; bottom: 12px; z-index: 190; display: flex; align-items: center; gap: 6px; max-width: 60vw; padding: 6px 8px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow-md); overflow-x: auto; }
 .dock-label { font-size: 10px; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.dock-start {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+.dock-start:hover { filter: brightness(1.06); }
+.dock-start .icon { width: 13px; height: 13px; }
 .dock-chip { flex: none; padding: 5px 9px; border: none; border-radius: 8px; background: var(--accent-soft); color: var(--accent); cursor: pointer; font-size: 12px; white-space: nowrap; }
 body.palette-forest { --accent: #10b981; --accent-soft: #e6f7ef; }
 body.palette-sunset { --accent: #f97316; --accent-soft: #fff3e6; }

@@ -1047,6 +1047,7 @@
     savedViewId: null,
     pulseOpen: false,
     todayCursor: null,
+    todayFilters: { labels: [], members: [], priority: '' },
     pendingTemplate: null,
     viewMode: 'board',
     workShowDone: false,
@@ -1898,6 +1899,65 @@
     });
     if (!chips.length) return '';
     return `<div class="filter-bar">${chips.join('')}<button class="filter-clear" data-action="clear-filters">Clear all</button></div>`;
+  }
+
+  /* ------------------------------ Today filters ------------------------------ */
+  function todayLabelOptions() {
+    const seen = new Map();
+    visibleBoards().forEach((board) => (board.labels || []).forEach((label) => {
+      if (!seen.has(label.id)) seen.set(label.id, label);
+    }));
+    return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  function todayMemberOptions() {
+    const seen = new Map();
+    visibleBoards().forEach((board) => (board.members || []).forEach((member) => {
+      if (!seen.has(member.id)) seen.set(member.id, member);
+    }));
+    return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  function todayFilterCount() {
+    const f = ui.todayFilters;
+    return f.labels.length + f.members.length + (f.priority ? 1 : 0);
+  }
+
+  function todayCardMatches(card) {
+    const f = ui.todayFilters;
+    if (f.labels.length && !card.labels.some((id) => f.labels.includes(id))) return false;
+    if (f.members.length && !(card.members || []).some((id) => f.members.includes(id))) return false;
+    if (f.priority && card.priority !== f.priority) return false;
+    return true;
+  }
+
+  function todayFilterChips() {
+    const f = ui.todayFilters;
+    const labels = todayLabelOptions();
+    const members = todayMemberOptions();
+    const chips = [];
+    f.labels.forEach((id) => {
+      const label = labels.find((item) => item.id === id);
+      if (!label) return;
+      chips.push(
+        `<button class="filter-chip" data-action="remove-today-filter" data-kind="label" data-id="${label.id}"><span class="dot" style="background:${label.color}"></span>${esc(label.name)}${icon('x')}</button>`
+      );
+    });
+    f.members.forEach((id) => {
+      const member = members.find((item) => item.id === id);
+      if (!member) return;
+      chips.push(`<button class="filter-chip" data-action="remove-today-filter" data-kind="member" data-id="${member.id}">${esc(member.name)}${icon('x')}</button>`);
+    });
+    if (f.priority) {
+      const meta = CARD_PRIORITY_META[f.priority];
+      chips.push(`<button class="filter-chip" data-action="remove-today-filter" data-kind="priority">Priority: ${esc(meta?.label || f.priority)}${icon('x')}</button>`);
+    }
+    if (!chips.length) return '';
+    return `<div class="filter-bar today-filter-bar">${chips.join('')}<button class="filter-clear" data-action="clear-today-filters">Clear all</button></div>`;
+  }
+
+  function resetTodayFilters() {
+    ui.todayFilters = { labels: [], members: [], priority: '' };
   }
 
   function applyBoardFilter() {

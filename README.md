@@ -17,7 +17,7 @@ Everything is stored in your browser's `localStorage`, so your boards are there 
 
 - **Home dashboard** — a greeting hero with an overall completion ring, workspace stats, progress-rich board tiles, and due/assigned/activity widgets; search keeps boards with matching cards visible.
 - **Today panel** — a daily agenda on the home screen with due/overdue cards, one-click completion, blocked and in-flight counts, plus a focus-session launcher (`F`).
-- **Today view** — a full daily plan (`T`) across every board with overdue, today, tomorrow, and next-7-days groups, one-click completion, move-to-today/tomorrow, focus-dock pinning, a daily wrap-up with tomorrow’s preview, keyboard flow (`J`/`K` move, `X` done, `S` reschedule, `P` pin), and per-card focus sessions that log time to the card.
+- **Today view** — a full daily plan (`T`) across every board with overdue, today, tomorrow, and next-7-days groups, one-click completion, move-to-today/tomorrow, focus-dock pinning, label/member/priority filters scoped to the day, a daily wrap-up with tomorrow’s preview, keyboard flow (`J`/`K` move, `X` done, `S` reschedule, `P` pin), and per-card focus sessions that log time to the card.
 - **Saved views** — keep filter, view mode, and swimlane combinations as board tabs; switch back to All cards in one click or manage/share views from the board menu.
 - **Card quick actions** — hover a card for complete, open, duplicate, and archive shortcuts without leaving the board.
 - **Board pulse** — a toggleable activity rail with present collaborators, today's updates, overdue and WIP pressure, and quick links to analytics or focus mode.
@@ -58,7 +58,7 @@ Everything is stored in your browser's `localStorage`, so your boards are there 
 - **Platform** — settings for accent/radius, language (EN/ES/FR), optional OpenAI-compatible AI and Web Push; public read-only board links; sync conflict review; CRDT co-editing for descriptions and comments; WebRTC huddles.
 - **Server extras** — Google/LDAP/SAML/SCIM hooks, webhooks + recipes, GitHub/email inbound, GraphQL SDK, event sourcing, VAPID push, Stripe-style billing, SIEM, GDPR, encryption, feature flags and metrics.
 - **Ecosystem** — plugins, custom dashboards, saved queries, BI export, sprints/velocity, SLA, story points, whiteboard, standups, leaderboard, TV/ambient modes, and Jira/Asana/Todoist migration.
-- **Platform extras** — template marketplace, plans, referrals, public boards, voice input, AI commands/digests, approval chains, incident mode, polls, QR codes, focus dock, backups, DR drills, session control and compliance exports.
+- **Platform extras** — template marketplace, plans, referrals, public boards, voice input, AI commands/digests, approval chains, incident mode, polls, QR codes, a focus dock that queues pinned cards into back-to-back focus sessions, backups, DR drills, session control and compliance exports.
 - **Card handoff** — send a card to another board (move or copy) with label/member matching, promote checklist items into cards, and archive/restore whole boards.
 - **Scheduled automation** — weekly rules that create cards automatically, with last-run tracking and a manual engine that also runs at startup.
 - **Members** — add/remove board members and assign them to cards.

@@ -223,6 +223,7 @@
   const READ_ONLY_ACTIONS = new Set([
     'go-home', 'open-board', 'open-work', 'open-today', 'open-portfolio', 'search-result', 'toggle-theme', 'toggle-notifs',
     'clear-search', 'toggle-filters', 'remove-filter', 'clear-filters',
+    'today-filters', 'remove-today-filter', 'clear-today-filters',
     'shortcuts', 'connect-server', 'disconnect-server', 'set-view', 'work-toggle-completed',
     'cal-prev', 'cal-next', 'cal-today', 'analytics', 'export-all',
     'focus-checklist', 'install-app', 'open-dependencies', 'open-flow', 'open-conflicts', 'open-forecast', 'canvas-zoom-in', 'canvas-zoom-out', 'canvas-reset', 'focus-timer',
@@ -782,6 +783,24 @@
         openFilterPopover(el);
         return true;
 
+      case 'today-filters':
+        openTodayFilterPopover(el);
+        return true;
+
+      case 'remove-today-filter': {
+        const kind = el.dataset.kind;
+        if (kind === 'label') ui.todayFilters.labels = ui.todayFilters.labels.filter((id) => id !== el.dataset.id);
+        if (kind === 'member') ui.todayFilters.members = ui.todayFilters.members.filter((id) => id !== el.dataset.id);
+        if (kind === 'priority') ui.todayFilters.priority = '';
+        render();
+        return true;
+      }
+
+      case 'clear-today-filters':
+        resetTodayFilters();
+        render();
+        return true;
+
       case 'open-members':
         openMembersDialog();
         return true;
@@ -1243,6 +1262,14 @@
 
       case 'focus-card':
         openFocusTimer({ cardId: el.dataset.cardId });
+        return true;
+
+      case 'focus-queue':
+        if (!(state.dock || []).some((id) => findCardById(state, id))) {
+          toast('Pin a card first');
+          return true;
+        }
+        openFocusTimer({ queue: true });
         return true;
 
       case 'focus-checklist': {

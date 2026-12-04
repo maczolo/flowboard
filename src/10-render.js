@@ -372,7 +372,9 @@
   }
 
   function renderToday() {
-    const items = todayAgendaItems();
+    const filterCount = todayFilterCount();
+    const filtering = filterCount > 0;
+    const items = todayAgendaItems().filter(({ card }) => todayCardMatches(card));
     const groups = { overdue: [], today: [], tomorrow: [], week: [], later: [], unscheduled: [], done: [] };
     items.forEach(({ card }) => {
       if (card.dueDone) {
@@ -459,6 +461,7 @@
             <p class="today-kbd"><kbd>J</kbd><kbd>K</kbd> move · <kbd>X</kbd> done · <kbd>S</kbd> reschedule · <kbd>P</kbd> pin · <kbd>F</kbd> focus</p>
           </div>
           <div class="work-actions">
+            <button class="btn ghost sm ${filtering ? 'active' : ''}" data-action="today-filters">${icon('filter')}<span class="label">Filter</span><span class="pill-count" data-today-filter-count ${filterCount ? '' : 'hidden'}>${filterCount}</span></button>
             <button class="btn ghost sm" data-action="open-work">${icon('target')} My work</button>
             <button class="btn ghost sm" data-action="focus-timer">${icon('clock')} Focus</button>
             <button class="btn ghost sm" data-action="go-home">${icon('board')} All boards</button>
@@ -474,6 +477,7 @@
           <span class="today-progress-label"><strong>${groups.done.length}</strong> of ${planned} planned done today</span>
           <span class="today-progress-bar" role="progressbar" aria-label="Today progress" aria-valuemin="0" aria-valuemax="${planned}" aria-valuenow="${groups.done.length}"><i style="width:${pct}%"></i></span>
         </div>
+        <div id="today-filter-bar-slot">${todayFilterChips()}</div>
         <div class="work-groups">
           ${group('overdue', 'Overdue', 'alert', 'tone-danger')}
           ${group('today', 'Today', 'clock', 'tone-warn')}
@@ -505,7 +509,11 @@
           </div>
         </section>` : ''}
         <div class="work-empty" id="workEmpty" ${ui.q ? '' : 'hidden'}>${icon('search')}<p>No cards match your search.</p></div>
-        ${!hasAny ? `<div class="work-empty work-empty-all">${icon('check')}<h2>You are clear for today</h2><p>Pick something from a board or schedule the next piece of work.</p><button class="btn primary" data-action="go-home">${icon('board')} Browse boards</button></div>` : ''}
+        ${!hasAny
+          ? filtering
+            ? `<div class="work-empty work-empty-all">${icon('filter')}<h2>No cards match these filters</h2><p>Clear the filters to see the full day.</p><button class="btn ghost" data-action="clear-today-filters">${icon('x')} Clear filters</button></div>`
+            : `<div class="work-empty work-empty-all">${icon('check')}<h2>You are clear for today</h2><p>Pick something from a board or schedule the next piece of work.</p><button class="btn primary" data-action="go-home">${icon('board')} Browse boards</button></div>`
+          : ''}
       </main>`;
   }
 
